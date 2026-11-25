@@ -43,7 +43,7 @@ bool Player::Init()
     // キャラ別パラメータ(値は後から調整できる)
     SetMaxHP(100.0f);
     SetPower(10.0f);
-    SetMoveSpeed(0.3f);
+    SetMoveSpeed(0.6f);
 
     //auto player = Scene::Object::Create<Object>("Player");
     AddComponent<ComponentModel>("data/Game/Models/Player/Player1.mv1")

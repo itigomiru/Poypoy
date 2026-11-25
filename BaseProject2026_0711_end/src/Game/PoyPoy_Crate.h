@@ -9,7 +9,7 @@ namespace PoyPoy {
 USING_PTR(Crate);
 
 //! @brief 木箱(中身入りの投げ物)。
-//!        投げて何かに実ヒットすると壊れて、中身アイテム(Crystal)が出てくる。
+//!        投げて何かに実ヒットすると壊れて、中身のバフ・デバフアイテム(ランダム1種類)が出てくる。
 //!        設置状態(未投下)では壊れない。ほかの投げ物と同様 Throwable を直接継承してスフィアコリジョンを自前で持つ。
 class Crate : public Throwable
 {
@@ -33,7 +33,7 @@ protected:
     void Break();
 
     float radius_     = 4.0f;    //!< スフィアコリジョンの半径(Cube.xモデルの拡縮にも使う)
-    int   item_count_ = 1;       //!< 壊れた時に出てくるアイテム数
+    int   item_count_ = 1;       //!< 壊れた時に出てくるバフ・デバフアイテム数
     bool  broken_     = false;   //!< 破壊済みか
 };
 }    // namespace PoyPoy

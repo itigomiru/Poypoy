@@ -23,6 +23,7 @@ bool SmallCrystal::Init()
     SetSpin(260.0f);
     SetDamage(5.0f);
     SetLiftTime(6.0f);    // 軽いぶん長く持てる(上限値は ComponentPickUp 側が実装するまで未反映)
+    SetBreakHits(2);    // ほかの投げ物を実ヒット2回受けると壊れて消える
 
     Super::Init();
 

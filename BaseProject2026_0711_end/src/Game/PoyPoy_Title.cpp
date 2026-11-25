@@ -36,10 +36,8 @@ bool PoyPoy_Title::Init()
 
 void PoyPoy_Title::Update()
 {
+    // Spaceキーでゲーム開始
     if(Input::IsKeyDown(KEY_INPUT_SPACE))
-        Scene::Change(Scene::GetScene<InGame>());
-
-    if(GetSceneTime() >= 10.0f)
         Scene::Change(Scene::GetScene<InGame>());
 }
 
@@ -50,7 +48,13 @@ void PoyPoy_Title::LateDraw()
 
     SetFontSize(static_cast<int>(title_size_ * ADJUST_X));
 
-    DrawFormatString(static_cast<int>(title_x_ * ADJUST_X), static_cast<int>(title_y_ * ADJUST_Y), GetColor(255, 255, 255), "Title");
+    DrawFormatString(static_cast<int>(title_x_ * ADJUST_X), static_cast<int>(title_y_ * ADJUST_Y), GetColor(255, 255, 255), "PoyPoy");
+
+    // スタート案内(1秒周期で点滅)
+    if(((int)(GetSceneTime() * 2.0f)) % 2 == 0) {
+        SetFontSize(static_cast<int>(60 * ADJUST_X));
+        DrawFormatString(static_cast<int>(title_x_ * ADJUST_X), static_cast<int>((title_y_ + 420) * ADJUST_Y), GetColor(255, 255, 255), "Press SPACE");
+    }
 }
 
 void PoyPoy_Title::GUI()

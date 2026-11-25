@@ -5,11 +5,15 @@
 
 #include "PoyPoy_Crate.h"
 #include "Component/ComponentThrowable.h"
-#include "PoyPoy_Crystal.h"
+#include "PoyPoy_FlipInputItem.h"
+#include "PoyPoy_PowerUpItem.h"
+#include "PoyPoy_SpeedUpItem.h"
+#include "PoyPoy_HealItem.h"
 #include <System/Component/ComponentCollisionSphere.h>
 #include <System/Component/ComponentEffect.h>
 #include <System/Component/ComponentModel.h>
 #include <System/Scene.h>
+#include <random>
 
 namespace PoyPoy {
 //! @brief 初期化
@@ -76,8 +80,18 @@ void Crate::Break()
     float3 pos = GetWorldMatrix().translate();
 
     // 中身アイテム出現(箱の真上に出して重力で落ちつかせるので拾える)
-    for(int i = 0; i < item_count_; i++)
-        Scene::Object::Create<Crystal>()->SetTranslate(pos + float3(0.0f, 10.0f, 0.0f));
+    // バフ・デバフアイテムは箱からのみ出現するのでここでランダムに1種類出す
+    static std::mt19937 rng{std::random_device{}()};
+    std::uniform_int_distribution<int> item_dist(0, 3);
+    for(int i = 0; i < item_count_; i++) {
+        float3 item_pos = pos + float3(0.0f, 10.0f, 0.0f);
+        switch(item_dist(rng)) {
+        case 0: Scene::Object::Create<FlipInputItem>()->SetTranslate(item_pos); break;
+        case 1: Scene::Object::Create<PowerUpItem>()->SetTranslate(item_pos); break;
+        case 2: Scene::Object::Create<SpeedUpItem>()->SetTranslate(item_pos); break;
+        default: Scene::Object::Create<HealItem>()->SetTranslate(item_pos); break;
+        }
+    }
 
     // 破壊エフェクト(再生終了で自動消滅)
     ComponentEffect::Object::Create("data/Game/Models/Effect/hanabi.efkefc", pos, float3(0, 0, 0), float3(1.0f, 1.0f, 1.0f));

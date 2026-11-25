@@ -22,6 +22,7 @@ bool Crystal::Init()
     SetGravityAccel(98.0f);
     SetSpin(180.0f);
     SetDamage(10.0f);    // クリスタルの直撃ダメージ
+    SetBreakHits(2);    // ほかの投げ物を実ヒット2回受けると壊れて消える
 
     Super::Init();
 
