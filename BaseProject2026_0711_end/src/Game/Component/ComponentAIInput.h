@@ -15,6 +15,7 @@ USING_PTR(ComponentAIInput);
 //! @brief AI入力
 //! @details 相手との距離や向きから行動を判断し、PlayerInputと同じ押下検証APIで
 //!          仮想キーを出力します。キャラ本体は入力の出所を意識しません。
+//!          落ちていて誰も持っていない物があれば、近寄ってアクションキーを押します。
 //===========================================================================
 class ComponentAIInput : public ComponentInput
 {
@@ -54,6 +55,7 @@ private:
         Idle,
         Approach,
         Retreat,
+        Pickup,
         Attack,
         Defend,
         Dodge,
@@ -61,6 +63,9 @@ private:
     };
 
     ObjectPtr SearchTarget();
+    ObjectPtr SearchPickupItem(float3& out_dir, float& out_distance) const;
+    bool      IsCarrying() const;
+    bool      HandlePickup(std::vector<int>& presses);
     float3    GetFrontVector() const;
     float3    GetTargetDirection(const ObjectPtr& target, float& distance) const;
     void      AddMoveKeys(std::vector<int>& presses, const float3& dir) const;
@@ -96,6 +101,12 @@ private:
 
     u32 attack_cooldown_ = 90;     //!< 攻撃クールダウン(フレーム)
     u32 skill_cooldown_  = 300;    //!< スキルクールダウン(フレーム)
+
+    float pickup_range_        = 12.0f;    //!< この距離で拾得キーを押す
+    float pickup_search_range_ = 40.0f;    //!< 拾える物の索敵距離
+    u32   pickup_cooldown_     = 30;       //!< 拾得キーの再押下間隔(フレーム)
+
+    u32 pickup_left_ = 0;    //!< 拾得キークールダウン残フレーム
 
     u32 defend_percent_ = 2;     //!< 防御発動確率(%)
     u32 defend_frames_  = 30;    //!< 防御継続フレーム

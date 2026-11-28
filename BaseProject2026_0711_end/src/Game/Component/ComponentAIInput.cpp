@@ -4,6 +4,8 @@
 //---------------------------------------------------------------------------
 #include <Game/Component/ComponentAIInput.h>
 #include <Game/PoyPoy_Player.h>
+#include <Game/PoyPoy_ThrowableObject.h>
+#include "ComponentPickUp.h"
 #include "ComponentStateIdleWalk.h"
 
 #include <limits>
@@ -46,6 +48,8 @@ void ComponentAIInput::PreUpdate()
         defend_left_--;
     if(dodge_left_ > 0)
         dodge_left_--;
+    if(pickup_left_ > 0)
+        pickup_left_--;
 
     // このフレームに押下する仮想キーのリスト
     std::vector<int> presses;
@@ -99,6 +103,9 @@ void ComponentAIInput::PreUpdate()
                     action_ = Action::Idle;
                 }
             }
+            else if(HandlePickup(presses)) {
+                // 誰も持っていない物がある: 近寄って拾う(接近・押下は HandlePickup が行う)
+            }
             else if(distance < min_distance_ && distance > 0.0f) {
                 // 近すぎる: 後退
                 action_ = Action::Retreat;
@@ -112,7 +119,9 @@ void ComponentAIInput::PreUpdate()
         }
     }
     else {
-        action_ = Action::Idle;
+        // ターゲットがいない: 拾える物があればそちらに向かう
+        if(!HandlePickup(presses))
+            action_ = Action::Idle;
     }
 
     // 仮想キー入力を物理入力と同じ状態遷移で更新する
@@ -191,6 +200,83 @@ ObjectPtr ComponentAIInput::SearchTarget()
     }
 
     return best;
+}
+
+bool ComponentAIInput::IsCarrying() const
+{
+    auto owner = GetOwnerPtr();
+    if(!owner)
+        return false;
+
+    auto pick_up = owner->GetComponent<ComponentPickUp>();
+    return pick_up && pick_up->GetIsPickup();
+}
+
+ObjectPtr ComponentAIInput::SearchPickupItem(float3& out_dir, float& out_distance) const
+{
+    out_dir      = {0, 0, 0};
+    out_distance = std::numeric_limits<float>::max();
+
+    auto owner = GetOwnerPtr();
+    if(!owner)
+        return nullptr;
+
+    // 誰も持っていない(AttachModel が付いていない)一番近い物を拾い対象にする
+    ObjectPtr best;
+    float3    best_dir{0, 0, 0};
+    float     best_distance = std::numeric_limits<float>::max();
+
+    for(auto& item : Scene::Object::GetArray<PoyPoy::ThrowableObject>()) {
+        if(!item || item.get() == owner.get())
+            continue;
+
+        // 誰かが運搬中の物は対象外
+        if(item->GetComponent<ComponentAttachModel>())
+            continue;
+
+        float3 dir = item->GetWorldTranslate() - owner->GetWorldTranslate();
+        dir.y      = 0.0f;
+
+        float distance = (float)length(dir);
+        if(distance < best_distance && distance <= pickup_search_range_) {
+            best_distance = distance;
+            best_dir      = dir;
+            best          = item;
+        }
+    }
+
+    if(best && (float)length(best_dir) > 0.0f)
+        best_dir = normalize(best_dir);
+
+    out_dir      = best_dir;
+    out_distance = best_distance;
+
+    return best;
+}
+
+bool ComponentAIInput::HandlePickup(std::vector<int>& presses)
+{
+    if(IsCarrying())
+        return false;
+
+    float3 to_item{0, 0, 0};
+    float  distance = 0.0f;
+    if(SearchPickupItem(to_item, distance) == nullptr)
+        return false;
+
+    action_ = Action::Pickup;
+
+    if(distance > pickup_range_) {
+        // 拾える距離まで接近
+        AddMoveKeys(presses, to_item);
+    }
+    else if(action_key_ != 0 && pickup_left_ == 0) {
+        // アクションキーで持ち上げる。実処理は ComponentPickUp が持つ
+        presses.push_back(action_key_);
+        pickup_left_ = pickup_cooldown_;
+    }
+
+    return true;
 }
 
 float3 ComponentAIInput::GetFrontVector() const
@@ -276,6 +362,8 @@ const char* ComponentAIInput::ActionName(Action action)
         return "接近";
     case Action::Retreat:
         return "後退";
+    case Action::Pickup:
+        return "拾取";
     case Action::Attack:
         return "攻撃";
     case Action::Defend:
@@ -318,6 +406,13 @@ void ComponentAIInput::GUI()
             ImGui::Text(u8"距離: %.2f", distance);
             ImGui::Text(u8"行動: %s", ActionName(action_));
             ImGui::Text(u8"攻撃CD残: %u / スキルCD残: %u", attack_left_, skill_left_);
+
+            float3 pickup_dir{0, 0, 0};
+            float  pickup_distance = 0.0f;
+            bool   has_item        = SearchPickupItem(pickup_dir, pickup_distance) != nullptr;
+
+            ImGui::Text(u8"拾具距離: %.2f / 手持ち: %s", has_item ? pickup_distance : 0.0f, IsCarrying() ? u8"有" : u8"無");
+            ImGui::Text(u8"拾取CD残: %u", pickup_left_);
 
             ImGui::TreePop();
         }
