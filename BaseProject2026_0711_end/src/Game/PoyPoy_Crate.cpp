@@ -21,9 +21,9 @@ namespace PoyPoy {
 bool Crate::Init()
 {
     // 壊れやすいそこそこの重さの箱。当たったら壊れるのでバウンドしない
-    // 見た目は箱型のCube.xの暫定版(専用の木箱モデルが用意できたら差し替える)
-    SetModelPath("data/System/Cube.x");
-    SetModelScale(radius_);
+    // 見た目は専用の木箱モデル(FBX実寸0.8m=mv1はメートル単位のため×10でコリジョン半径4と同等の8単位に)
+    SetModelPath("data/Game/Models/Items/WoodenCrate.mv1");
+    SetModelScale(10.0f);
     SetThrowSpeed(35.0f);
     SetWeight(20.0f);
     SetBounce(0.0f);
@@ -37,8 +37,14 @@ bool Crate::Init()
 
     SetName("Crate");
 
-    if(!GetModelPath().empty())
-        AddComponent<ComponentModel>(GetModelPath())->SetScaleAxisXYZ(GetModelScale());
+    if(!GetModelPath().empty()) {
+        auto mdl = AddComponent<ComponentModel>(GetModelPath());
+        mdl->SetScaleAxisXYZ(GetModelScale());
+        // 木箱モデルはテクスチャ同梱でないので木目テクスチャを差し込みで付ける
+        ComponentModel::Material mat;
+        mat.SetDiffuse("data/Game/Models/Items/WoodenCrate_basecolor.png");
+        mdl->SetMaterial(0, mat);
+    }
 
     // スフィアコリジョン(岩石と同じタイプ)
     AddComponent<ComponentCollisionSphere>()

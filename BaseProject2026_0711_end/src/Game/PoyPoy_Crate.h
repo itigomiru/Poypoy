@@ -32,7 +32,7 @@ protected:
     //! @brief 破壊処理(中身アイテムを出現させエフェクトを再生して消える)
     void Break();
 
-    float radius_     = 4.0f;    //!< スフィアコリジョンの半径(Cube.xモデルの拡縮にも使う)
+    float radius_     = 4.0f;    //!< スフィアコリジョンの半径
     int   item_count_ = 1;       //!< 壊れた時に出てくるバフ・デバフアイテム数
     bool  broken_     = false;   //!< 破壊済みか
 };
