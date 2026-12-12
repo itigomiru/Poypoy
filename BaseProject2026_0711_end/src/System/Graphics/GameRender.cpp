@@ -8,12 +8,15 @@
 #include "System/Graphics/AnimationController.h"
 #include "System/Graphics/PbrShading.h"
 #include "System/Graphics/ShadowRenderer.h"
+#include "System/Graphics/EnvironmentIBL.h"
 
 #include <d3dcompiler.h>
 #include <unordered_map>
 #include <string>
 #include <cstring>
 #include <cmath>
+#include <cstdarg>
+#include <cstdio>
 
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
@@ -87,8 +90,26 @@ static const char* kShadowTail =
     "  if(shadowOn > 0.5) {\n"
     "    float4 lp = mul(float4(wpos,1.0), lightVP);\n"
     "    float2 uvs = lp.xy / lp.w; uvs = float2(uvs.x*0.5+0.5, 0.5 - uvs.y*0.5);\n"
-    "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w, shadowBias, shadowTexel);\n"
+    // E4 night30b: ortho clip z is [-1,1] but the depth texture stores [0,1]
+    // (viewport transform at rasterize), so the compare reference must be
+    // remapped; without it every receiver reads LIT and no shadow ever shows.
+    "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w*0.5f+0.5f, shadowBias, shadowTexel);\n"
     "  }\n";
+// E4 night30c (dev flag --native-ibl): IBL cbuffer + cube-map + sampler header.
+// Static/skinned bind the IBL CB at b2, the cube at t6, the sampler at s2; the
+// glass PS binds them at b3/t7/s3 (its b1/b2, s1/s2, t5/t6 are the night29 glass
+// + shadow pair, so there is no clash). The IBL CB is ALWAYS bound (flag=0
+// default => ambScale=1, no IBL => old math); the cube/sampler stay null when IBL
+// is off and are never sampled (the IBL flag gates). The shared tail math lives
+// in PbrShading::IblTail().
+static const char* kIblHdr =
+    "cbuffer IBL : register(b2) { float iblOn; float iblIntensity; float iblAmbScale; float envMipMax; };\n"
+    "TextureCube tEnv : register(t6);\n"
+    "SamplerState sEnv : register(s2);\n";
+static const char* kIblHdrGlass =
+    "cbuffer IBL : register(b3) { float iblOn; float iblIntensity; float iblAmbScale; float envMipMax; };\n"
+    "TextureCube tEnv : register(t7);\n"
+    "SamplerState sEnv : register(s3);\n";
 //! Depth-only PS (shadow cast pass): position comes from kVsCode's mvp, the
 //! color output is irrelevant (depth DSV only).
 static const char* kPsDepthCode =
@@ -164,7 +185,7 @@ static const std::string kPsPbrCode =
     "Texture2D tRough : register(t2);\n"
     "Texture2D tMetal : register(t3);\n"
     "SamplerState ss : register(s0);\n")
-    + kShadowHdr +
+    + kShadowHdr + kIblHdr +
     PbrShading::FragLib() +
     "float4 main(float4 pos:SV_Position, float3 nrm:TEXCOORD0, float3 wpos:TEXCOORD1, float2 uv:TEXCOORD2):SV_Target {\n"
     "  float3 N = normalize(nrm);\n"
@@ -177,8 +198,8 @@ static const std::string kPsPbrCode =
     "  rough = clamp(rough, 0.05, 1.0); metal = clamp(metal, 0.0, 1.0);\n"
     "  float3 V = normalize(eyePos.xyz - wpos);\n"
     "  float3 L = normalize(lightDir.xyz);\n"
-    + kShadowTail +
-    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, material.z, material.w, shadow);\n"
+    + kShadowTail + PbrShading::IblTail() +
+    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
     "  float3 e = emissive.rgb;\n"
     "  if(texFlags.y > 0.5) e *= tEmissive.Sample(ss, uv).rgb;\n"
     "  return float4(c + e, tint.a);    // linear HDR (caller blit tonemaps)\n"
@@ -205,7 +226,7 @@ static const std::string kPsPbrTbnCode =
     "Texture2D tMetal : register(t3);\n"
     "Texture2D tNormal : register(t4);\n"
     "SamplerState ss : register(s0);\n")
-    + kShadowHdr +
+    + kShadowHdr + kIblHdr +
     PbrShading::FragLib() +
     "float4 main(float4 pos:SV_Position, float3 T:TEXCOORD0, float3 B:TEXCOORD1, float3 N0:TEXCOORD2, float3 wpos:TEXCOORD3, float2 uv:TEXCOORD4):SV_Target {\n"
     "  float3 Tt = normalize(T); float3 Bt = normalize(B); float3 Nt = normalize(N0);\n"
@@ -220,8 +241,8 @@ static const std::string kPsPbrTbnCode =
     "  rough = clamp(rough, 0.05, 1.0); metal = clamp(metal, 0.0, 1.0);\n"
     "  float3 V = normalize(eyePos.xyz - wpos);\n"
     "  float3 L = normalize(lightDir.xyz);\n"
-    + kShadowTail +
-    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, material.z, material.w, shadow);\n"
+    + kShadowTail + PbrShading::IblTail() +
+    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
     "  float3 e = emissive.rgb;\n"
     "  if(texFlags.y > 0.5) e *= tEmissive.Sample(ss, uv).rgb;\n"
     "  return float4(c + e, tint.a);    // linear HDR (caller blit tonemaps)\n"
@@ -244,7 +265,7 @@ static const std::string kPsPbrGlassCode =
     "Texture2D tBackground : register(t5);\n"
     "SamplerState ss : register(s0);\n"
     "SamplerState ssClamp : register(s1);\n")
-    + kShadowHdrGlass +
+    + kShadowHdrGlass + kIblHdrGlass +
     PbrShading::FragLib() +
     "float4 main(float4 pos:SV_Position, float3 T:TEXCOORD0, float3 B:TEXCOORD1, float3 N0:TEXCOORD2, float3 wpos:TEXCOORD3, float2 uv:TEXCOORD4):SV_Target {\n"
     "  float3 Tt = normalize(T); float3 Bt = normalize(B); float3 Nt = normalize(N0);\n"
@@ -259,8 +280,8 @@ static const std::string kPsPbrGlassCode =
     "  rough = clamp(rough, 0.05, 1.0); metal = clamp(metal, 0.0, 1.0);\n"
     "  float3 V = normalize(eyePos.xyz - wpos);\n"
     "  float3 L = normalize(lightDir.xyz);\n"
-    + kShadowTail +
-    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, material.z, material.w, shadow);\n"
+    + kShadowTail + PbrShading::IblTail() +
+    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
     "  float3 e = emissive.rgb;\n"
     "  if(texFlags.y > 0.5) e *= tEmissive.Sample(ss, uv).rgb;\n"
     "  // glass tail: screen-space refraction of the pre-crystal background\n"
@@ -291,6 +312,20 @@ using namespace DirectX;
 
 static std::string g_lastLoadError;
 
+//! @brief --dx11-logs gated diagnostic for the native PBR render path (append,
+//!        ASCII); normal runs create no files. Mirrors the other native logs.
+static void logGR(const char* fmt, ...)
+{
+    static FILE* f = nullptr;
+    static const bool g_log = [] {
+        const wchar_t* cl = GetCommandLineW();
+        return cl != nullptr && wcsstr(cl, L"--dx11-logs") != nullptr;
+    }();
+    if (!g_log) return;
+    if (f == nullptr) { if (fopen_s(&f, "e4_native_models.log", "at") != 0) return; }
+    va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap); fflush(f);
+}
+
 GameRender& GameRender::Get()
 {
     static GameRender s_inst;
@@ -308,6 +343,7 @@ bool GameRender::Init(ID3D11Device* device, ID3D11DeviceContext* ctx)
     m_device = device;
     m_ctx    = ctx;
     if (device == nullptr || ctx == nullptr) return false;
+    logGR("GameRender::Init: entered (device=%p)\n", (void*)device);
 
     ComPtr<ID3DBlob> vsBlob, psBlob, psMatBlob, psPbrBlob, err;
     if (FAILED(D3DCompile(GR::kVsCode, strlen(GR::kVsCode), nullptr, nullptr, nullptr,
@@ -317,7 +353,11 @@ bool GameRender::Init(ID3D11Device* device, ID3D11DeviceContext* ctx)
     if (FAILED(D3DCompile(GR::kPsMatCode, strlen(GR::kPsMatCode), nullptr, nullptr, nullptr,
                           "main", "ps_5_0", 0, 0, &psMatBlob, &err))) return false;
     if (FAILED(D3DCompile(GR::kPsPbrCode.c_str(), (UINT)GR::kPsPbrCode.size(), nullptr, nullptr, nullptr,
-                          "main", "ps_5_0", 0, 0, &psPbrBlob, &err))) return false;
+                          "main", "ps_5_0", 0, 0, &psPbrBlob, &err))) {
+        logGR("kPsPbrCode compile FAILED: %s\n", err ? (const char*)err->GetBufferPointer() : "(no err blob)");
+        return false;
+    }
+    logGR("kPsPbrCode compile OK\n");
     if (FAILED(device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &m_vs))) return false;
     if (FAILED(device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &m_ps))) return false;
     if (FAILED(device->CreatePixelShader(psMatBlob->GetBufferPointer(), psMatBlob->GetBufferSize(), nullptr, &m_psMat))) return false;
@@ -416,6 +456,9 @@ bool GameRender::Init(ID3D11Device* device, ID3D11DeviceContext* ctx)
                                  "main", "ps_5_0", 0, 0, &psDepthBlob, &err)))
             device->CreatePixelShader(psDepthBlob->GetBufferPointer(), psDepthBlob->GetBufferSize(), nullptr, &m_psDepth);
         ShadowRenderer::Get().Init(device, ctx);
+        logGR("calling EnvironmentIBL::Init\n");
+        EnvironmentIBL::Get().Init(device, ctx);   // E4 night30c IBL sky
+        logGR("EnvironmentIBL::Init returned\n");
     }
 
     m_ready = true;
@@ -432,6 +475,7 @@ void GameRender::Shutdown()
     m_glassBg = nullptr; m_glassSrv = nullptr; m_glassW = 0; m_glassH = 0;   // E4 night29 glass
     m_psDepth = nullptr;                                                      // E4 night30 shadow cast
     ShadowRenderer::Get().Shutdown();                                          // E4 night30 shadow map
+    EnvironmentIBL::Get().Shutdown();                                          // E4 night30c IBL sky
     m_device = nullptr; m_ctx = nullptr;
     m_ready = false;
 }
@@ -645,6 +689,15 @@ void GameRender::DrawPbr(unsigned handle, const DirectX::XMMATRIX& model,
     m_ctx->PSSetSamplers(1, 1, &smp1);
     ID3D11Buffer* cbShadow = shadowCb ? shadowCb : ShadowRenderer::Get().CbShadow();
     if (cbShadow != nullptr) m_ctx->PSSetConstantBuffers(1, 1, &cbShadow);
+    // E4 night30c (dev --native-ibl): environment IBL. Cube t6 + linear sampler
+    // s2 + param CB b2 from the EnvironmentIBL singleton. The CB is always bound
+    // (flag=0 => old math); cube/sampler stay null when IBL is off (never sampled).
+    ID3D11ShaderResourceView* envSrv = EnvironmentIBL::Get().Srv();
+    if (envSrv != nullptr) m_ctx->PSSetShaderResources(6, 1, &envSrv);
+    ID3D11SamplerState* envSmp = EnvironmentIBL::Get().Sampler();
+    if (envSmp != nullptr) m_ctx->PSSetSamplers(2, 1, &envSmp);
+    ID3D11Buffer* iblCb = EnvironmentIBL::Get().Cb();
+    if (iblCb != nullptr) m_ctx->PSSetConstantBuffers(2, 1, &iblCb);
 
     D3D11_MAPPED_SUBRESOURCE mp{};
     if (FAILED(m_ctx->Map(m_cbPbr.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
@@ -759,6 +812,14 @@ bool GameRender::DrawPbrGlass(unsigned handle, const DirectX::XMMATRIX& model,
     m_ctx->PSSetSamplers(2, 1, &smp2);
     ID3D11Buffer* cbShadow = shadowCb ? shadowCb : ShadowRenderer::Get().CbShadow();
     if (cbShadow != nullptr) m_ctx->PSSetConstantBuffers(2, 1, &cbShadow);
+    // E4 night30c (dev --native-ibl): glass uses t7 + s3 + b3 (its t5/t6, s1/s2,
+    // b1/b2 are the night29 glass + shadow pair, so no slot clash).
+    ID3D11ShaderResourceView* envSrv = EnvironmentIBL::Get().Srv();
+    if (envSrv != nullptr) m_ctx->PSSetShaderResources(7, 1, &envSrv);
+    ID3D11SamplerState* envSmp = EnvironmentIBL::Get().Sampler();
+    if (envSmp != nullptr) m_ctx->PSSetSamplers(3, 1, &envSmp);
+    ID3D11Buffer* iblCb = EnvironmentIBL::Get().Cb();
+    if (iblCb != nullptr) m_ctx->PSSetConstantBuffers(3, 1, &iblCb);
 
     D3D11_MAPPED_SUBRESOURCE mp{};
     if (FAILED(m_ctx->Map(m_cbPbr.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return false;

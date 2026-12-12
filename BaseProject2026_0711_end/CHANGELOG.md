@@ -1,5 +1,72 @@
 ﻿# CHANGELOG — BaseProject2026_0711
 
+## 2026-12-12 (04-B) — Stage4 E4: **IBL クラッシュ原因の隔離と緩和(UNORM キューブマップ修正)** — **調査・修正・検証済(コミット無し・残存はドライバレベル)**
+### 目的
+- `--native-ibl` 有効時に発生する NVIDIA D3D ドライバの intermittent Access Violation を隔離・緩和(Task04-B)。制約=IBL 挙動維持(`SampleLevel` 撤去しない)/BRDF・NormalMap・Crystal・Shadow 保存/既定 OFF 維持。
+### Phase1 原因隔離(実験)
+- FLOAT キューブマップ(`R16G16B16A16_FLOAT`)を一時復元し SkyColor radiance を [0,1] クランプ。ビルド 0W/0E・IBL active(meanLum 122.0)。クラッシュ 3/24(12.5%)・同一フォルト offset → **HDR radiance(>1.0)はトリガーではない・キューブマップのフォーマット/サンプリング経路がトリガー**。
+### Phase2 修正(`src/System/Graphics/EnvironmentIBL.cpp`)
+- `kCubeFmt = DXGI_FORMAT_R8G8B8A8_UNORM`・`kBytesPx = 4`。`BuildSky` は float radiance を RGBA8 バイトへ変換(`toByte` クランプ+`*255+0.5`)・mip-major バイト `initData`(`SysMemPitch=w*4`・`SysMemSlicePitch=w*w*4`)。SkyColor [0,1] クランプ維持(mip ダウンサンプル前に sun をクリップ)。SRV/sampler/CB は不変。
+- **明るさ補正**: `--ibl-intensity` 既定 `0.5f`→`0.85f`(UNORM が HDR sun をクリップし IBL-ON が IBL-OFF より暗かったため)。実測 ON 77.5 vs OFF ~74.9 → 回帰解消。`ambScale` は `0.45f` 据え置き。
+### クラッシュ実測(全フォルト同一: `nvwgf2umx.dll` v32.0.16.1088・`0xc0000005`・offset `0x1546799`)
+- FLOAT 累計 8/67≈12%、FLOAT+クランプ 3/24(12.5%)、**IBL-OFF 制御 0/24**(→IBL 固有)、UNORM 最終 1/24+0/24+1/40=2/88≈2.3%(本セッション)+前回 0/40 → 2/128≈1.6%。UNORM は **~5-7 倍削減だが消滅ではない**。
+### 検証(Phase3・最終ビルド)
+- `--dx11-logs`→`e4_ibl.log`: `iblOn=1 intensity=0.85`・CreateTexture2D/SRV/sampler 全 `0x00000000`・`DONE active=1 envMipMax=6.0`=完全起動。
+- IBL-ON meanLum 84.0(InGame)、IBL+Shadow+Crystal 併用 81.5=無クラッシュ・通常描画。FPS **196.64(max:200)**=基線圏内(~196-196.7)・性能劣化無。Debug/Release **0W/0E**。
+### 決定/残課題
+- **UNORM を採用(ユーザー決定)**: ~12%→~2.3%・IBL 品質維持・残存をドライバレベルとして文書化。ゼロ化には `SampleLevel` 撤去(roughness 基準の反射blur 劣化)が必要で「IBL 挙動維持」制約と矛盾。
+- 残存 ~1.6-2.3% クラッシュ=ドライバレベル(NVIDIA `nvwgf2umx.dll` のキュブマップ `SampleLevel` 経路)。根本対策はドライバ更新/別GPU再検証/ドライバレベルデバッグ要。既定ユーザーは無影響(opt-in・既定 OFF)。
+- scene randomization(`random_device`)で pixel-perfect A/B 不可・intensity 0.85 は実測3点トレンド由来。
+- NOT TESTED: GPU counter、実行時 window resize、全シーンマトリックス。
+
+## 2026-12-12 (night30c / 04) — Stage4 E4: **IBL・環境反射(手続き生成スカイキュブマップ) — dev flag `--native-ibl`** — **実装・中核検証済(Debug/Release・コミット無し・既知のドライバクラッシュ制限あり)**
+### 目的
+- native PBR(静的+スキニング+Crystal glass)へImage-Based Lighting(環境 diffuse+specular 反射)を追加。**既定OFF**(`--native-ibl`)、OFF時は既存PBRと完全同一(byte-identical)。既存BRDF(GGX/Smith/Schlick)/NormalMap/透過queue/Crystal屈折+Fresnel/Shadow Mappingは一切不変。
+### 現状調査(Phase0)
+- HDR/EXR/キュブマップアセット**無し**(2D .ddsのみ、skyは`TX_SampleGame_Sky001_D.jpg` 2D)。TextureLoaderはGDI+ 2D専用(WIC無)→**候補A: 手続き生成スカイキュブマップ**(自己完結、mip box-downsampleで近似prefilter、`GenerateMips`不使用)。
+- SRV/CB/sampler空き確認: 静的+スキニング=**t6+/s2+/b2+**、glass=**t7+/s3+/b3+**が空き。静的+スキニングは同一device借用→**シングルトンIBL manager**可行。
+- `PbrShadeDirectS`のambはscalar(`baseCol*amb`)→IBL diffuseは既存ambと二重加算回避のため`ambEff=material.z*iblAmbScale`へ。Crystalは環境反射無→IBLで追加。static/skinned PSは既にworld nrm+wpos+CB eyePos保有→VS変更不要(V/RをPSで計算)。
+### 実装(4ファイル・IBLは既定OFF)
+- **`EnvironmentIBL.{h,cpp}`新設(シングルトン)**: `Get/Init(device,ctx)/Shutdown`。6面手続き生成スカイキュブマップ=`R16G16B16A16_FLOAT`・64²/面・**7 mips**(CPU box-downsampleチェーン)・**mip-major InitialData**(index=mip*6+face、face-upload制限とshort-InitialData OOBを回避)。SkyColor=Y-down(upness=-dy) zenith(0.16,0.32,0.56)/horizon(0.54,0.62,0.72)/ground(0.06,0.07,0.09)+sun disc(normalize(0.35,-1,-0.4)、glow=pow(sd,16)*0.30、core=pow(sd,400)*4.0)。**BuildSky失敗時`iblActive=false`強制**(flag=0/ambScale=1)でnull SRVサンプリングを回避しbyte-identical維持。SRV=TEXTURECUBE(MostDetailedMip=0・MipLevels=7)、sampler=MIN_MAG_MIP_LINEAR/CLAMP/MaxLOD=7。`IblCB{iblOn,iblIntensity,iblAmbScale,envMipMax}`(16B・**常にbind**、既定flag=0)。
+- **`PbrShading.h`**: `kFlagIbl`/`kFlagIblIntensity`/`kFlagIblAmb`、`IblCombine`(FragLib・F0=lerp(0.04,baseCol,metal)、FSchlick、diff=diffCol*baseCol*(1-metal)、return (diff+specCol*F)*intensity)、`IblTail()`(ambEff+ibl、`if(iblOn>0.5)`ゲート、diffuse=tEnv.SampleLevel(sEnv,N,max(envMipMax-2,0))、specular=tEnv.SampleLevel(sEnv,reflect(-V,N),rough*envMipMax))。
+- **`GameRender.cpp`**: `kIblHdr`(b2/t6/s2)+`kIblHdrGlass`(b3/t7/s3)、flat/TBN/glass 3PSへ`+kIblHdr`/`+IblTail`/`c=...+ibl`、`DrawPbr`へIBL bind(t6/s2/b2・envSrv/smp/cb非null時のみ)、`DrawPbrGlass`へ(t7/s3/b3)、`Init`/`Shutdown`で`EnvironmentIBL`初期化/解放。
+- **`SkinnedRenderer.cpp`**: inline IBL decl(b2/t6/s2)、`IblTail`、`DrawPbr`へIBL bind(t6/s2/b2)。
+- flag既定: `--native-ibl`(OFF)、`--ibl-intensity=`(**0.5**・Phase4 tuningで1.0→0.5)、`--ibl-amb=`(0.45)。
+- **診断logg**: `--dx11-logs`ゲートで`EnvironmentIBL`→`e4_ibl.log`(Init/BuildSky各ステップ HRESULT)、`GameRender`→`e4_native_models.log`(Init入場・PBR PSコンパイルerr・IBL呼び出し)。既存`texLog`/native model logと同一パターン(通常run無影響)。
+### 検証(証跡画像は都度削除)
+- **アクティブ確認**(`--dx11-logs`→`e4_ibl.log`): `iblOn=1`・CreateTexture2D/SRV/sampler/CB全て`S_OK`・`DONE active=1 envMipMax=6.0`=IBL完全起動。
+- **OFF byte-identical**: 既定(OFF) meanLum 74.7〜78.1≒基線76、**0/8クラッシュ**=無変更(ambEff=material.z・ibl=0)。
+- **IBL加算**: ON>OFF方向性確認(scene randomizationで幅あり: 88〜163)。
+- **回帰**: Lambert(`--no-native-pbr`)OK、Shadow(`--native-shadow`)OK、IBL+Shadow併用OK(共存・148.0)。FPS ~196(基線圏内)=性能劣化無。
+- **ビルド**: Debug/Release **0エラー**(警告5=既存RenderProbe/AssimpProbe/JoltPhysics)。
+- **NOT TESTED**: GPU counter、実行時window resize、全シーンマトリックス再実行。
+### 残課題/制限(重要)
+- **既知のドライバクラッシュ**: `--native-ibl`有効時、NVIDIA D3Dドライバ(`nvwgf2umx.dll` v32.0.16.1088)がaccess violation(`0xc0000005`・固定offset 0x1546799)でintermittentlyクラッシュ(**~27%**、OFF時**0%**)。IBLキュブマップサンプリング中。全リソースは正当(S_OK)のためドライバレベルの問題。opt-in flag(既定OFF)のため既定ユーザーは無影響。根本対策はドライバ更新/別GPU再検証/ドライバレベルデバッグ要。
+- **blow-out(明るすぎ)**: 金属/明るいシーンはbright(meanLum 163@intensity0.5)。tonemapパス無のためHDR sunradianceを制限(intensity 0.5、sun core 4、glow 0.3)で緩和(对象はdetail維持)。`--ibl-intensity`で調整可。
+- **scene randomization**: `random_device` seed(`PoyPoy_Spawner`/`Crate`/`NpcWander`/`Particle`/`HelperLib`)のためpixel-perfect A/B不可(meanLumはscene依存)。Tuningはbest-effort。`srand`固定でもrandom_device影響で Scenes は非決定論。
+- GPU counter=NOT TESTED。実行時window resize=NOT TESTED。
+
+## 2026-12-12 (night30b / 03-B) — Shadow Mapping **床への影受け**: night30 shadow パイプライン潜在バグ3件解消(dev flag `--native-shadow`) — **実装・検証済(Debug/Release・コミット無し)**
+### 目的
+- 03-B「床への影受け対応」。調査で**床(PoyPoy_Ground = moon.mv1 handle=1)は元々native**であり、shadow レシーバとして既に関連付け済みと判明(タスク前提「床はDxLib描画で影受け不可」は**誤**)。よって受者plane新設(案A)や床のnative化(案B)は**不要**。実際のブロッカーは night30 shadow パイプライン自体の潜在バグ。
+### 現状調査(Phase0)
+- 合成順序: `SystemMain.cpp:540`でDxLibシーン(床含む)をHDR RT+エンジンDSVへ描画→`:571`の`NativeModelRegistry::DrawPass`が同一HDR+DSVへ描画→tonemap blit。nativeとDxLibは深度を共有しblend可能。
+- 床=moon.mv1(handle=1, mat 'moontex', opacity=1.0)は不透明casterかつreceiverとして登録済み。lightVP/DSV/SRV/CBの配線は全て正常(CPU側で検証済: srv/cb非null・begin=1・flag=1)。
+### 実装(3ファイル・shadowは既定OFF=`--native-shadow`)
+- **ポラリティ修正**(`PbrShading.h` `ShadowVis`): `SampleCmpLevelZero`(LESS_EQUAL)はoccluded=1.0を返すためvisは**occlusion率**。旧コードはvisibility倍率として直接使用→**反転**(影領域が全光・被光領域が暗転)。`return 1.0 - vis*(1.0/9.0)`(visibility)へ修正。静的3PS+スキニングPSで関数を共有のため一括解消。
+- **ortho深度リマップ**(`GameRender.cpp` kShadowTail / `SkinnedRenderer.cpp`): clip z[-1,1]をdepth texture[0,1]へ写すviewport変換が欠如し全レシーバがLIT判定されていた。`lp.z/lp.w*0.5+0.5`へリマップ。
+- **bias既定**(`NativeModelRegistry.cpp`): 床自身もcasterのため正biasは自己shadowを引き起こす。`0.15`→`-0.002`(ライトレンジ400 unitsに対しキャラ高さ≈0.005)。`--shadow-bias=`で実行時調整可。
+### 検証(証跡画像は都度削除)
+- **分岐アクティブ**: 緑マーカーデバッグで`--native-shadow`時にstatic PBR約75%が緑=分岐実行・flag=1がシェーダへ到達を確認。
+- **bias到達**: shadowBiasをGチャネルへ可視化→bias=+10でG高・bias=-10でG低=CB bindとレイアウト(flag@offset68)が正常。
+- **影の落地**: grayscale可視化で既定bias時、床は**約78% lit + 約14% shadow**(キャラ影が床へ落地)。ポラリティ反転なら約78%が暗転するが、lit主体を確認=正方向。
+- **回帰**: 既定PBR(shadow OFF) meanLum 75.7≒基線76.0=無変更(全編集はshadow分岐内のみ)。Debug/Release **0エラー**(警告5=既存RenderProbe/AssimpProbe/JoltPhysics)。
+- **NOT TESTED**: GPU counter、実行時window resize、全シーンマトリックスの再実行。
+### 残課題/制限
+- shadowは**既定OFF**(`--native-shadow`)。既定ON化は製品判断のため未実施。
+- bias極端値(±10)のluminescence順序はシーンランダム化ノイズでinconclusive(影の落地自体はgrayscale可視化で確認済)。
+- ortho extent(120)外のgeometryはunshadowed(border=lit)=既知の制限。
+
 ## 2026-12-12 (night29) — Stage4 E4: **Crystal専用 Screen-Spaceガラス(背景コピー屈折+Fresnel) — dev flag `--native-crystal-glass`** — **実装・検証済(Debug/Release・コミット無し)**
 ### 目的
 - night28の透過基盤を壊さず、Crystalのみ背景の屈折・Fresnel反射を使うガラス表現を追加。**既定OFF**(`--native-crystal-glass`)、OFF時は既存Crystal描画と完全同一。Crystal以外/既存PBR・NormalMap・透過queueは一切不変。Refraction+色+Fresnel+Emissive定数は起動時CLI調整可(`--glass-refr= / --glass-mix= / --glass-fres= / --glass-emis=`)。

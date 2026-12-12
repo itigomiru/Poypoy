@@ -8,6 +8,7 @@
 #include "System/Graphics/SkinnedRenderer.h"
 #include "System/Graphics/SkinnedMesh.h"
 #include "System/Graphics/PbrShading.h"
+#include "System/Graphics/EnvironmentIBL.h"
 
 #include <d3dcompiler.h>
 #include <cstring>
@@ -80,7 +81,12 @@ const std::string kPsPbrCode =
     // SRV leaves the old math byte-for-byte identical.
     "cbuffer SHADOW : register(b1) { float4x4 lightVP; float shadowBias; float shadowOn; float shadowTexel; float shadowPad; };\n"
     "Texture2D<float> tShadow : register(t5);\n"
-    "SamplerComparisonState scmp : register(s1);\n")
+    "SamplerComparisonState scmp : register(s1);\n"
+    // E4 night30c (dev --native-ibl): IBL CB b2 + cube t6 + sampler s2 (same
+    // layout as the static PBR passes). Flag-gated: flag=0 => old math.
+    "cbuffer IBL : register(b2) { float iblOn; float iblIntensity; float iblAmbScale; float envMipMax; };\n"
+    "TextureCube tEnv : register(t6);\n"
+    "SamplerState sEnv : register(s2);\n")
     + PbrShading::FragLib() +
     "float4 main(float4 pos:SV_Position, float3 nrm:TEXCOORD0, float4 col:COLOR, float2 uv:TEXCOORD1, float3 wpos:TEXCOORD2, float3 tan:TEXCOORD3, float3 bit:TEXCOORD4):SV_Target {\n"
     "  float3 N = normalize(nrm);\n"
@@ -101,9 +107,11 @@ const std::string kPsPbrCode =
     "  if(shadowOn > 0.5) {\n"
     "    float4 lp = mul(float4(wpos,1.0), lightVP);\n"
     "    float2 uvs = lp.xy / lp.w; uvs = float2(uvs.x*0.5+0.5, 0.5 - uvs.y*0.5);\n"
-    "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w, shadowBias, shadowTexel);\n"
+    // E4 night30b: ortho clip z [-1,1] -> depth texture [0,1] remap (see GameRender).
+    "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w*0.5f+0.5f, shadowBias, shadowTexel);\n"
     "  }\n"
-    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, material.z, material.w, shadow);\n"
+    + PbrShading::IblTail() +
+    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
     "  if(texFlags.y > 0.5) c += tEmissive.Sample(ss, uv).rgb;\n"
     "  return float4(c, tint.a);    // linear HDR (caller blit tonemaps); night28 tint.a=opacity*texA\n"
     "}\n";
@@ -514,6 +522,14 @@ void SkinnedRenderer::DrawPbr(unsigned handle, const std::vector<XMFLOAT4X4>& pa
     context_->PSSetSamplers(1, 1, &smp1);
     ID3D11Buffer* cbShadow = shadowCb;   // SHADOW CB (flag=0 default = old math)
     if (cbShadow != nullptr) context_->PSSetConstantBuffers(1, 1, &cbShadow);
+    // E4 night30c (dev --native-ibl): environment IBL (cube t6 + sampler s2 +
+    // param CB b2). CB always bound (flag=0 => old math); cube/sampler null when off.
+    ID3D11ShaderResourceView* envSrv = EnvironmentIBL::Get().Srv();
+    if (envSrv != nullptr) context_->PSSetShaderResources(6, 1, &envSrv);
+    ID3D11SamplerState* envSmp = EnvironmentIBL::Get().Sampler();
+    if (envSmp != nullptr) context_->PSSetSamplers(2, 1, &envSmp);
+    ID3D11Buffer* iblCb = EnvironmentIBL::Get().Cb();
+    if (iblCb != nullptr) context_->PSSetConstantBuffers(2, 1, &iblCb);
     context_->DrawIndexed(a.indexCount, 0, 0);
 }
 

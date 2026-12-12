@@ -40,6 +40,14 @@ inline constexpr const wchar_t* kFlagLight = L"--native-pbr-light=";
 inline constexpr const wchar_t* kFlagRough = L"--native-pbr-rough=";
 inline constexpr const wchar_t* kFlagMetal = L"--native-pbr-metal=";
 
+// E4 night30c (dev flags): image-based lighting. --native-ibl turns environment
+// lighting on (default OFF => byte-identical PBR); --ibl-intensity= scales the
+// IBL energy; --ibl-amb= scales the scalar ambient when IBL is on (avoids the
+// double-add of a flat ambient plus an environment diffuse).
+inline constexpr const wchar_t* kFlagIbl          = L"--native-ibl";
+inline constexpr const wchar_t* kFlagIblIntensity = L"--ibl-intensity=";
+inline constexpr const wchar_t* kFlagIblAmb       = L"--ibl-amb=";
+
 // PBR is the default draw path for BOTH native static and native skinned
 // meshes. --no-native-pbr (single global opt-out) reverts BOTH to their
 // legacy Lambert paths. It never affects the native draw substrate itself:
@@ -79,7 +87,33 @@ inline const char* FragLib()
     // uvs/zc from the SHADOW cbuffer's lightVP themselves. Parameter typed
     // Texture2D<float> to match the tShadow declarations (no implicit
     // element-type conversion exists in HLSL).
-    "float ShadowVis(Texture2D<float> shadowMap,SamplerComparisonState cmp,float2 uvs,float zc,float bias,float texel){ float vis=0.0; for(int y=-1;y<=1;++y){ for(int x=-1;x<=1;++x){ vis += shadowMap.SampleCmpLevelZero(cmp, uvs+float2(x,y)*texel, zc+bias); } } return vis*(1.0/9.0); }\n";
+    "float ShadowVis(Texture2D<float> shadowMap,SamplerComparisonState cmp,float2 uvs,float zc,float bias,float texel){ float vis=0.0; for(int y=-1;y<=1;++y){ for(int x=-1;x<=1;++x){ vis += shadowMap.SampleCmpLevelZero(cmp, uvs+float2(x,y)*texel, zc+bias); } } return 1.0 - vis*(1.0/9.0); }\n"
+    // E4 night30c IBL combine: diffuse (albedo & metallic aware) + specular
+    // (Fresnel through the shared FSchlick/F0). The caller samples the env
+    // cube-map (diffuse at N, specular at reflect(-V,N) by roughness mip) and
+    // passes the two radiance colours in; this keeps the BRDF math shared.
+    "float3 IblCombine(float3 N,float3 V,float3 baseCol,float metal,float3 diffCol,float3 specCol,float intensity){ float3 F0=lerp(0.04,baseCol,metal); float3 F=FSchlick(F0,max(dot(N,V),0.001)); float3 diff=diffCol*baseCol*(1.0-metal); return (diff+specCol*F)*intensity; }\n";
+}
+
+// E4 night30c (dev flag --native-ibl): shared IBL tail injected into every PBR
+// PS body AFTER the shadow tail. Computes the scaled ambient (ambEff) and the
+// IBL contribution (ibl), both flag-gated: with the IBL CB flag off, ambEff ==
+// material.z and ibl == 0, so the caller's shade line reduces to the exact old
+// math (byte-identical). Requires the caller to have declared tEnv (TextureCube)
+// + sEnv (SamplerState) + the IBL cbuffer fields; the register numbers differ
+// per path (static/skinned t6/s2/b2, glass t7/s3/b3). N/V/baseCol/rough/metal
+// must already be in scope when this is spliced in.
+inline const char* IblTail()
+{
+  return
+    "  float ambEff = material.z * iblAmbScale;\n"
+    "  float3 ibl = float3(0.0,0.0,0.0);\n"
+    "  if(iblOn > 0.5) {\n"
+    "    float3 R = reflect(-V, N);\n"
+    "    float3 specCol = tEnv.SampleLevel(sEnv, R, rough * envMipMax).rgb;\n"
+    "    float3 diffCol = tEnv.SampleLevel(sEnv, N, max(envMipMax - 2.0, 0.0)).rgb;\n"
+    "    ibl = IblCombine(N, V, baseCol, metal, diffCol, specCol, iblIntensity);\n"
+    "  }\n";
 }
 
 }  // namespace PbrShading

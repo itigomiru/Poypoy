@@ -168,7 +168,11 @@ std::unordered_set<unsigned> g_glassHandles;   // handles with 'Crystal'-family 
 // scope; geometry outside the ortho extent draws unshadowed (documented).
 static const bool    g_shadow       = g_flag && PbrShading::FlagPresent(L"--native-shadow");
 static const float   g_shadowExtent = PbrShading::FlagFloat(L"--shadow-extent=", 120.0f);
-static const float   g_shadowBias   = PbrShading::FlagFloat(L"--shadow-bias=",   0.15f);
+// E4 night30b: receivers are also casters (the floor moon is opaque), so a
+// positive bias self-shadows every receiver; a small NEGATIVE bias (depth units
+// over the 400-unit light range; character height ~= 0.005) keeps casters lit
+// and still lets the floor read caster depth. Runtime-tunable via --shadow-bias=.
+static const float   g_shadowBias   = PbrShading::FlagFloat(L"--shadow-bias=",  -0.002f);
 static const unsigned g_shadowSize  = (unsigned)(PbrShading::FlagFloat(L"--shadow-size=", 2048.0f) + 0.5f);
 static const XMFLOAT3 g_lightDir(0.35f, -1.0f, -0.4f);   // every native pass uses this vector
 
