@@ -3,12 +3,91 @@ engine init OK
 static box created bodyID=16777216
 box pos y=0.000000
 num_bodies=1
-raw_npq_castray=N t=1.000000
+raw_npq_castray=Y t=0.450000
 box AABB min=(-5.000000,-0.500000,-5.000000) max=(5.000000,0.500000,5.000000)
-direct_box_hit=N t=1.000000 num_bodies2=2
-down_hit=N t=0.000000
-edge_hit=N t=0.000000
+direct_box_hit=Y t=0.450000 num_bodies2=2
+down_hit=Y t=0.450000
+edge_hit=Y t=0.450000
 x20_miss=N
 up_miss=N
-JOLT_COLLISION FAIL
+BOX_COLLISION PASS
+moon meshes=1 verts=600 tris=200
+moon degenSkipped=0 badIndex=0 nanFound=N
+moon modelAABB min=(-126224.960938,-0.000000,-58200.000000) max=(126224.960938,0.000000,58200.000000)
+moon shapeAABB min=(-126224.960938,-0.000000,-58200.000000) max=(126224.960938,0.000000,58200.000000)
+moon MeshShape created OK
+moon body registered bodyID=33554432
+moon ray[0] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon ray[1] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon ray[2] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon ray[3] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon ray[4] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon_ray hits=5/5 allInRange=Y
+moon_scaled meshes=1 verts=600 tris=200
+moon_scaled degenSkipped=0 badIndex=0 nanFound=N
+moon_scaled modelAABB min=(-126224.960938,-0.000000,-58200.000000) max=(126224.960938,0.000000,58200.000000)
+moon_scaled scaledAABB(x0.005000) min=(-631.124817,-0.000000,-291.000000) max=(631.124817,0.000000,291.000000)
+moon_scaled MeshShape created OK
+moon_scaled body registered bodyID=50331648
+moon_scaled ray[0] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon_scaled ray[1] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon_scaled ray[2] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon_scaled ray[3] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon_scaled ray[4] hit=Y t=0.250000 hit_y=0.000000 inRange=Y
+moon_scaled_ray hits=5/5 allInRange=Y
+crystal meshes=1 verts=294 tris=98
+crystal degenSkipped=0 badIndex=0 nanFound=N
+crystal modelAABB min=(-23.217218,-0.487109,-23.903605) max=(23.798176,198.654480,26.128296)
+crystal shapeAABB min=(-23.217218,-0.487109,-23.903605) max=(23.798176,198.654480,26.128296)
+crystal MeshShape created OK
+crystal body registered bodyID=67108864
+crystal ray[0] hit=Y t=0.036731 hit_y=195.605164 inRange=Y
+crystal ray[1] hit=Y t=0.194725 hit_y=160.982071 inRange=Y
+crystal ray[2] hit=Y t=0.232210 hit_y=152.767532 inRange=Y
+crystal ray[3] hit=Y t=0.160613 hit_y=168.457581 inRange=Y
+crystal ray[4] hit=Y t=0.156953 hit_y=169.259445 inRange=Y
+crystal_ray hits=5/5 allInRange=Y
+crystal_scaled meshes=1 verts=294 tris=98
+crystal_scaled degenSkipped=0 badIndex=0 nanFound=N
+crystal_scaled modelAABB min=(-23.217218,-0.487109,-23.903605) max=(23.798176,198.654480,26.128296)
+crystal_scaled scaledAABB(x0.200000) min=(-4.643444,-0.097422,-4.780721) max=(4.759635,39.730896,5.225659)
+crystal_scaled MeshShape created OK
+crystal_scaled body registered bodyID=83886080
+crystal_scaled ray[0] hit=Y t=0.093766 hit_y=39.121052 inRange=Y
+crystal_scaled ray[1] hit=Y t=0.209507 hit_y=32.196419 inRange=Y
+crystal_scaled ray[2] hit=Y t=0.236968 hit_y=30.553493 inRange=Y
+crystal_scaled ray[3] hit=Y t=0.184517 hit_y=33.691528 inRange=Y
+crystal_scaled ray[4] hit=Y t=0.181837 hit_y=33.851894 inRange=Y
+crystal_scaled_ray hits=5/5 allInRange=Y
+crate meshes=3 verts=458 tris=254
+crate degenSkipped=0 badIndex=0 nanFound=N
+crate modelAABB min=(-0.400000,-0.000000,-0.400000) max=(0.400000,0.800000,0.400000)
+crate shapeAABB min=(-0.400000,-0.000000,-0.400000) max=(0.400000,0.800000,0.400000)
+crate MeshShape created OK
+crate body registered bodyID=100663296
+crate ray[0] hit=Y t=0.241346 hit_y=0.780000 inRange=Y
+crate ray[1] hit=Y t=0.241346 hit_y=0.780000 inRange=Y
+crate ray[2] hit=Y t=0.241346 hit_y=0.780000 inRange=Y
+crate ray[3] hit=Y t=0.241346 hit_y=0.780000 inRange=Y
+crate ray[4] hit=Y t=0.241346 hit_y=0.780000 inRange=Y
+crate_ray hits=5/5 allInRange=Y
+crate_scaled meshes=3 verts=458 tris=254
+crate_scaled degenSkipped=0 badIndex=0 nanFound=N
+crate_scaled modelAABB min=(-0.400000,-0.000000,-0.400000) max=(0.400000,0.800000,0.400000)
+crate_scaled scaledAABB(x10.000000) min=(-4.000000,-0.000001,-4.000001) max=(4.000000,8.000001,4.000000)
+crate_scaled MeshShape created OK
+crate_scaled body registered bodyID=117440512
+crate_scaled ray[0] hit=Y t=0.185714 hit_y=7.800001 inRange=Y
+crate_scaled ray[1] hit=Y t=0.185714 hit_y=7.800001 inRange=Y
+crate_scaled ray[2] hit=Y t=0.185714 hit_y=7.800001 inRange=Y
+crate_scaled ray[3] hit=Y t=0.185714 hit_y=7.800001 inRange=Y
+crate_scaled ray[4] hit=Y t=0.185714 hit_y=7.800001 inRange=Y
+crate_scaled_ray hits=5/5 allInRange=Y
+MOON_FBX_COLLISION PASS
+MOON_SCALED_COLLISION PASS
+CRYSTAL_COLLISION PASS
+CRYSTAL_SCALED_COLLISION PASS
+WOODENCRATE_COLLISION PASS
+WOODENCRATE_SCALED_COLLISION PASS
+JOLT_COLLISION PASS
 jolt probe end
