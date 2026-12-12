@@ -40,8 +40,8 @@ void ComponentAIInput::PreUpdate()
     }
 
     // クールダウンを減少させる
-    if(attack_left_ > 0)
-        attack_left_--;
+    if(throw_left_ > 0)
+        throw_left_--;
     if(skill_left_ > 0)
         skill_left_--;
     if(defend_left_ > 0)
@@ -86,25 +86,31 @@ void ComponentAIInput::PreUpdate()
                 }
             }
 
-            if(in_attack && is_front) {
-                // 攻撃範囲内かつ正面: スキル・攻撃
-                if(key_skill_ != 0 && distance <= skill_range_ && skill_left_ == 0) {
-                    action_ = Action::Skill;
-                    presses.push_back(key_skill_);
-                    skill_left_ = skill_cooldown_;
-                }
-                else if(action_key_ != 0 && attack_left_ == 0) {
-                    // アクションキーは基底(ComponentInput)が正。持ち上げ・投げと同じキー
-                    action_ = Action::Attack;
+            if(IsCarrying()) {
+                // 拾得中: プレイヤーに接近し、投擲距離で正面を向いた瞬間に
+                // ランダムな間隔で action キー(= 持ち上げ・投げと同じキー)を押して投げる
+                if(action_key_ != 0 && throw_left_ == 0 && distance <= throw_range_ && is_front) {
+                    action_ = Action::Throw;
                     presses.push_back(action_key_);
-                    attack_left_ = attack_cooldown_;
+
+                    std::uniform_int_distribution<u32> interval(throw_cd_min_, throw_cd_max_);
+                    throw_left_ = interval(rng_);
                 }
                 else {
-                    action_ = Action::Idle;
+                    // まだ遠い / 正面を向いていない / クール中:
+                    // 歩いてプレイヤーの方を向けさせる(IdleWalk が回転する)
+                    action_ = Action::Approach;
+                    AddMoveKeys(presses, to_target);
                 }
             }
             else if(HandlePickup(presses)) {
                 // 誰も持っていない物がある: 近寄って拾う(接近・押下は HandlePickup が行う)
+            }
+            else if(key_skill_ != 0 && in_attack && is_front && distance <= skill_range_ && skill_left_ == 0) {
+                // 手持ちなし・攻撃範囲内かつ正面: スキル
+                action_ = Action::Skill;
+                presses.push_back(key_skill_);
+                skill_left_ = skill_cooldown_;
             }
             else if(distance < min_distance_ && distance > 0.0f) {
                 // 近すぎる: 後退
@@ -112,7 +118,7 @@ void ComponentAIInput::PreUpdate()
                 AddMoveKeys(presses, -to_target);
             }
             else {
-                // 遠い、または攻撃範囲内だが正面を向いていない: 接近
+                // 遠い: 接近
                 action_ = Action::Approach;
                 AddMoveKeys(presses, to_target);
             }
@@ -165,10 +171,10 @@ ComponentAIInputPtr ComponentAIInput::SetRange(float attack_range, float min_dis
     return std::dynamic_pointer_cast<ComponentAIInput>(shared_from_this());
 }
 
-ComponentAIInputPtr ComponentAIInput::SetCooldown(u32 attack, u32 skill)
+ComponentAIInputPtr ComponentAIInput::SetCooldown(u32 throw_cd_min, u32 throw_cd_max)
 {
-    attack_cooldown_ = attack;
-    skill_cooldown_  = skill;
+    throw_cd_min_ = throw_cd_min;
+    throw_cd_max_ = throw_cd_max;
     return std::dynamic_pointer_cast<ComponentAIInput>(shared_from_this());
 }
 
@@ -181,25 +187,37 @@ ObjectPtr ComponentAIInput::SearchTarget()
     if(!owner)
         return nullptr;
 
-    // 自分以外のキャラで一番近いものをターゲットにする
-    ObjectPtr best;
-    float     best_distance = std::numeric_limits<float>::max();
+    // 一番近いキャラをターゲットにする
+    // 人間(Player操作)のキャラを優先する。AI同士でも動くよう、人間がいない場合は
+    // 他のキャラにフォールバックする
+    auto find_nearest = [this, &owner](bool player_only) -> ObjectPtr {
+        ObjectPtr best;
+        float     best_distance = std::numeric_limits<float>::max();
 
-    for(auto& character : Scene::Object::GetArray<PoyPoy::Player>()) {
-        if(!character || character.get() == owner.get())
-            continue;
+        for(auto& character : Scene::Object::GetArray<PoyPoy::Player>()) {
+            if(!character || character.get() == owner.get())
+                continue;
+            if(player_only && character->GetControlType() != ControlType::Player)
+                continue;
 
-        float3 dir = character->GetWorldTranslate() - owner->GetWorldTranslate();
-        dir.y      = 0.0f;
+            float3 dir = character->GetWorldTranslate() - owner->GetWorldTranslate();
+            dir.y      = 0.0f;
 
-        float distance = (float)length(dir);
-        if(distance < best_distance) {
-            best_distance = distance;
-            best          = character;
+            float distance = (float)length(dir);
+            if(distance < best_distance) {
+                best_distance = distance;
+                best          = character;
+            }
         }
-    }
 
-    return best;
+        return best;
+    };
+
+    auto target = find_nearest(true);
+    if(!target)
+        target = find_nearest(false);
+
+    return target;
 }
 
 bool ComponentAIInput::IsCarrying() const
@@ -366,6 +384,8 @@ const char* ComponentAIInput::ActionName(Action action)
         return "拾取";
     case Action::Attack:
         return "攻撃";
+    case Action::Throw:
+        return "投擲";
     case Action::Defend:
         return "防御";
     case Action::Dodge:
@@ -405,7 +425,7 @@ void ComponentAIInput::GUI()
             ImGui::Text(u8"ターゲット: %s", target ? target->GetName().data() : u8"なし");
             ImGui::Text(u8"距離: %.2f", distance);
             ImGui::Text(u8"行動: %s", ActionName(action_));
-            ImGui::Text(u8"攻撃CD残: %u / スキルCD残: %u", attack_left_, skill_left_);
+            ImGui::Text(u8"投擲CD残: %u / スキルCD残: %u", throw_left_, skill_left_);
 
             float3 pickup_dir{0, 0, 0};
             float  pickup_distance = 0.0f;

@@ -15,7 +15,7 @@ void ComponentPickUp::Update()
             SetThrowableObj(throwable_obj_);
             auto throwable_owner = throwable_obj_->GetOwner();
             throwable_owner->AddComponent<ComponentAttachModel>();
-            throwable_owner->GetComponent<ComponentAttachModel>()->SetAttachObject(owner_, "mixamorig:RightHand", float3(1000.0f, 1000.0f, 1000.0f));
+            throwable_owner->GetComponent<ComponentAttachModel>()->SetAttachObject(owner_, "mixamorig:RightHand");
             throwable_owner->GetComponent<ComponentCollisionCapsule>()->SetOverlapCollisionGroup((u32)(ComponentCollision::CollisionGroup::PLAYER));
             throwable_owner->GetComponent<ComponentPhysics>()->SetPhysicsReal(0.0f);
             is_pickup_ = true;

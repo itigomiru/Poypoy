@@ -1094,7 +1094,7 @@ void ComponentPhysics::GUI()
 void ComponentPhysics::MoveTo(const matrix& mat)
 {
     if(auto body = GetRigidBody()) {
-        body->moveKinematic(mat.translate(), quaternion(float3x3(mat)), GetDeltaTime());
+        body->moveKinematic(mat.translate(), normalize(quaternion(float3x3(mat))), GetDeltaTime());
     }
 }
 

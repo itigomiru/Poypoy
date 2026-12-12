@@ -46,8 +46,8 @@ public:
     //! @brief 距離判定をセットします
     ComponentAIInputPtr SetRange(float attack_range, float min_distance, float skill_range);
 
-    //! @brief クールダウンをセットします(フレーム)
-    ComponentAIInputPtr SetCooldown(u32 attack, u32 skill);
+    //! @brief 投擲クールダウンのランダム間隔をセットします(フレーム)
+    ComponentAIInputPtr SetCooldown(u32 throw_cd_min, u32 throw_cd_max);
 
 private:
     enum class Action
@@ -57,6 +57,7 @@ private:
         Retreat,
         Pickup,
         Attack,
+        Throw,
         Defend,
         Dodge,
         Skill,
@@ -74,7 +75,7 @@ private:
 
     Action action_ = Action::Idle;
 
-    u32 attack_left_ = 0;    //!< 攻撃クールダウン残フレーム
+    u32 throw_left_ = 0;       //!< 投擲クールダウン残フレーム
     u32 skill_left_  = 0;    //!< スキルクールダウン残フレーム
     u32 defend_left_ = 0;    //!< 防御継続残フレーム
     u32 dodge_left_  = 0;    //!< 回避継続残フレーム
@@ -95,11 +96,13 @@ private:
     int key_dodge_  = 0;
     int key_skill_  = 0;
 
-    float attack_range_ = 8.0f;     //!< 攻撃可能距離
+    float attack_range_ = 8.0f;     //!< 防御・回避を判断する近接距離
     float min_distance_ = 4.0f;     //!< これ以上近づかない距離
     float skill_range_  = 12.0f;    //!< スキル可能距離
+    float throw_range_  = 14.0f;    //!< 手持ちの物をプレイヤーへ投擲する距離
 
-    u32 attack_cooldown_ = 90;     //!< 攻撃クールダウン(フレーム)
+    u32 throw_cd_min_ = 60;     //!< 投擲間隔の最小(フレーム)
+    u32 throw_cd_max_ = 180;    //!< 投擲間隔の最大(フレーム)
     u32 skill_cooldown_  = 300;    //!< スキルクールダウン(フレーム)
 
     float pickup_range_        = 12.0f;    //!< この距離で拾得キーを押す
@@ -137,8 +140,10 @@ private:
             CEREAL_NVP(attack_range_),
             CEREAL_NVP(min_distance_),
             CEREAL_NVP(skill_range_),
+            CEREAL_NVP(throw_range_),
 
-            CEREAL_NVP(attack_cooldown_),
+            CEREAL_NVP(throw_cd_min_),
+            CEREAL_NVP(throw_cd_max_),
             CEREAL_NVP(skill_cooldown_),
 
             CEREAL_NVP(defend_percent_),
