@@ -25,6 +25,14 @@ public:
     //! @brief 移動入力の方向が反転中か
     bool IsInputReversed() const;
 
+    //! @brief 移動キーと拾得・投擲キーをプレイヤー単位で設定する(ローカル2P対応用。コンポーネント生成後に呼ぶ)
+    //! @param [in] up    移動:上キー
+    //! @param [in] down  移動:下キー
+    //! @param [in] left  移動:左キー
+    //! @param [in] right 移動:右キー
+    //! @param [in] action 拾得・投擲キー
+    void ConfigureControls(int up, int down, int left, int right, int action);
+
 private:
 };
 }    // namespace PoyPoy

@@ -1,0 +1,4 @@
+material textures data/Game/Models/Player/Player1.fbx mats=1 diffuseKey='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/AlbedoWizardBody.png' emissiveKey='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/EmissionWizardBody.png' roughKey='' metalKey='' metalFactor=0(0.000) roughFactor=0(0.000) embedded=3
+texture cache bound to shared DxLib device=0000017F12481F10
+load OK data/Game/Models/Player/Player1.fbm/AlbedoWizardBody.png (1024x1024 RGBA8 straight-alpha)
+load OK data/Game/Models/Player/Player1.fbm/EmissionWizardBody.png (1024x1024 RGBA8 straight-alpha)

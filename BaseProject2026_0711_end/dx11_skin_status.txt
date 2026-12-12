@@ -1,0 +1,35 @@
+skin probe begin
+skinned verts=13608 bones=40
+clips=1
+loadanim idle=1 walk=1 lift=1 clips=4
+device created
+renderer handle=1 meshverts=1
+FULL nv=13608 rawSpan=23049.9 headN=1500 headCent=[-765.053,-1441.077,14966.512] headSpread=4994.489 (21.6682% of span)
+COUNT cluster(<1%span@headCent)=0 bone0dom(w>=.999)=0 body=13608
+RADHIST /span <.1=.5%=<1%=<2%=<5%=<10%=<50%= >=50% : 0/0/0/14/244/1070/9727/2553
+FULL RAW all    mn=[-11524.92871,-3597.02148,0.00000] mx=[11524.92871,5039.79053,19705.89258] ext=[23049.8574,8636.8125,19705.8926]
+FULL RAW cluster mn=[1000000000.00000,1000000000.00000,1000000000.00000] mx=[-1000000000.00000,-1000000000.00000,-1000000000.00000] ext=[-2000000000.0000,-2000000000.0000,-2000000000.0000]
+FULL RAW body   mn=[-11524.92871,-3597.02148,0.00000] mx=[11524.92871,5039.79053,19705.89258] ext=[23049.8574,8636.8125,19705.8926]
+FULL P2(cluster) palette*fit mn=[1000000000.00000,1000000000.00000,1000000000.00000] mx=[-1000000000.00000,-1000000000.00000,-1000000000.00000] ext=[-2000000000.0000,-2000000000.0000,-2000000000.0000]
+FULL P2(body)    palette*fit mn=[-0.76612,-0.75564,-0.83923] mx=[0.60524,0.42668,0.85425] ext=[1.3714,1.1823,1.6935]
+FULL NDC z cluster n=0 z=[0.000,0.000] | body n=13608 z=[0.971,0.981]
+diag pal0=[1.00,1.00,1.00,1.00] pal13=[0.88,0.86,0.98,1.00] anyNaN=0
+WOK k=0 w=[0.51754,0.42437,0.05809,0.00000] raw=[2461.05,-1691.18,14002.88] fit=[0.226,-0.161,0.349] view=[0.226,-0.028,4.655] clipw=4.6553
+WOK k=1 w=[0.45241,0.31297,0.15995,0.07467] raw=[3299.70,-709.40,13801.36] fit=[0.230,-0.244,0.276] view=[0.230,-0.131,4.616] clipw=4.6157
+WOK k=2 w=[0.52628,0.42597,0.04775,0.00000] raw=[2657.97,-1650.86,14101.83] fit=[0.242,-0.152,0.358] view=[0.242,-0.017,4.660] clipw=4.6604
+diag skin FULL nv=13608 wn=13608 wbad=0 nan=0 x=[-0.36,0.33] y=[-0.51,0.23] z=[0.971,0.981] viewz=[3.39,5.10]
+center rgb=163,145,118 maxDelta=331 faint=17896 stride=48 nv=13
+poseA coverage=1304 anyPix=1304 bbox=[51,47,105,89] sumR=212552 cx=103317 cy=86055
+poseB coverage=1304 anyPix=1304 bbox=[47,54,111,90] sumR=212552 cx=106204 cy=92445
+duration=2 bones=40
+coverageDiff=0 cx=2887 cy=6390
+ctl speed1.0: t=0.000 -> 0.500 (expect +0.5)
+ctl speed2.0: t=0.500 -> 1.500 (expect +1.0)
+ctl loop: t=2.123 +0.2 -> 0.157 (wrapped, expect 0.157)
+ctl pause: frozen at t=0.157 (playing=0)
+ctl clip select: clips=4 clip=3
+ctl fadeTo blend: clips=4 |A-M|=893117.7111 |M-B|=809197.7037 |A-B|=756846.6672
+CTL_CHECK speed1=1 speed2=1 loop=1 pause=1 clip=1 fade=1
+SILHOUETTE poseA bbox=54x42 poseB bbox=64x36 centroidMove=5.4px
+SKIN_PROBE PASS
+skin probe end

@@ -1,0 +1,22 @@
+GameRender init=1
+skip data/Sample/SwordBout/Stage/Stage00.mv1 (no fbx/load) err=ReadFile: Unable to open file "data/Sample/SwordBout/Stage/Stage00.fbx".
+mat data/Game/Models/Terrain/moon.fbx handle=1 name='moontex' diff=(1.000,1.000,1.000) emiss=(0.000,0.000,0.000) opacity=1.000 mats=1 emisScale=1.000
+mat data/Game/Models/Terrain/moon.fbx handle=1 texBase='moontex.png'->1 texEmis=''->0 texRough=''->0 texMetal=''->0 rough=0.350 metal=0.000 amb=0.350
+reg data/Game/Models/Terrain/moon.mv1 handle=1 fitS=(1.0000,1.0000,1.0000) off=(0.000,0.000,0.000)
+mat data/Game/Models/Player/Player1.fbx handle=2 name='WizardBody' diff=(1.000,1.000,1.000) emiss=(1.000,1.000,1.000) opacity=1.000 mats=1 emisScale=1.000
+mat data/Game/Models/Player/Player1.fbx handle=2 texBase='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/AlbedoWizardBody.png'->1 texEmis='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/EmissionWizardBody.png'->1 texRough=''->0 texMetal=''->0 rough=0.350 metal=0.000 amb=0.350
+reg data/Game/Models/Player/Player1.mv1 handle=2 fitS=(1.0000,1.0000,1.0000) off=(0.000,0.000,14.428)
+skip data/System/Cube.x (no fbx/load) err=ReadFile: Unable to open file "data/System/Cube.fbx".
+mat data/Game/Models/Items/WoodenCrate.fbx handle=3 name='Crate_WoodTex' diff=(0.800,0.800,0.800) emiss=(0.000,0.000,0.000) opacity=1.000 mats=3 emisScale=1.000
+mat data/Game/Models/Items/WoodenCrate.fbx handle=3 texBase='Crate_wood.png'->1 texEmis=''->0 texRough=''->0 texMetal=''->0 rough=0.500 metal=0.000 amb=0.350
+reg-fbxonly data/Game/Models/Items/WoodenCrate.mv1 handle=3 box=(-0.400,-0.000,-0.400)-(0.400,0.800,0.400) fit=IDENTITY
+mat data/Game/Models/Object/Crystal.fbx handle=4 name='Crystal_1' diff=(1.000,1.000,1.000) emiss=(0.225,0.225,0.225) opacity=1.000 mats=1 emisScale=0.150
+mat data/Game/Models/Object/Crystal.fbx handle=4 texBase='RPG CRYSTALS\SHARED TEXTURES\Crystal_1_AlbedoTransparency.png'->1 texEmis='RPG CRYSTALS\SHARED TEXTURES\Crystal_1_Emission.png'->1 texRough=''->0 texMetal=''->0 rough=0.350 metal=0.000 amb=0.350
+reg data/Game/Models/Object/Crystal.mv1 handle=4 fitS=(1.0000,1.0000,1.0000) off=(0.000,0.000,-2.225)
+skip data/Game/Models/Primitive/Ring.x (no fbx/load) err=ReadFile: Unable to open file "data/Game/Models/Primitive/Ring.fbx".
+mat data/Game/Models/Object/SmallCrystal.fbx handle=5 name='Crystal_1' diff=(1.000,1.000,1.000) emiss=(0.225,0.225,0.225) opacity=1.000 mats=1 emisScale=0.150
+mat data/Game/Models/Object/SmallCrystal.fbx handle=5 texBase='RPG CRYSTALS\SHARED TEXTURES\Crystal_1_AlbedoTransparency.png'->1 texEmis='RPG CRYSTALS\SHARED TEXTURES\Crystal_1_Emission.png'->1 texRough=''->0 texMetal=''->0 rough=0.350 metal=0.000 amb=0.350
+reg data/Game/Models/Object/SmallCrystal.mv1 handle=5 fitS=(1.0000,1.0000,1.0000) off=(0.000,0.000,0.571)
+skip data/System/Cube.x (no fbx/load) err=ReadFile: Unable to open file "data/System/Cube.fbx".
+skip data/System/Cube.x (no fbx/load) err=ReadFile: Unable to open file "data/System/Cube.fbx".
+first pass entries=16 cam=1 rt=1 dsv=1 1280x720

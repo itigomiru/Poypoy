@@ -3,6 +3,7 @@
 //! @brief	PoyPoy_UI
 //---------------------------------------------------------------------------
 #include <System/Scene.h>
+#include <System/ImGui.h>    // Stage4 E1: ImGui background draw list UI
 #include "PoyPoy_Character.h"
 
 namespace PoyPoy {
@@ -60,6 +61,11 @@ private:
     //! @param [in]    path  画像パス
     //! @return ロード成功可否
     bool loadFaceGraph(int index, const char* path);
+
+    // Stage4 E1 ImGui background draw list versions (IMGUI backend path)
+    void drawTimerImGui(ImDrawList* dl, float adjust_x, float adjust_y);
+    void drawPlayerPanelImGui(ImDrawList* dl, int index, float adjust_x, float adjust_y);
+    void drawFaceImGui(ImDrawList* dl, float x, float y, float size, unsigned int color, bool retire, int faceGraph);
 
     float timer_ = 83.0f;    //!< 残り時間(秒) ※開始は01:23
 

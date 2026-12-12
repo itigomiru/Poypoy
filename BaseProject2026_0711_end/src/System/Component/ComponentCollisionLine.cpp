@@ -11,6 +11,7 @@
 #include <System/Component/ComponentModel.h>
 #include <System/Object.h>
 #include <System/Scene.h>
+#include <System/Graphics/DebugDraw3D.h>
 
 //-----------------------------------------------
 //! @brief 初期化
@@ -61,7 +62,7 @@ void ComponentCollisionLine::Draw()
     //printfDx("{%2.1f, %2.1f, %2.1f}", pos1.x, pos1.y, pos1.z);
     //printfDx("{%2.1f, %2.1f, %2.1f}", pos2.x, pos2.y, pos2.z);
 
-    DrawLine3D(pos1, pos2, GetColor(255, 0, 0));
+    DebugDraw3D::Line(pos1, pos2, GetColor(255, 0, 0));
     SetLightEnable(TRUE);
     SetUseLighting(TRUE);
 }

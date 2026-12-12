@@ -1,0 +1,16 @@
+material textures data/Game/Models/Terrain/moon.fbx mats=1 diffuseKey='moontex.png' emissiveKey='' roughKey='' metalKey='' metalFactor=0(0.000) roughFactor=0(0.000) embedded=1
+texture cache bound to shared DxLib device=000002C15EED5130
+load OK data/Game/Models/Terrain/moon.fbm/moontex.png (1263x481 RGBA8 straight-alpha)
+material textures data/Game/Models/Player/Player1.fbx mats=1 diffuseKey='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/AlbedoWizardBody.png' emissiveKey='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/EmissionWizardBody.png' roughKey='' metalKey='' metalFactor=0(0.000) roughFactor=0(0.000) embedded=3
+load OK data/Game/Models/Player/Player1.fbm/AlbedoWizardBody.png (1024x1024 RGBA8 straight-alpha)
+load OK data/Game/Models/Player/Player1.fbm/EmissionWizardBody.png (1024x1024 RGBA8 straight-alpha)
+material textures data/Game/Models/Player/Player1.fbx mats=1 diffuseKey='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/AlbedoWizardBody.png' emissiveKey='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/EmissionWizardBody.png' roughKey='' metalKey='' metalFactor=0(0.000) roughFactor=0(0.000) embedded=3
+material textures data/Game/Models/Items/WoodenCrate.fbx: 3 materials, using #0 only
+material textures data/Game/Models/Items/WoodenCrate.fbx mats=3 diffuseKey='Crate_wood.png' emissiveKey='' roughKey='' metalKey='' metalFactor=0(0.000) roughFactor=1(0.500) embedded=0
+load OK data/Game/Models/Items/Crate_wood.png (1x1 RGBA8 straight-alpha)
+material textures data/Game/Models/Object/Crystal.fbx mats=1 diffuseKey='RPG CRYSTALS\SHARED TEXTURES\Crystal_1_AlbedoTransparency.png' emissiveKey='RPG CRYSTALS\SHARED TEXTURES\Crystal_1_Emission.png' roughKey='' metalKey='' metalFactor=0(0.000) roughFactor=0(0.000) embedded=3
+load OK data/Game/Models/Object/Crystal.fbm/Crystal_1_AlbedoTransparency.png (4096x4096 RGBA8 straight-alpha)
+load OK data/Game/Models/Object/Crystal.fbm/Crystal_1_Emission.png (4096x4096 RGBA8 straight-alpha)
+material textures data/Game/Models/Object/SmallCrystal.fbx mats=1 diffuseKey='RPG CRYSTALS\SHARED TEXTURES\Crystal_1_AlbedoTransparency.png' emissiveKey='RPG CRYSTALS\SHARED TEXTURES\Crystal_1_Emission.png' roughKey='' metalKey='' metalFactor=0(0.000) roughFactor=0(0.000) embedded=3
+load OK data/Game/Models/Object/SmallCrystal.fbm/Crystal_1_AlbedoTransparency.png (4096x4096 RGBA8 straight-alpha)
+load OK data/Game/Models/Object/SmallCrystal.fbm/Crystal_1_Emission.png (4096x4096 RGBA8 straight-alpha)

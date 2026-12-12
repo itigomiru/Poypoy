@@ -12,6 +12,7 @@
 #include <System/Component/ComponentCollisionCapsule.h>
 #include <System/Component/ComponentCollisionModel.h>
 #include <System/Component/ComponentSpringArm.h>
+#include <System/Utils/UIBackend.h>
 
 namespace PoyPoy {
 
@@ -45,6 +46,19 @@ void PoyPoy_Title::LateDraw()
 {
     float ADJUST_X = (WINDOW_W / 1280.0f);
     float ADJUST_Y = (WINDOW_H / 720.0f);
+
+    // Stage4 E1: IMGUI backend path (default). DxLib path below kept for A/B.
+    // bg draw list vertices are main-viewport (screen) coords -> add origin.
+    if(GetUIBackend() == UIBackend::IMGUI) {
+        const ImVec2 vp = ImGuiViewportOrigin();
+        ImDrawList* dl = ImGui::GetBackgroundDrawList();
+        dl->AddText(GetUIFontTitle(), title_size_ * ADJUST_X, ImVec2(title_x_ * ADJUST_X + vp.x, title_y_ * ADJUST_Y + vp.y), IM_COL32(255, 255, 255, 255), "PoyPoy");
+
+        // Start prompt (blinks once per second, same condition as DxLib path)
+        if(((int)(GetSceneTime() * 2.0f)) % 2 == 0)
+            dl->AddText(GetUIFontHud(), 60.0f * ADJUST_X, ImVec2(title_x_ * ADJUST_X + vp.x, (title_y_ + 420) * ADJUST_Y + vp.y), IM_COL32(255, 255, 255, 255), "Press SPACE");
+        return;
+    }
 
     SetFontSize(static_cast<int>(title_size_ * ADJUST_X));
 

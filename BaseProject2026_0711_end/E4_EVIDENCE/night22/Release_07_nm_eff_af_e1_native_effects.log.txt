@@ -1,0 +1,2 @@
+Init dev=000002079AE77790 enableOK=1
+first draw active=220 rt=1 dsv=1 1280x720 camRight=(1.00,0.00,-0.00)

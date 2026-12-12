@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 #pragma once
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace PoyPoy {
@@ -25,6 +26,14 @@ public:
     struct PlayerInfo {
         u32  id;    //!< プレイヤーID
         bool alive; //!< 生存しているか
+    };
+
+    //! @brief 直近の試合結果(シーン遷移を跨いで参照できるよう静的に保持する)
+    struct MatchResult {
+        bool        valid       = false;                    //!< 試合結果が発生したか
+        u32         winner_id   = GameManager::InvalidPlayerID; //!< 勝者ID(引き分け・タイムアップ引き分けはInvalidPlayerID)
+        std::string winner_name;                            //!< 勝者の表示名(勝者なしは空)
+        bool        time_up     = false;                    //!< タイムアップで終了したか
     };
 
     //! @brief 勝者なし(引き分け)やIDが見つからないことを表すプレイヤーID
@@ -88,6 +97,14 @@ public:
     //! @param deltaTime 経過時間(秒)
     void Update(float deltaTime);
 
+    //! @brief 直近の試合結果の取得
+    //! @return 直近の試合結果(valid=falseなら結果未発生)
+    static const MatchResult& GetLastResult();
+
+    //! @brief 直近の試合結果の記録
+    //! @param result 試合結果
+    static void SetLastResult(const MatchResult& result);
+
 private:
     //! @brief 試合を終了して勝者を確定し、状態変化を通知する
     //! @param winner 勝者ID(InvalidPlayerIDで引き分け)
@@ -96,6 +113,8 @@ private:
     //! @brief 時間切れの勝敗判定を行う
     //! @return 勝者ID(ルール未設定・勝者なしはInvalidPlayerID)
     u32 ResolveTimeLimit() const;
+
+    static MatchResult last_result_;    //!< 直近の試合結果(プロセス内で共有)
 
     GameState           state_        = GameState::Waiting;     //!< 現在のゲーム状態
     float               match_time_     = 120.0f;               //!< 試合時間(秒)

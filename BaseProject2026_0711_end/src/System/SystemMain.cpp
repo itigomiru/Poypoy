@@ -12,6 +12,10 @@
 #include <System/Utils/IniFileLib.h>
 #include "LightManager.h"
 #include "SystemMain.h"
+#include <System/Graphics/DebugDraw3D.h>
+#include <System/Graphics/Tonemap.h>
+#include <System/Graphics/NativeModelRegistry.h>
+#include <System/Graphics/NativeEffects.h>
 #include <System/GuiMenu.h>
 
 namespace {
@@ -31,6 +35,29 @@ bool menu_select = false;
 bool hide = false;
 
 float3 clear_color = {0.5f, 0.5f, 0.5f};
+
+//! E5-B: native QPC microsecond clock, selected by `--native-timer` (default
+//! OFF keeps the DxLib GetNowSysPerformanceCount path for A/B comparison).
+bool UseNativeTimer()
+{
+    static const bool s_native = [] {
+        const wchar_t* cl = GetCommandLineW();
+        return cl != nullptr && wcsstr(cl, L"--native-timer") != nullptr;
+    }();
+    return s_native;
+}
+
+u64 NativePerfMicroSec()
+{
+    static const LARGE_INTEGER s_freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
+    LARGE_INTEGER c;
+    QueryPerformanceCounter(&c);
+    // microsec without 64-bit overflow: (c/f)*1e6 + (c%f)*1e6/f
+    const LONGLONG q = c.QuadPart / s_freq.QuadPart;
+    const LONGLONG r = c.QuadPart % s_freq.QuadPart;
+    return static_cast<u64>(q * 1000000LL + (r * 1000000LL) / s_freq.QuadPart);
+}
+
 //--------------------------------------------------------------
 //! @name   CPU負荷計測
 //--------------------------------------------------------------
@@ -69,6 +96,8 @@ u64 GetCpuProfile()
 //---------------------------------------------------------------------------
 u64 GetPerformanceCounterMicroSec()
 {
+    if(UseNativeTimer())
+        return NativePerfMicroSec();
     u64 counter = DxLib::GetNowSysPerformanceCount();
     return DxLib::ConvSysPerformanceCountToMicroSeconds(counter);
 }
@@ -339,6 +368,11 @@ void SystemInit()
 
     // シェーダー読込
     shader_ps_tonemapping_ = std::make_shared<ShaderPs>("data/Shader/ps_tonemapping");
+
+    // E1: native effects (default ON since Stage4 promotion; --no-native-effects
+    // restores the inert Effekseer-stub path). Safe enable on the borrowed DxLib
+    // device.
+    NativeEffects::Init();
 }
 
 //---------------------------------------------------------------------------------
@@ -348,6 +382,9 @@ void SystemUpdate()
 {
     // 1フレームの間に経過した時間を計算 ⊿t
     UpdateDeltaTime();
+
+    // E1: advance native particle simulation in sync with the game delta.
+    NativeEffects::Update(GetDeltaTime());
 
     if(debug_keys) {
         //----------------------------------------------------------
@@ -510,22 +547,40 @@ void SystemDraw()
         constexpr f32 size = 64.0f;    // グリッドの範囲
 
         for(f32 x = -size; x <= size; x += 1.0f) {
-            DxLib::DrawLine3D(VGet(x, 0.0f, -size), VGet(x, 0.0f, +size), GetColor(224, 224, 224));
+            DebugDraw3D::Line(VGet(x, 0.0f, -size), VGet(x, 0.0f, +size), GetColor(224, 224, 224));
         }
         for(f32 z = -size; z <= size; z += 1.0f) {
-            DxLib::DrawLine3D(VGet(-size, 0.0f, z), VGet(+size, 0.0f, z), GetColor(224, 224, 224));
+            DebugDraw3D::Line(VGet(-size, 0.0f, z), VGet(+size, 0.0f, z), GetColor(224, 224, 224));
         }
 
         // X軸
-        DxLib::DrawLine3D(VGet(-size, 0.0f, 0.0f), VGet(+size, 0.0f, 0.0f), GetColor(255, 64, 64));
+        DebugDraw3D::Line(VGet(-size, 0.0f, 0.0f), VGet(+size, 0.0f, 0.0f), GetColor(255, 64, 64));
         // Y軸
-        DxLib::DrawLine3D(VGet(0.0f, -size, 0.0f), VGet(0.0f, +size, 0.0f), GetColor(64, 255, 64));
+        DebugDraw3D::Line(VGet(0.0f, -size, 0.0f), VGet(0.0f, +size, 0.0f), GetColor(64, 255, 64));
         // Z軸
-        DxLib::DrawLine3D(VGet(0.0f, 0.0f, -size), VGet(0.0f, 0.0f, +size), GetColor(64, 64, 255));
+        DebugDraw3D::Line(VGet(0.0f, 0.0f, -size), VGet(0.0f, 0.0f, +size), GetColor(64, 64, 255));
     }
 
     // シーンの描画
     Scene::Draw();
+
+    // E4: native static-model pass (DEFAULT; inert with --no-native-models).
+    // Drawn on the HDR target right after the scene (same OM binding
+    // Scene::Draw leaves = HDR + engine DSV) so it occludes correctly with
+    // any DxLib-drawn models, and before the debug layer.
+    NativeModelRegistry::DrawPass(texture_hdr_.get());
+
+    // E2: native debug layer flush. Runs on the HDR target (current OM =
+    // HDR + its DSV) BEFORE the tonemap blit: native writes to the DxLib
+    // backbuffer after the blit break DxLib's present path (black surface,
+    // see E3_PRESENT_INVESTIGATION.md). Flush first renders the queued scene
+    // via DxLib::RenderVertex() so depth-occlusion of debug lines is correct.
+    DebugDraw3D::Flush();
+
+    // E1: native effects pass. Drawn into the HDR target (current OM = HDR +
+    // its DSV) after the scene/debug layers and BEFORE the tonemap blit, so
+    // particles tonemap consistently and never touch the DxLib backbuffer.
+    NativeEffects::DrawPass(texture_hdr_.get());
 
     //----------------------------------------------------------
     // トーンマッピング
@@ -534,8 +589,10 @@ void SystemDraw()
     // 元の描画先に戻す
     SetRenderTarget(GetBackBuffer(), GetDepthStencil());
 
-    // トーンマッピング適用
-    CopyToRenderTarget(GetBackBuffer(), texture_hdr_.get(), *shader_ps_tonemapping_);
+    // トーンマッピング適用 (E3: native seam、Stage4以降native既定、`--no-native-tonemap`で旧DxLib blit)
+    if(!Tonemap::Blit(GetBackBuffer(), texture_hdr_.get())) {
+        CopyToRenderTarget(GetBackBuffer(), texture_hdr_.get(), *shader_ps_tonemapping_);
+    }
 
     // FPSの表示
     if(show_fps) {
@@ -551,6 +608,10 @@ void SystemExit()
     Scene::SaveEditor();
 
     Scene::Exit();
+
+    // E1: shut down native effects (device is still alive; runs before DxLib_End
+    // which WinMain drives). Inert when opted out via --no-native-effects.
+    NativeEffects::Shutdown();
 
     // HDRバッファの解放
     texture_hdr_.reset();

@@ -386,6 +386,13 @@ config_project("BaseProject", "WindowedApp")
 	local SAMPLE_PATH = build_path("src/Sample")
 	local DATA_PATH   = build_path("data")
 
+	-- vcpkg / Assimp (FBX/OBJ/glTF loader) — dynamic x64-windows(import lib), DLLはpostbuildでコピー
+	local VCPKG_INSTALL = "C:/school/tools/vcpkg/installed/x64-windows"
+	local VCPKG_BIN     = "C:\\school\\tools\\vcpkg\\installed\\x64-windows\\bin"
+	local ASSIMP_DLLS   = {
+		"assimp-vc145-mt.dll", "kubazip.dll", "libminizip.dll", "libz.dll", "poly2tri.dll", "pugixml.dll",
+	}
+
 	debugdir  (build_path("."))	-- 実行開始時のカレントディレクトリ
 
 --  nuget {
@@ -417,12 +424,14 @@ config_project("BaseProject", "WindowedApp")
 		build_path("opensource/cereal/include"),
 		build_path("opensource/JoltPhysics"),
 		SAMPLE_PATH,
+		VCPKG_INSTALL .. "/include",	-- Assimp
 		
 	}
 
 	-- ライブラリディレクトリ
 	libdirs {
 		DXLIB_PATH,					-- DXライブラリ Effekseer
+		VCPKG_INSTALL .. "/lib",	-- Assimp
 	}
 
 	-- 依存ライブラリ・プロジェクト
@@ -433,7 +442,7 @@ config_project("BaseProject", "WindowedApp")
    	defines {
 	--	"_CRT_SECURE_NO_WARNINGS",
 		"_DISABLE_EXTENDED_ALIGNED_STORAGE",
-	--	"USE_JOLT_PHYSICS",
+	--	"USE_JOLT_PHYSICS",		// Jolt scaffold compiles, but headless query test --jolt-probe shows no hits (see findings) => keep OFF until fixed
    		"JPH_DEBUG_RENDERER=1",
    		"_SILENCE_CXX23_ALIGNED_STORAGE_DEPRECATION_WARNING",
 	}
@@ -472,4 +481,10 @@ config_project("BaseProject", "WindowedApp")
 		"im-neo-sequencer",
 		"JoltPhysics",
 		"meshoptimizer",
+		"assimp-vc145-mt",
 	}
+
+	-- Assimp および推移依存 DLL を exe の横へコピー (実行時に必要)
+	for _, d in ipairs(ASSIMP_DLLS) do
+		postbuildcommands { "copy /Y \"" .. VCPKG_BIN .. "\\" .. d .. "\" \"%{cfg.targetdir}\\" .. d .. "\"" }
+	end

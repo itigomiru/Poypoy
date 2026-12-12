@@ -85,7 +85,11 @@ class BackendDX11 : public IBackend
 //! レンダリングバックエンド
 std::unique_ptr<IBackend> backend_;
 
-bool process_end = false;
+    bool process_end = false;
+
+    // Stage4 E1 large fonts for game HUD/Title UI (ASCII glyphs only)
+    ImFont* g_font_hud   = nullptr;    // 64px
+    ImFont* g_font_title = nullptr;    // 512px
 
 }    // namespace
 
@@ -143,6 +147,23 @@ void ImGuiInit(bool use_keyboard)
         auto font_path_meiryo   = std::string(font_path) + "/meiryo.ttc";
         io.Fonts->AddFontFromFileTTF(font_path_consolas.c_str(), 12.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
         io.Fonts->AddFontFromFileTTF(font_path_meiryo.c_str(), 16.0f, &config, io.Fonts->GetGlyphRangesJapanese());
+
+        // Stage4 E1: big fonts for game HUD/Title. The vendored imgui atlas is a SINGLE
+        // texture (max ~4096x2048, pre multi-page); overflow silently drops glyph baking
+        // and mis-renders text, so sizes/glyph-ranges are kept within budget
+        // (old fonts ~3.0M + 48px ASCII ~0.4M + 256px title set ~1.4M px < 8.4M).
+        g_font_hud = io.Fonts->AddFontFromFileTTF(font_path_meiryo.c_str(), 48.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
+
+        // Big title font: only the exact glyphs used by the big-screen texts
+        // ("PoyPoy", "GameOver", plus space). Keep this list in sync with those strings.
+        static const ImWchar g_title_ranges[] = {
+            0x0020, 0x0020,
+            0x0047, 0x0047, 0x004F, 0x0050,
+            0x0061, 0x0061, 0x0065, 0x0065,
+            0x006D, 0x006D, 0x006F, 0x006F,
+            0x0072, 0x0072, 0x0076, 0x0076,
+            0x0000, 0x0000 };
+        g_font_title = io.Fonts->AddFontFromFileTTF(font_path_meiryo.c_str(), 256.0f, nullptr, g_title_ranges);
 
         // 中国簡体字 Chinese
         //auto font_path_consolas = std::string(font_path) + "/consola.ttf";
@@ -270,6 +291,21 @@ void ImGuiDraw()
 //---------------------------------------------------------------------------------
 //!	終了
 //---------------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+//! Stage4 E1 accessors: big fonts for game HUD UI (may be null until first
+//! NewFrame builds the atlas; callers pass them to AddText which falls back
+//! to the default font when null)
+//-----------------------------------------------------------------------------
+ImFont* GetUIFontHud()
+{
+    return g_font_hud;
+}
+
+ImFont* GetUIFontTitle()
+{
+    return g_font_title;
+}
+
 void ImGuiExit()
 {
     // 終了

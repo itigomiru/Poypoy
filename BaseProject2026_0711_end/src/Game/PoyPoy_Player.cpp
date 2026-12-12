@@ -32,6 +32,15 @@ bool Player::IsInputReversed() const
         return walk->IsMoveInputReversed();
     return false;
 }
+
+//! @brief 移動キーと拾得・投擲キーをプレイヤー単位で設定する(ローカル2P対応用。コンポーネント生成後に呼ぶ)
+void Player::ConfigureControls(int up, int down, int left, int right, int action)
+{
+    if(auto walk = GetComponent<ComponentStateIdleWalk>())
+        walk->SetKeys(up, down, left, right);
+    if(auto pick = GetComponent<ComponentPickUp>())
+        pick->SetActionKey(action);
+}
 //! @brief 初期化
 //! @return 初期化終了
 bool Player::Init()
@@ -51,6 +60,7 @@ bool Player::Init()
             { "idle", "data/Game/Models/Player/Anims/Idle.mv1", 1, 1.0f}, // Idle
             { "walk", "data/Game/Models/Player/Anims/Walk.mv1", 1, 1.0f}, // Walk
             {"throw", "data/Game/Models/Player/Anims/Lift.mv1", 1, 1.0f}, // Lift
+            {"PickUp", "data/Game/Models/Player/Anims/Lift.mv1", 1, 1.0f}, // Lift (StatePickUp plays this name)
     })
         ->SetScaleAxisXYZ({0.1f, 0.1f, 0.1f});
 

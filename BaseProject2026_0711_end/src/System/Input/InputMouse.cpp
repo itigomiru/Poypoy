@@ -3,6 +3,7 @@
 //! @brief	マウス入力管理
 //---------------------------------------------------------------------------
 #include "InputMouse.h"
+#include "InputBackend.h"
 #include "WinMain.h"
 
 namespace {
@@ -47,6 +48,47 @@ bool IsOverMouseNum(u32 mouseID)
 {
     return (mouseID >= MAX_MOUSE_BUTTON);
 }
+
+//---------------------------------------------------------------------------
+// E5-A native backend helpers (client-area semantics like DxLib)
+//---------------------------------------------------------------------------
+HWND native_hwnd()
+{
+    return GetMainWindowHandle();
+}
+
+// cursor position in client coords (GetMousePoint equivalent)
+bool native_mouse_point(int& x, int& y)
+{
+    POINT pt{};
+    if(!GetCursorPos(&pt))
+        return false;
+    ScreenToClient(native_hwnd(), &pt);
+    x = pt.x;
+    y = pt.y;
+    return true;
+}
+
+// button state bitmask in DxLib MOUSE_INPUT_* bits (GetMouseInput equivalent)
+u32 native_mouse_buttons()
+{
+    u32 st = 0;
+    if(GetAsyncKeyState(VK_LBUTTON) & 0x8000)
+        st |= MOUSE_INPUT_LEFT;
+    if(GetAsyncKeyState(VK_RBUTTON) & 0x8000)
+        st |= MOUSE_INPUT_RIGHT;
+    if(GetAsyncKeyState(VK_MBUTTON) & 0x8000)
+        st |= MOUSE_INPUT_MIDDLE;
+    return st;
+}
+
+// set cursor via client coords (SetMousePoint equivalent)
+void native_set_mouse_point(int x, int y)
+{
+    POINT pt{x, y};
+    ClientToScreen(native_hwnd(), &pt);
+    SetCursorPos(pt.x, pt.y);
+}
 };    // namespace
 
 //---------------------------------------------------------------------------
@@ -78,11 +120,16 @@ void InputMouseUpdate()
     mouseOldX = mouseX;
     mouseOldY = mouseY;
 
-    GetMousePoint(&mouseX, &mouseY);
+    if(UseNativeInput())
+        native_mouse_point(mouseX, mouseY);
+    else
+        GetMousePoint(&mouseX, &mouseY);
+
+    const u32 buttons = UseNativeInput() ? native_mouse_buttons() : GetMouseInput();
 
     for(int i = 0; i < MAX_MOUSE_BUTTON; ++i) {
         // 各マウスボタンとの押下状態を取得する
-        if(GetMouseInput() & MOUSE_BUTTONS[i]) {
+        if(buttons & MOUSE_BUTTONS[i]) {
             ++mouseButtons[i];
             if(mouseButtons[i] >= INT_MAX)
                 mouseButtons[i] = INT_MAX;
@@ -94,15 +141,21 @@ void InputMouseUpdate()
 
     status_index++;
     status_index              %= face::num;
-    mouseStatus[status_index]  = GetMouseInput();
+    mouseStatus[status_index]  = buttons;
 
     if(hide) {
         RECT rect{};
-        GetWindowCRect(&rect);
+        if(UseNativeInput())
+            GetClientRect(native_hwnd(), &rect);
+        else
+            GetWindowCRect(&rect);
 
         const int pos_x = (int)(WINDOW_W / 2.0f) + rect.left;
         const int pos_y = (int)(WINDOW_H / 2.0f);
-        SetMousePoint(pos_x, pos_y);
+        if(UseNativeInput())
+            native_set_mouse_point(pos_x, pos_y);
+        else
+            SetMousePoint(pos_x, pos_y);
         mouseOldX = pos_x;
         mouseOldY = pos_y;
     }
@@ -240,5 +293,8 @@ int GetMouseMoveY()
 void HideMouse(bool _hide)
 {
     hide = _hide;
-    SetMouseDispFlag(!hide);
+    if(UseNativeInput())
+        ShowCursor(_hide ? FALSE : TRUE);
+    else
+        SetMouseDispFlag(!hide);
 }

@@ -2,6 +2,50 @@
 #include "Game/GameInstance.h"
 #include <System/SystemMain.h>
 #include <System/Utils/IniFileLib.h>
+#include <System/Utils/DxCoexistLayer.h>
+#include <cwchar>
+
+// Assimp FBX読み込みの自己診断 (System/Utils/AssimpProbe.cpp)
+void RunAssimpProbe();
+
+// オフスクリーンD3D11描画自己診断 (System/Utils/RenderProbe.cpp)
+void RunDx11RenderProbe();
+
+// スキニング+アニメーション自己診断 (System/Utils/RenderProbe.cpp)
+void RunDx11SkinProbe();
+
+// パーティクルシステム自己診断 (System/Utils/RenderProbe.cpp)
+void RunParticleProbe();
+
+// テクスチャパイプライン自己診断 (System/Utils/RenderProbe.cpp)
+void RunTextureProbe();
+
+// PBRマテリアル自己診断 (System/Utils/RenderProbe.cpp)
+void RunPbrProbe();
+
+// DX11スワップチェイン+Present煙-test (System/Utils/RenderProbe.cpp)
+void RunSwapchainProbe();
+
+// Jolt衝突経路headless smoke-test (System/Utils/JoltProbe.cpp)
+void RunJoltProbe();
+
+// Dear ImGui offscreen描画 smoke-test (System/Utils/ImGuiProbe.cpp)
+void RunImGuiProbe();
+
+// DX11ライブ描画ループdemo (System/Utils/RenderProbe.cpp)
+void RunDx11Loop();
+
+// DX11ライブ実モデル描画ループ (System/Utils/RenderProbe.cpp)
+void RunDx11ModelLoop();
+
+// 再利用DX11Rendererコア検証 (System/Utils/RenderProbe.cpp)
+void RunRendererProbe();
+
+// DX11ゲームシーンライブループ (System/Utils/RenderProbe.cpp)
+void RunDx11GameScene();
+
+// DX11最小隔離オフスクリーン描画 (System/Utils/RenderProbe.cpp)
+void RunDx11Isolate();
 
 s32 WINDOW_W = 1280;
 s32 WINDOW_H = 720;
@@ -14,6 +58,90 @@ int WINAPI WinMain(_In_ [[maybe_unused]] HINSTANCE     hInstance,
                    _In_ [[maybe_unused]] LPSTR         lpCmdLine,
                    _In_ [[maybe_unused]] int           nShowCmd)
 {
+    // Assimp読み込みの自己診断 (--assimp-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--assimp-probe") != nullptr) {
+        RunAssimpProbe();
+        return 0;
+    }
+
+    // オフスクリーンD3D11描画自己診断 (--dx11-render-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--dx11-render-probe") != nullptr) {
+        RunDx11RenderProbe();
+        return 0;
+    }
+
+    // スキニング+アニメーション自己診断 (--dx11-skin-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--dx11-skin-probe") != nullptr) {
+        RunDx11SkinProbe();
+        return 0;
+    }
+
+    // パーティクルシステム自己診断 (--particle-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--particle-probe") != nullptr) {
+        RunParticleProbe();
+        return 0;
+    }
+
+    // テクスチャパイプライン自己診断 (--texture-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--texture-probe") != nullptr) {
+        RunTextureProbe();
+        return 0;
+    }
+
+    // PBRマテリアル自己診断 (--pbr-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--pbr-probe") != nullptr) {
+        RunPbrProbe();
+        return 0;
+    }
+
+    // DX11スワップチェイン+Present煙-test (--swapchain-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--swapchain-probe") != nullptr) {
+        RunSwapchainProbe();
+        return 0;
+    }
+
+    // Jolt衝突経路headless smoke-test (--jolt-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--jolt-probe") != nullptr) {
+        RunJoltProbe();
+        return 0;
+    }
+
+    // Dear ImGui offscreen描画 smoke-test (--imgui-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--imgui-probe") != nullptr) {
+        RunImGuiProbe();
+        return 0;
+    }
+
+    // DX11ライブ描画ループdemo (--dx11-loop) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--dx11-loop") != nullptr) {
+        RunDx11Loop();
+        return 0;
+    }
+
+    // DX11ライブ実モデル描画ループ (--dx11-model-loop) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--dx11-model-loop") != nullptr) {
+        RunDx11ModelLoop();
+        return 0;
+    }
+
+    // 再利用DX11Rendererコア検証 (--renderer-probe) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--renderer-probe") != nullptr) {
+        RunRendererProbe();
+        return 0;
+    }
+
+    // DX11ゲームシーンライブ (--dx11-game) — 実ゲームアセットで統合検証 / 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--dx11-game") != nullptr) {
+        RunDx11GameScene();
+        return 0;
+    }
+
+    // DX11最小隔離オフスクリーン (--dx11-isolate) — 通常フローには入らない
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--dx11-isolate") != nullptr) {
+        RunDx11Isolate();
+        return 0;
+    }
+
     // 高DPI対応
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
@@ -133,6 +261,13 @@ int WINAPI WinMain(_In_ [[maybe_unused]] HINSTANCE     hInstance,
     SetUseZBuffer3D(TRUE);
     SetWriteZBuffer3D(TRUE);
 
+    // Stage4 E0 coexistence experiment (--dx11-coexist). Draws a GameRender
+    // crystal + particles from the DrawEffekseer3D() hook on the DxLib device.
+    // Inert when the flag is absent; failure logs to coexist_status.txt only.
+    if(GetCommandLineW() != nullptr && wcsstr(GetCommandLineW(), L"--dx11-coexist") != nullptr) {
+        DxCoexistLayer::Init();
+    }
+
     //----------------------------------------------------------
     // メインループ
     //----------------------------------------------------------
@@ -183,6 +318,7 @@ int WINAPI WinMain(_In_ [[maybe_unused]] HINSTANCE     hInstance,
     //----------------------------------------------------------
     // 終了処理
     //----------------------------------------------------------
+    DxCoexistLayer::Shutdown();    // E0 layer (inert when not initialized)
     ImGuiExit();
     InputKeyExit();
     InputPadExit();

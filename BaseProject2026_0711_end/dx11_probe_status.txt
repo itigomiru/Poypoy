@@ -1,0 +1,6 @@
+render probe begin
+device created
+verts=312 indices=312
+draw done
+png written OK
+render probe end

@@ -90,7 +90,7 @@ void ComponentPickUp::Update()
 
     switch(state_) {
     case PickUpState::None:
-        if(Input::IsKeyDown(KEY_INPUT_SPACE) && throwable_obj_ && can_pickUp_) {
+        if(Input::IsKeyDown(key_action_) && throwable_obj_ && can_pickUp_) {
             ExecutePickUp();
             state_ = PickUpState::Holding;
         }
@@ -106,7 +106,7 @@ void ComponentPickUp::Update()
                 break;
             }
         }
-        if(Input::IsKeyDown(KEY_INPUT_SPACE)) {
+        if(Input::IsKeyDown(key_action_)) {
             ExecuteThrow();
             state_ = PickUpState::None;
         }

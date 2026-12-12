@@ -1,73 +1,175 @@
-ï»¿//---------------------------------------------------------------------------
+//---------------------------------------------------------------------------
 //!	@file	InputPad.cpp
-//! @brief	ãƒ‘ãƒƒãƒ‰å…¥åŠ›ç®¡ç†
+//! @brief	ƒpƒbƒh“ü—ÍŠÇ—
 //---------------------------------------------------------------------------
 #include "InputPad.h"
+#include "InputBackend.h"
+
+// E5-A: DxLib.h defines its own DxLib::XINPUT_STATE and the forced Precompile
+// header opens the namespace, so the SDK global XINPUT_STATE would be
+// ambiguous even inside xinput.h itself. Alias the global name across the
+// include and use the alias locally.
+#define XINPUT_STATE KiloXInputState
+#include <xinput.h>
+#undef XINPUT_STATE
+
+#include <cstring>
+#pragma comment(lib, "xinput.lib")
 
 namespace {
-constexpr unsigned int MAX_PAD_NUM            = static_cast<unsigned int>(PAD_NO::PAD_NO_MAX);    //<! PADæ¥ç¶šæœ€å¤§æ•°
-constexpr unsigned int MAX_PAD_TYPE           = static_cast<unsigned int>(PAD_ID::PAD_ID_MAX);    //<! ä¸Šä¸‹å·¦å³/A B C X Y Z L R START Mãƒœã‚¿ãƒ³
-constexpr unsigned int MIN_PAD_TYPE           = static_cast<unsigned int>(PAD_ID::PAD_A);         //<! ä¸Šä¸‹å·¦å³/A B C X Y Z L R START Mãƒœã‚¿ãƒ³
-constexpr unsigned int MAX_PAD_DIRECT_NUM     = 4;                                                //<! æ–¹å‘ã‚­ãƒ¼ã®æ–¹å‘æœ€å¤§å€¤
-constexpr float        MAX_ANALOG_INPUT_VALUE = 1000.0f;                                          //<! ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯ã®å…¥åŠ›å€¤ã®æœ€å¤§å€¤
+constexpr unsigned int MAX_PAD_NUM            = static_cast<unsigned int>(PAD_NO::PAD_NO_MAX);    //<! PADÚ‘±Å‘å”
+constexpr unsigned int MAX_PAD_TYPE           = static_cast<unsigned int>(PAD_ID::PAD_ID_MAX);    //<! ã‰º¶‰E/A B C X Y Z L R START Mƒ{ƒ^ƒ“
+constexpr unsigned int MIN_PAD_TYPE           = static_cast<unsigned int>(PAD_ID::PAD_A);         //<! ã‰º¶‰E/A B C X Y Z L R START Mƒ{ƒ^ƒ“
+constexpr unsigned int MAX_PAD_DIRECT_NUM     = 4;                                                //<! •ûŒüƒL[‚Ì•ûŒüÅ‘å’l
+constexpr float        MAX_ANALOG_INPUT_VALUE = 1000.0f;                                          //<! ƒAƒiƒƒOƒXƒeƒBƒbƒN‚Ì“ü—Í’l‚ÌÅ‘å’l
 constexpr unsigned int PAD_BUTTON_NUM         = static_cast<unsigned int>(PAD_ID::PAD_R_PUSH) - static_cast<unsigned int>(PAD_ID::PAD_A) + 1;
 
-std::vector<DINPUT_JOYSTATE>                                          pad_input_states;        //<! è©³ç´°ãªãƒ‘ãƒƒãƒ‰ã®çŠ¶æ…‹ã®å–å¾—
-std::array<bool, MAX_PAD_NUM>                                         use_pads;                //<! ä½¿ç”¨ã—ã¦ã„ã‚‹ãƒ‘ãƒƒãƒ‰ã®çŠ¶æ…‹ã‚’ç®¡ç†
-std::array<std::array<unsigned int, PAD_BUTTON_NUM>, MAX_PAD_NUM>     pad_buttons;             //<! ä½¿ç”¨ã—ã¦ã„ã‚‹ãƒ‘ãƒƒãƒ‰ã®ãƒœã‚¿ãƒ³ã®æŠ¼ä¸‹çŠ¶æ…‹ã‚’ç®¡ç†
-std::array<std::array<unsigned int, MAX_PAD_DIRECT_NUM>, MAX_PAD_NUM> pad_direct_keys;         //<! ä½¿ç”¨ã—ã¦ã„ã‚‹ãƒ‘ãƒƒãƒ‰ã®æ–¹å‘ã‚­ãƒ¼ã®æŠ¼ä¸‹çŠ¶æ…‹ã‚’ç®¡ç†
-bool                                                                  is_all_on_direct_key;    //<! æ–¹å‘ã‚­ãƒ¼ã®ã„ãšã‚Œã‹ãŒæŠ¼ã•ã‚Œã¦ã„ã‚‹ã‹ã©ã†ã‹
+std::vector<DINPUT_JOYSTATE>                                          pad_input_states;        //<! Ú×‚Èƒpƒbƒh‚Ìó‘Ô‚Ìæ“¾
+std::array<bool, MAX_PAD_NUM>                                         use_pads;                //<! g—p‚µ‚Ä‚¢‚éƒpƒbƒh‚Ìó‘Ô‚ğŠÇ—
+std::array<std::array<unsigned int, PAD_BUTTON_NUM>, MAX_PAD_NUM>     pad_buttons;             //<! g—p‚µ‚Ä‚¢‚éƒpƒbƒh‚Ìƒ{ƒ^ƒ“‚Ì‰Ÿ‰ºó‘Ô‚ğŠÇ—
+std::array<std::array<unsigned int, MAX_PAD_DIRECT_NUM>, MAX_PAD_NUM> pad_direct_keys;         //<! g—p‚µ‚Ä‚¢‚éƒpƒbƒh‚Ì•ûŒüƒL[‚Ì‰Ÿ‰ºó‘Ô‚ğŠÇ—
+bool                                                                  is_all_on_direct_key;    //<! •ûŒüƒL[‚Ì‚¢‚¸‚ê‚©‚ª‰Ÿ‚³‚ê‚Ä‚¢‚é‚©‚Ç‚¤‚©
 
-// ãƒ‘ãƒƒãƒ‰ç•ªå·ã®ç¯„å›²å¤–ãƒã‚§ãƒƒã‚¯é–¢æ•°
+// ƒpƒbƒh”Ô†‚Ì”ÍˆÍŠOƒ`ƒFƒbƒNŠÖ”
 bool isOverPadNum(s32 pad_num)
 {
     return (pad_num < 0 || pad_num >= MAX_PAD_NUM);
 }
-// ãã®ãƒ‘ãƒƒãƒ‰ç•ªå·ãŒä½¿ç”¨ä¸­ã‹ã©ã†ã‹
+// ‚»‚Ìƒpƒbƒh”Ô†‚ªg—p’†‚©‚Ç‚¤‚©
 bool isUsePadNum(s32 pad_num)
 {
     if(isOverPadNum(pad_num))
         return false;
     return use_pads[pad_num];
 }
-// ãã®ãƒ‘ãƒƒãƒ‰IDã®ç¯„å›²å†…ãƒã‚§ãƒƒã‚¯
+// ‚»‚ÌƒpƒbƒhID‚Ì”ÍˆÍ“àƒ`ƒFƒbƒN
 bool isOverPadID(u32 pad_id)
 {
     return (pad_id < MIN_PAD_TYPE || pad_id >= MAX_PAD_TYPE);
 }
+
+//---------------------------------------------------------------------------
+// E5-A native backend: XInput -> DINPUT_JOYSTATE-shaped state so the shared
+// decoder below keeps identical semantics. Buttons[] indices follow PAD_ID
+// order (the same convention the button-count loop uses). Triggers are not
+// exposed because PAD_ID has no trigger entries (DxLib path identical).
+// Deadzone -1/0/1 matches the existing `input_state.X == -1` comparisons.
+// Hotplug: XInputGetState failure zeroes the slot (everything released).
+// NOTE: never hardware-tested here (no pad attached during E5-A).
+//---------------------------------------------------------------------------
+constexpr SHORT PAD_DEADZONE = 9000;
+
+int stick_dz(SHORT v)
+{
+    return (v < -PAD_DEADZONE) ? -1 : (v > PAD_DEADZONE) ? 1 : 0;
+}
+
+void native_pad_fill(unsigned int pad_index)
+{
+    DINPUT_JOYSTATE& out = pad_input_states[pad_index];
+    std::memset(&out, 0, sizeof(out));
+
+    KiloXInputState st{};
+    if(XInputGetState(pad_index, &st) != ERROR_SUCCESS)
+        return;
+
+    const WORD b = st.Gamepad.wButtons;
+    const WORD mask[PAD_BUTTON_NUM] = {
+        XINPUT_GAMEPAD_A,
+        XINPUT_GAMEPAD_B,
+        XINPUT_GAMEPAD_X,
+        XINPUT_GAMEPAD_Y,
+        XINPUT_GAMEPAD_LEFT_SHOULDER,
+        XINPUT_GAMEPAD_RIGHT_SHOULDER,
+        XINPUT_GAMEPAD_START,
+        XINPUT_GAMEPAD_BACK,
+        XINPUT_GAMEPAD_LEFT_THUMB,
+        XINPUT_GAMEPAD_RIGHT_THUMB,
+    };
+    for(int j = 0; j < PAD_BUTTON_NUM; ++j)
+        out.Buttons[j] = (b & mask[j]) ? 128 : 0;
+
+    out.X  = stick_dz(st.Gamepad.sThumbLX);
+    out.Y  = stick_dz(st.Gamepad.sThumbLY);
+    out.Rx = stick_dz(st.Gamepad.sThumbRX);
+    out.Ry = stick_dz(st.Gamepad.sThumbRY);
+
+    const bool u = (b & XINPUT_GAMEPAD_DPAD_UP) != 0;
+    const bool d = (b & XINPUT_GAMEPAD_DPAD_DOWN) != 0;
+    const bool l = (b & XINPUT_GAMEPAD_DPAD_LEFT) != 0;
+    const bool r = (b & XINPUT_GAMEPAD_DPAD_RIGHT) != 0;
+    long pov = -1;
+    if(u && r)
+        pov = 4500;
+    else if(r && d)
+        pov = 13500;
+    else if(d && l)
+        pov = 22500;
+    else if(l && u)
+        pov = 31500;
+    else if(u)
+        pov = 0;
+    else if(r)
+        pov = 9000;
+    else if(d)
+        pov = 18000;
+    else if(l)
+        pov = 27000;
+    out.POV[0] = pov;
+}
+
+s32 native_pad_count()
+{
+    int n = 0;
+    for(int i = 0; i < MAX_PAD_NUM; ++i) {
+        KiloXInputState st{};
+        if(XInputGetState(i, &st) == ERROR_SUCCESS)
+            ++n;
+    }
+    return n;
+}
 };    // namespace
 
 //---------------------------------------------------------------------------
-//! åˆæœŸåŒ–
+//! ‰Šú‰»
 //---------------------------------------------------------------------------
 void InputPadInit()
 {
-    int connect_pad_num = GetJoypadNum();
+    int connect_pad_num = UseNativeInput() ? MAX_PAD_NUM : GetJoypadNum();
     pad_input_states.resize(connect_pad_num);
     std::fill(use_pads.begin(), use_pads.end(), false);
-    // ä½¿ç”¨ä¸­ã®ãƒ‘ãƒƒãƒ‰ã‚’ã™ã¹ã¦ç™»éŒ²
-    std::fill(use_pads.begin(), use_pads.begin() + connect_pad_num, true);
+    // g—p’†‚Ìƒpƒbƒh‚ğ‚·‚×‚Ä“o˜^
+    if(UseNativeInput())
+        std::fill(use_pads.begin(), use_pads.end(), true);    // hotplug handled per-update
+    else
+        std::fill(use_pads.begin(), use_pads.begin() + connect_pad_num, true);
 
     is_all_on_direct_key = false;
 }
 
 //---------------------------------------------------------------------------
-//! æ›´æ–°
+//! XV
 //---------------------------------------------------------------------------
 void InputPadUpdate()
 {
-    // ãƒ‘ãƒƒãƒ‰ã®å…¥åŠ›çŠ¶æ…‹ã‚’è©³ç´°ã«å–å¾—
-    for(int i = 0; i < MAX_PAD_NUM; ++i) {
-        if(isUsePadNum(i) == false)
-            continue;
-        GetJoypadDirectInputState(DX_INPUT_PAD1 + i, &pad_input_states[i]);
+    // ƒpƒbƒh‚Ì“ü—Íó‘Ô‚ğÚ×‚Éæ“¾
+    if(UseNativeInput()) {
+        for(int i = 0; i < MAX_PAD_NUM; ++i)
+            native_pad_fill(i);
+    }
+    else {
+        for(int i = 0; i < MAX_PAD_NUM; ++i) {
+            if(isUsePadNum(i) == false)
+                continue;
+            GetJoypadDirectInputState(DX_INPUT_PAD1 + i, &pad_input_states[i]);
+        }
     }
 
     for(int i = 0; i < MAX_PAD_NUM; ++i) {
         if(isUsePadNum(i) == false)
             continue;
 
-        // å„ãƒœã‚¿ãƒ³ãŒæŠ¼ã•ã‚Œã¦ã„ã‚‹ãƒ•ãƒ¬ãƒ¼ãƒ æ•°ã‚’è¨ˆç®—
+        // Šeƒ{ƒ^ƒ“‚ª‰Ÿ‚³‚ê‚Ä‚¢‚éƒtƒŒ[ƒ€”‚ğŒvZ
         DINPUT_JOYSTATE input_state = pad_input_states[i];
         for(int j = 0; j < PAD_BUTTON_NUM; ++j) {
             if(input_state.Buttons[j] == 128) {
@@ -76,7 +178,7 @@ void InputPadUpdate()
             }
             pad_buttons[i][j] = 0;
         }
-        // æ–¹å‘ã‚­ãƒ¼ã®å„æ–¹å‘ãŒæŠ¼ã•ã‚Œã¦ã„ã‚‹ãƒ•ãƒ¬ãƒ¼ãƒ æ•°ã‚’è¨ˆç®—
+        // •ûŒüƒL[‚ÌŠe•ûŒü‚ª‰Ÿ‚³‚ê‚Ä‚¢‚éƒtƒŒ[ƒ€”‚ğŒvZ
         int pov_0_index = ((input_state.POV[0] + 4500) % 36000) / 9000;
         if(input_state.POV[0] != -1) {
             pad_direct_keys[i][pov_0_index]++;
@@ -85,7 +187,7 @@ void InputPadUpdate()
         else {
             pov_0_index = -1;
         }
-        // æ–¹å‘ã‚­ãƒ¼ã®å„æ–¹å‘ã®æŠ¼ã•ã‚Œã¦ã„ãªã„ãƒ•ãƒ¬ãƒ¼ãƒ æ•°ã‚’ãƒªã‚»ãƒƒãƒˆ
+        // •ûŒüƒL[‚ÌŠe•ûŒü‚Ì‰Ÿ‚³‚ê‚Ä‚¢‚È‚¢ƒtƒŒ[ƒ€”‚ğƒŠƒZƒbƒg
         for(int j = 0; j < MAX_PAD_DIRECT_NUM; ++j) {
             if(j == pov_0_index)
                 continue;
@@ -95,7 +197,7 @@ void InputPadUpdate()
 }
 
 //---------------------------------------------------------------------------
-// æç”»ï¼ˆãƒ‡ãƒãƒƒã‚°ç”¨ã®ãŸã‚ã€ç¾åœ¨ã¯ä¸è¦ï¼‰
+// •`‰æiƒfƒoƒbƒO—p‚Ì‚½‚ßAŒ»İ‚Í•s—vj
 //---------------------------------------------------------------------------
 //void InputPadRender()
 //{
@@ -151,34 +253,34 @@ void InputPadUpdate()
 //    //	if (isUsePadNum(i) == false)
 //    //		continue;
 //    //	DINPUT_JOYSTATE input_state = pad_input_states[i];
-//    //	// å·¦å´ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯
-//    //	//	X: å·¦-1000 / å³1000 / æŠ¼ã—ã¦ãªã„0
-//    //	//	Y: ä¸Š-1000 / ä¸‹1000 / æŠ¼ã—ã¦ãªã„0
-//    //	//	Z: LT/RT(0ï½-1000)
+//    //	// ¶‘¤ƒAƒiƒƒOƒXƒeƒBƒbƒN
+//    //	//	X: ¶-1000 / ‰E1000 / ‰Ÿ‚µ‚Ä‚È‚¢0
+//    //	//	Y: ã-1000 / ‰º1000 / ‰Ÿ‚µ‚Ä‚È‚¢0
+//    //	//	Z: LT/RT(0`-1000)
 //    //	DrawFormatString(0, 32 * i, Color,  "X:%d Y:%d Z:%d", input_state.X, input_state.Y, input_state.Z);
-//    //	//// å³å´ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯
-//    //	////	Rx: å·¦-1000 / å³1000 / æŠ¼ã—ã¦ãªã„0
-//    //	////	Ry: ä¸Š-1000 / ä¸‹1000 / æŠ¼ã—ã¦ãªã„0
-//    //	////	Rz: ä¸æ˜
+//    //	//// ‰E‘¤ƒAƒiƒƒOƒXƒeƒBƒbƒN
+//    //	////	Rx: ¶-1000 / ‰E1000 / ‰Ÿ‚µ‚Ä‚È‚¢0
+//    //	////	Ry: ã-1000 / ‰º1000 / ‰Ÿ‚µ‚Ä‚È‚¢0
+//    //	////	Rz: •s–¾
 //    //	//DrawFormatString(0, 16, Color, "Rx:%d Ry:%d Rz:%d",	input_state.Rx, input_state.Ry, input_state.Rz);
-//    //	//// ä¸æ˜
+//    //	//// •s–¾
 //    //	//DrawFormatString(0, 32, Color, "Slider 0:%d 1:%d",	input_state.Slider[0], input_state.Slider[1]);
-//    //	//// å·¦å´æ–¹å‘ã‚­ãƒ¼å…¥åŠ›
-//    //	////	â€» ä¸Š: 0, å³: 9000, ä¸‹: 1800, å·¦: 2700
-//    //	////	â€» PAD1ã®å ´åˆã€POV[0]ãŒåå¿œã€‚ä»–ã®ãƒ‘ãƒƒãƒ‰ãŒã‚ã‚‹ã¨ãã¯ãã‚Œãã‚ŒãŒåå¿œï¼Ÿ
+//    //	//// ¶‘¤•ûŒüƒL[“ü—Í
+//    //	////	¦ ã: 0, ‰E: 9000, ‰º: 1800, ¶: 2700
+//    //	////	¦ PAD1‚Ìê‡APOV[0]‚ª”½‰B‘¼‚Ìƒpƒbƒh‚ª‚ ‚é‚Æ‚«‚Í‚»‚ê‚¼‚ê‚ª”½‰H
 //    //	//DrawFormatString(0, 48, Color, "POV 0:%d 1:%d 2:%d 3:%d", input_state.POV[0], input_state.POV[1], input_state.POV[2], input_state.POV[3]);
 //    //	//DrawString(0, 64, "Button", Color);
-//    //	//// Button[ 0]: Aãƒœã‚¿ãƒ³(0 or 128)
-//    //	//// Button[ 1]: Bãƒœã‚¿ãƒ³(0 or 128)
-//    //	//// Button[ 2]: Xãƒœã‚¿ãƒ³(0 or 128)
-//    //	//// Button[ 3]: Yãƒœã‚¿ãƒ³(0 or 128)
-//    //	//// Button[ 4]: LBãƒœã‚¿ãƒ³(å·¦äººå·®ã—æŒ‡å´/0 or 128)
-//    //	//// Button[ 5]: RBãƒœã‚¿ãƒ³(å³äººå·®ã—æŒ‡å´/0 or 128)
-//    //	//// Button[ 6]: BACKãƒœã‚¿ãƒ³(0 or 128)
-//    //	//// Button[ 7]: STARTãƒœã‚¿ãƒ³(0 or 128)
-//    //	//// Button[ 8]: å·¦ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯æŠ¼ã—è¾¼ã¿(0 or 128)
-//    //	//// Button[ 9]: å³ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯æŠ¼ã—è¾¼ã¿(0 or 128)
-//    //	//// Button[10] ï½ Button[31]: ä¸æ˜
+//    //	//// Button[ 0]: Aƒ{ƒ^ƒ“(0 or 128)
+//    //	//// Button[ 1]: Bƒ{ƒ^ƒ“(0 or 128)
+//    //	//// Button[ 2]: Xƒ{ƒ^ƒ“(0 or 128)
+//    //	//// Button[ 3]: Yƒ{ƒ^ƒ“(0 or 128)
+//    //	//// Button[ 4]: LBƒ{ƒ^ƒ“(¶l·‚µw‘¤/0 or 128)
+//    //	//// Button[ 5]: RBƒ{ƒ^ƒ“(‰El·‚µw‘¤/0 or 128)
+//    //	//// Button[ 6]: BACKƒ{ƒ^ƒ“(0 or 128)
+//    //	//// Button[ 7]: STARTƒ{ƒ^ƒ“(0 or 128)
+//    //	//// Button[ 8]: ¶ƒAƒiƒƒOƒXƒeƒBƒbƒN‰Ÿ‚µ‚İ(0 or 128)
+//    //	//// Button[ 9]: ‰EƒAƒiƒƒOƒXƒeƒBƒbƒN‰Ÿ‚µ‚İ(0 or 128)
+//    //	//// Button[10] ` Button[31]: •s–¾
 //    //	//for (int i = 0; i < 32; i++)
 //    //	//{
 //    //	//	DrawFormatString(64 + i % 8 * 64, 64 + i / 8 * 16, Color,
@@ -189,7 +291,7 @@ void InputPadUpdate()
 //}
 
 //---------------------------------------------------------------------------
-//! çµ‚äº†
+//! I—¹
 //---------------------------------------------------------------------------
 void InputPadExit()
 {
@@ -197,7 +299,7 @@ void InputPadExit()
 }
 
 //---------------------------------------------------------------------------
-// ç‰¹å®šãƒ‘ãƒƒãƒ‰ãƒœã‚¿ãƒ³ã®1å›ã ã‘æŠ¼ä¸‹æ¤œè¨¼
+// “Á’èƒpƒbƒhƒ{ƒ^ƒ“‚Ì1‰ñ‚¾‚¯‰Ÿ‰ºŒŸØ
 //---------------------------------------------------------------------------
 bool IsPadOn(PAD_ID pad_id, PAD_NO pad_no)
 {
@@ -223,8 +325,8 @@ bool IsPadOn(PAD_ID pad_id, PAD_NO pad_no)
             break;
         }
     }
-    // æ–¹å‘ã‚­ãƒ¼ã®ã„ãšã‚Œã‹ãŒã™ã§ã«æŠ¼ã•ã‚Œã¦ã„ãªã‹ã£ãŸå ´åˆã€
-    // æ–¹å‘ã‚­ãƒ¼ã®ã„ãšã‚Œã‹æŠ¼ä¸‹ãƒ•ãƒ©ã‚°ã‚’falseã«ã™ã‚‹
+    // •ûŒüƒL[‚Ì‚¢‚¸‚ê‚©‚ª‚·‚Å‚É‰Ÿ‚³‚ê‚Ä‚¢‚È‚©‚Á‚½ê‡A
+    // •ûŒüƒL[‚Ì‚¢‚¸‚ê‚©‰Ÿ‰ºƒtƒ‰ƒO‚ğfalse‚É‚·‚é
     if(all_repeat_direct_key == false) {
         is_all_on_direct_key = false;
     }
@@ -240,7 +342,7 @@ bool IsPadOn(PAD_ID pad_id, PAD_NO pad_no)
     }
 
     switch(pad_id) {
-    // å„ãƒœã‚¿ãƒ³
+    // Šeƒ{ƒ^ƒ“
     case PAD_ID::PAD_A:
     case PAD_ID::PAD_B:
     case PAD_ID::PAD_X:
@@ -253,7 +355,7 @@ bool IsPadOn(PAD_ID pad_id, PAD_NO pad_no)
     case PAD_ID::PAD_R_PUSH:
         return pad_buttons[pad_index][id_index] == 1;
 
-    // å·¦ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯
+    // ¶ƒAƒiƒƒOƒXƒeƒBƒbƒN
     case PAD_ID::PAD_UP:
         return input_state.Y == -1;
     case PAD_ID::PAD_DOWN:
@@ -262,7 +364,7 @@ bool IsPadOn(PAD_ID pad_id, PAD_NO pad_no)
         return input_state.X == -1;
     case PAD_ID::PAD_RIGHT:
         return input_state.X == 1;
-    // å³ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯
+    // ‰EƒAƒiƒƒOƒXƒeƒBƒbƒN
     case PAD_ID::PAD_R_UP:
         return input_state.Ry == -1;
     case PAD_ID::PAD_R_DOWN:
@@ -271,7 +373,7 @@ bool IsPadOn(PAD_ID pad_id, PAD_NO pad_no)
         return input_state.Rx == -1;
     case PAD_ID::PAD_R_RIGHT:
         return input_state.Rx == 1;
-    // æ–¹å‘ã‚­ãƒ¼
+    // •ûŒüƒL[
     case PAD_ID::PAD_D_UP:
     case PAD_ID::PAD_D_DOWN:
     case PAD_ID::PAD_D_LEFT:
@@ -281,7 +383,7 @@ bool IsPadOn(PAD_ID pad_id, PAD_NO pad_no)
         return all_on_direct_key;
 
     // ------------------------------
-    //	ä»¥ä¸‹æœªå¯¾å¿œã®ã‚­ãƒ¼
+    //	ˆÈ‰º–¢‘Î‰‚ÌƒL[
     // ------------------------------
     case PAD_ID::PAD_C:
     case PAD_ID::PAD_Z:
@@ -289,13 +391,13 @@ bool IsPadOn(PAD_ID pad_id, PAD_NO pad_no)
         return false;
     }
 
-    // ã“ã“ã«å…¥ã‚‹ã“ã¨ã¯ãªã„
+    // ‚±‚±‚É“ü‚é‚±‚Æ‚Í‚È‚¢
     return false;
 }
 
 //---------------------------------------------------------------------------
-// ç‰¹å®šãƒ‘ãƒƒãƒ‰ãƒœã‚¿ãƒ³ã®è§£æ”¾æ¤œè¨¼
-//	æŠ¼ã•ã‚Œã¦ã„ãªã„ã“ã¨ã®ç¢ºèª
+// “Á’èƒpƒbƒhƒ{ƒ^ƒ“‚Ì‰ğ•úŒŸØ
+//	‰Ÿ‚³‚ê‚Ä‚¢‚È‚¢‚±‚Æ‚ÌŠm”F
 //---------------------------------------------------------------------------
 bool IsPadRelease(PAD_ID pad_id, PAD_NO pad_no)
 {
@@ -321,7 +423,7 @@ bool IsPadRelease(PAD_ID pad_id, PAD_NO pad_no)
     }
 
     switch(pad_id) {
-    // å„ãƒœã‚¿ãƒ³
+    // Šeƒ{ƒ^ƒ“
     case PAD_ID::PAD_A:
     case PAD_ID::PAD_B:
     case PAD_ID::PAD_X:
@@ -334,7 +436,7 @@ bool IsPadRelease(PAD_ID pad_id, PAD_NO pad_no)
     case PAD_ID::PAD_R_PUSH:
         return pad_buttons[pad_index][id_index] == 0;
 
-    // å·¦ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯
+    // ¶ƒAƒiƒƒOƒXƒeƒBƒbƒN
     case PAD_ID::PAD_UP:
         return input_state.Y == 0;
     case PAD_ID::PAD_DOWN:
@@ -343,7 +445,7 @@ bool IsPadRelease(PAD_ID pad_id, PAD_NO pad_no)
         return input_state.X == 0;
     case PAD_ID::PAD_RIGHT:
         return input_state.X == 0;
-    // å³ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯
+    // ‰EƒAƒiƒƒOƒXƒeƒBƒbƒN
     case PAD_ID::PAD_R_UP:
         return input_state.Ry == 0;
     case PAD_ID::PAD_R_DOWN:
@@ -353,7 +455,7 @@ bool IsPadRelease(PAD_ID pad_id, PAD_NO pad_no)
     case PAD_ID::PAD_R_RIGHT:
         return input_state.Rx == 0;
 
-    // æ–¹å‘ã‚­ãƒ¼
+    // •ûŒüƒL[
     case PAD_ID::PAD_D_UP:
     case PAD_ID::PAD_D_DOWN:
     case PAD_ID::PAD_D_LEFT:
@@ -362,7 +464,7 @@ bool IsPadRelease(PAD_ID pad_id, PAD_NO pad_no)
     case PAD_ID::PAD_D_ALL:
         return all_release_dirct_key;
     // ------------------------------
-    //	ä»¥ä¸‹æœªå¯¾å¿œã®ã‚­ãƒ¼
+    //	ˆÈ‰º–¢‘Î‰‚ÌƒL[
     // ------------------------------
     case PAD_ID::PAD_C:
     case PAD_ID::PAD_Z:
@@ -370,12 +472,12 @@ bool IsPadRelease(PAD_ID pad_id, PAD_NO pad_no)
         return false;
     }
 
-    // ã“ã“ã«å…¥ã‚‹ã“ã¨ã¯ãªã„
+    // ‚±‚±‚É“ü‚é‚±‚Æ‚Í‚È‚¢
     return false;
 }
 
 //---------------------------------------------------------------------------
-// ç‰¹å®šãƒ‘ãƒƒãƒ‰ãƒœã‚¿ãƒ³ã®é•·æŠ¼ã—æ¤œè¨¼
+// “Á’èƒpƒbƒhƒ{ƒ^ƒ“‚Ì’·‰Ÿ‚µŒŸØ
 //---------------------------------------------------------------------------
 bool IsPadRepeat(PAD_ID pad_id, PAD_NO pad_no)
 {
@@ -401,7 +503,7 @@ bool IsPadRepeat(PAD_ID pad_id, PAD_NO pad_no)
         break;
     }
     switch(pad_id) {
-    // å„ãƒœã‚¿ãƒ³
+    // Šeƒ{ƒ^ƒ“
     case PAD_ID::PAD_A:
     case PAD_ID::PAD_B:
     case PAD_ID::PAD_X:
@@ -414,7 +516,7 @@ bool IsPadRepeat(PAD_ID pad_id, PAD_NO pad_no)
     case PAD_ID::PAD_R_PUSH:
         return pad_buttons[pad_index][id_index] > 1;
 
-    // å·¦ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯
+    // ¶ƒAƒiƒƒOƒXƒeƒBƒbƒN
     case PAD_ID::PAD_UP:
         return input_state.Y <= -1;
     case PAD_ID::PAD_DOWN:
@@ -423,7 +525,7 @@ bool IsPadRepeat(PAD_ID pad_id, PAD_NO pad_no)
         return input_state.X <= -1;
     case PAD_ID::PAD_RIGHT:
         return input_state.X >= 1;
-    // å³ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯
+    // ‰EƒAƒiƒƒOƒXƒeƒBƒbƒN
     case PAD_ID::PAD_R_UP:
         return input_state.Ry <= -1;
     case PAD_ID::PAD_R_DOWN:
@@ -433,7 +535,7 @@ bool IsPadRepeat(PAD_ID pad_id, PAD_NO pad_no)
     case PAD_ID::PAD_R_RIGHT:
         return input_state.Rx >= 1;
 
-    // æ–¹å‘ã‚­ãƒ¼
+    // •ûŒüƒL[
     case PAD_ID::PAD_D_UP:
     case PAD_ID::PAD_D_DOWN:
     case PAD_ID::PAD_D_LEFT:
@@ -444,7 +546,7 @@ bool IsPadRepeat(PAD_ID pad_id, PAD_NO pad_no)
         return all_repeat_dirct_key;
 
     // ------------------------------
-    //	ä»¥ä¸‹æœªå¯¾å¿œã®ã‚­ãƒ¼
+    //	ˆÈ‰º–¢‘Î‰‚ÌƒL[
     // ------------------------------
     case PAD_ID::PAD_C:
     case PAD_ID::PAD_Z:
@@ -452,12 +554,12 @@ bool IsPadRepeat(PAD_ID pad_id, PAD_NO pad_no)
         return false;
     }
 
-    // ã“ã“ã«å…¥ã‚‹ã“ã¨ã¯ãªã„
+    // ‚±‚±‚É“ü‚é‚±‚Æ‚Í‚È‚¢
     return false;
 }
 
 //---------------------------------------------------------------------------
-// æŒ‡å®šãƒ‘ãƒƒãƒ‰ã®å…¥åŠ›çŠ¶æ…‹ã®è©³ç´°ã‚’å–å¾—
+// w’èƒpƒbƒh‚Ì“ü—Íó‘Ô‚ÌÚ×‚ğæ“¾
 //---------------------------------------------------------------------------
 bool GetPadInputState(DINPUT_JOYSTATE& pad_state, PAD_NO pad_no)
 {
@@ -467,24 +569,27 @@ bool GetPadInputState(DINPUT_JOYSTATE& pad_state, PAD_NO pad_no)
     if(!isUsePadNum(pad_index))
         return false;
 
-    // å¼•æ•°ã«æ¸¡ã•ã‚ŒãŸDINPUT_JOYSTATEã«æ¸¡ã™
+    // ˆø”‚É“n‚³‚ê‚½DINPUT_JOYSTATE‚É“n‚·
     pad_state = pad_input_states[pad_index];
     return true;
 }
 
 //---------------------------------------------------------------------------
-// æ¥ç¶šã•ã‚Œã¦ã„ã‚‹ãƒ‘ãƒƒãƒ‰ã®æ•°ã‚’å–å¾—
-//  â€» DXãƒ©ã‚¤ãƒ–ãƒ©ãƒªã®ã€ŒGetJoypadNumé–¢æ•°ã€ã®ãƒ©ãƒƒãƒ‘
+// Ú‘±‚³‚ê‚Ä‚¢‚éƒpƒbƒh‚Ì”‚ğæ“¾
+//  ¦ DXƒ‰ƒCƒuƒ‰ƒŠ‚ÌuGetJoypadNumŠÖ”v‚Ìƒ‰ƒbƒp
 //---------------------------------------------------------------------------
 s32 GetConnecetdPadNum()
 {
+    if(UseNativeInput())
+        return native_pad_count() == 0 ? -1 : native_pad_count();
+
     int pad_num = GetJoypadNum();
 
     return (pad_num == 0) ? -1 : pad_num;
 }
 
 //---------------------------------------------------------------------------
-// æŒ‡å®šãƒ‘ãƒƒãƒ‰ã®å·¦ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯ã®Xæ–¹å‘ã®å…¥åŠ›å€¤ã‚’å–å¾—
+// w’èƒpƒbƒh‚Ì¶ƒAƒiƒƒOƒXƒeƒBƒbƒN‚ÌX•ûŒü‚Ì“ü—Í’l‚ğæ“¾
 //---------------------------------------------------------------------------
 f32 GetPadInputAnalogLX(PAD_NO pad_no)
 {
@@ -499,7 +604,7 @@ f32 GetPadInputAnalogLX(PAD_NO pad_no)
 }
 
 //---------------------------------------------------------------------------
-// æŒ‡å®šãƒ‘ãƒƒãƒ‰ã®å·¦ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯ã®Yæ–¹å‘ã®å…¥åŠ›å€¤ã‚’å–å¾—
+// w’èƒpƒbƒh‚Ì¶ƒAƒiƒƒOƒXƒeƒBƒbƒN‚ÌY•ûŒü‚Ì“ü—Í’l‚ğæ“¾
 //---------------------------------------------------------------------------
 f32 GetPadInputAnalogLY(PAD_NO pad_no)
 {
@@ -514,7 +619,7 @@ f32 GetPadInputAnalogLY(PAD_NO pad_no)
 }
 
 //---------------------------------------------------------------------------
-// æŒ‡å®šãƒ‘ãƒƒãƒ‰ã®å³ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯ã®Xæ–¹å‘ã®å…¥åŠ›å€¤ã‚’å–å¾—
+// w’èƒpƒbƒh‚Ì‰EƒAƒiƒƒOƒXƒeƒBƒbƒN‚ÌX•ûŒü‚Ì“ü—Í’l‚ğæ“¾
 //---------------------------------------------------------------------------
 f32 GetPadInputAnalogRX(PAD_NO pad_no)
 {
@@ -529,7 +634,7 @@ f32 GetPadInputAnalogRX(PAD_NO pad_no)
 }
 
 //---------------------------------------------------------------------------
-// æŒ‡å®šãƒ‘ãƒƒãƒ‰ã®å³ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯ã®Yæ–¹å‘ã®å…¥åŠ›å€¤ã‚’å–å¾—
+// w’èƒpƒbƒh‚Ì‰EƒAƒiƒƒOƒXƒeƒBƒbƒN‚ÌY•ûŒü‚Ì“ü—Í’l‚ğæ“¾
 //---------------------------------------------------------------------------
 f32 GetPadInputAnalogRY(PAD_NO pad_no)
 {
@@ -557,7 +662,7 @@ s32 GetPadInputAnalogLDirection(PAD_NO pad_no)
 {
     float analog_x = GetPadInputAnalogLX(pad_no);
     float analog_y = GetPadInputAnalogLY(pad_no);
-    float dir[4]   = {0};    // 0: å·¦ / 1: å³ / 2: ä¸Š / 3: ä¸‹
+    float dir[4]   = {0};    // 0: ¶ / 1: ‰E / 2: ã / 3: ‰º
     if(analog_x < 0) {
         dir[0] = abs(analog_x);
     }
@@ -572,7 +677,7 @@ s32 GetPadInputAnalogLDirection(PAD_NO pad_no)
     }
 
     if(IsPadInputAnalogLDirection(dir) == false) {
-        // å…¥åŠ›ãªã—
+        // “ü—Í‚È‚µ
         return -1;
     }
 

@@ -3,6 +3,7 @@
 //! @brief  キー入力管理
 //---------------------------------------------------------------------------
 #include "InputKey.h"
+#include "InputBackend.h"
 #include <System/Scene.h>
 
 namespace Input {
@@ -32,6 +33,49 @@ int key_old()
 }
 
 std::array<unsigned char, MAX_KEY_NUM> key_count;
+
+//! E5-A: DxLib KEY_INPUT_* codes are DirectInput DIK scan codes (DxLib.h:
+//! KEY_INPUT_SPACE=0x39, KEY_INPUT_W=0x11, KEY_INPUT_UP=0xC8...), NOT virtual
+//! keys. Map every DxLib code the game uses (grep of src) to its VK; unmapped
+//! codes stay 0. Same pressed-state polling semantics as GetHitKeyStateAll.
+const unsigned char* dik_to_vk()
+{
+    static unsigned char t[256] = {};
+    t[KEY_INPUT_ESCAPE] = VK_ESCAPE;
+    t[KEY_INPUT_1]      = '1';    // VK digit/letter codes equal ASCII
+    t[KEY_INPUT_2]      = '2';
+    t[KEY_INPUT_3]      = '3';
+    t[KEY_INPUT_W]      = 'W';
+    t[KEY_INPUT_RETURN] = VK_RETURN;
+    t[KEY_INPUT_A]      = 'A';
+    t[KEY_INPUT_S]      = 'S';
+    t[KEY_INPUT_D]      = 'D';
+    t[KEY_INPUT_LSHIFT] = VK_SHIFT;
+    t[KEY_INPUT_Z]      = 'Z';
+    t[KEY_INPUT_C]      = 'C';
+    t[KEY_INPUT_LALT]   = VK_MENU;
+    t[KEY_INPUT_SPACE]  = VK_SPACE;
+    t[KEY_INPUT_F1]     = VK_F1;
+    t[KEY_INPUT_F2]     = VK_F2;
+    t[KEY_INPUT_F4]     = VK_F4;
+    t[KEY_INPUT_F5]     = VK_F5;
+    t[KEY_INPUT_F6]     = VK_F6;
+    t[KEY_INPUT_RALT]   = VK_RMENU;
+    t[KEY_INPUT_UP]     = VK_UP;
+    t[KEY_INPUT_LEFT]   = VK_LEFT;
+    t[KEY_INPUT_RIGHT]  = VK_RIGHT;
+    t[KEY_INPUT_DOWN]   = VK_DOWN;
+    return t;
+}
+
+void FillKeysNative(std::array<char, MAX_KEY_NUM>& dst)
+{
+    const unsigned char* map = dik_to_vk();
+    for(int i = 0; i < MAX_KEY_NUM; ++i) {
+        const unsigned char vk = map[i];
+        dst[i] = (vk != 0 && (GetAsyncKeyState(vk) & 0x8000)) ? 1 : 0;
+    }
+}
 
 //-----------------------------------------------------------------------
 //! keys_配列検証用
@@ -70,7 +114,10 @@ int InputKeyUpdate()
     primary++;
     primary %= face::Num;
 
-    GetHitKeyStateAll(keys[key_now()].data());
+    if(UseNativeInput())
+        FillKeysNative(keys[key_now()]);
+    else
+        GetHitKeyStateAll(keys[key_now()].data());
 
     // ポーズの時はF1,F2しか効かないようにしておく
     if(Scene::IsPause()) {

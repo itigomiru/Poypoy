@@ -1,0 +1,24 @@
+# Build artifacts
+bin/
+obj/
+.vs/
+*.slnx
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.user
+
+# Logs / caches
+Log.txt
+*.log
+
+# Editor
+.clang-format
+
+# Runtime state
+data/_save/
+
+# Auto-generated test assets
+data/Models/probe.*
+data/Textures/probe.*

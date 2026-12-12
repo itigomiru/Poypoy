@@ -1,0 +1,27 @@
+tex data/Game/Models/Player/Player1.mv1 base='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/AlbedoWizardBody.png'->1 emis='../../../../home/app/mixamo-mini/tmp/skins_1ddd1fa7-0c4a-44a5-a760-67b013dc05ff.fbm/EmissionWizardBody.png'->1
+anim map 'idle' -> clip 1 (file=data/Game/Models/Player/Anims/Idle.fbx assimp='mixamo.com' unmappedCh=14 sample=[mixamorig:LeftHandPinky1_$AssimpFbx$_Rotation mixamorig:LeftHandPinky2_$AssimpFbx$_Rotation mixamorig:LeftHandPinky3_$AssimpFbx$_Rotation mixamorig:LeftHandRing1_$AssimpFbx$_Rotation mixamorig:LeftHandRing2_$AssimpFbx$_Rotation mixamorig:LeftHandRing3_$AssimpFbx$_Rotation mixamorig:RightHandPinky1_$AssimpFbx$_Rotation mixamorig:RightHandPinky2_$AssimpFbx$_Rotation ])
+anim map 'walk' -> clip 2 (file=data/Game/Models/Player/Anims/Walk.fbx assimp='mixamo.com' unmappedCh=14 sample=[mixamorig:LeftHandPinky1_$AssimpFbx$_Rotation mixamorig:LeftHandPinky2_$AssimpFbx$_Rotation mixamorig:LeftHandPinky3_$AssimpFbx$_Rotation mixamorig:LeftHandRing1_$AssimpFbx$_Rotation mixamorig:LeftHandRing2_$AssimpFbx$_Rotation mixamorig:LeftHandRing3_$AssimpFbx$_Rotation mixamorig:RightHandPinky1_$AssimpFbx$_Rotation mixamorig:RightHandPinky2_$AssimpFbx$_Rotation ])
+anim map 'throw' -> clip 3 (file=data/Game/Models/Player/Anims/Lift.fbx assimp='mixamo.com' unmappedCh=12 sample=[mixamorig:LeftHandPinky1_$AssimpFbx$_Rotation mixamorig:LeftHandPinky2_$AssimpFbx$_Rotation mixamorig:LeftHandPinky3_$AssimpFbx$_Rotation mixamorig:LeftHandRing1_$AssimpFbx$_Rotation mixamorig:LeftHandRing2_$AssimpFbx$_Rotation mixamorig:LeftHandRing3_$AssimpFbx$_Rotation mixamorig:RightHandPinky1_$AssimpFbx$_Rotation mixamorig:RightHandPinky2_$AssimpFbx$_Rotation ])
+anim map 'PickUp' -> clip 3 (alias of 'data/Game/Models/Player/Anims/Lift.fbx')
+cal data/Game/Models/Player/Player1.mv1 fitted=(2.00,0.75,1.71) swapped=(2.00,1.71,0.75) mv1=(230.50,197.06,86.37) r=(115.2493,115.2493,115.2493) center=(0.000,98.529,7.214)
+SkinnedRenderer init=1
+asset registered: data/Game/Models/Player/Player1.mv1 (skinHandle=1 clips=4 bones=40 unmappedBones=0 verts=13608)
+instance 1 -> data/Game/Models/Player/Player1.mv1 (live=1 slots=1 free=0)
+instance 2 -> data/Game/Models/Player/Player1.mv1 (live=2 slots=2 free=0)
+fade inst=2 clip='idle' blend=0.20s
+instance 3 -> data/Game/Models/Player/Player1.mv1 (live=3 slots=3 free=0)
+fade inst=3 clip='idle' blend=0.20s
+instance 4 -> data/Game/Models/Player/Player1.mv1 (live=4 slots=4 free=0)
+fade inst=4 clip='idle' blend=0.20s
+instance 5 -> data/Game/Models/Player/Player1.mv1 (live=5 slots=5 free=0)
+fade inst=5 clip='idle' blend=0.20s
+fade inst=3 clip='walk' blend=0.20s
+fade inst=4 clip='walk' blend=0.20s
+fade inst=5 clip='walk' blend=0.20s
+fade inst=1 clip='idle' blend=0.20s
+fade inst=3 clip='idle' blend=0.20s
+fade inst=5 clip='idle' blend=0.20s
+fade inst=4 clip='idle' blend=0.20s
+fade inst=3 clip='walk' blend=0.20s
+fade inst=4 clip='walk' blend=0.20s
+fade inst=5 clip='walk' blend=0.20s

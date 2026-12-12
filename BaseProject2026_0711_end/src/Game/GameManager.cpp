@@ -6,6 +6,18 @@
 
 namespace PoyPoy {
 
+GameManager::MatchResult GameManager::last_result_;
+
+const GameManager::MatchResult& GameManager::GetLastResult()
+{
+    return last_result_;
+}
+
+void GameManager::SetLastResult(const MatchResult& result)
+{
+    last_result_ = result;
+}
+
 void GameManager::SetMatchTime(float time)
 {
     if(time < 0.0f)

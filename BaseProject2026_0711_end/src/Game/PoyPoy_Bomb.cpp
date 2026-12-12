@@ -10,6 +10,7 @@
 #include "PoyPoy_Character.h"
 #include <System/Component/ComponentCollisionSphere.h>
 #include <System/Component/ComponentEffect.h>
+#include <System/Graphics/DebugDraw3D.h>
 #include <System/Scene.h>
 #include <algorithm>
 
@@ -171,7 +172,7 @@ void Blast::Update()
 //! @brief 描画(爆風球を一瞬表示する)
 void Blast::Draw()
 {
-    DrawSphere3D(cast(GetTranslate()), radius_, 16, GetColor(255, 150, 0), GetColor(255, 150, 0), TRUE);
+    DebugDraw3D::WireSphere(cast(GetTranslate()), radius_, 16, GetColor(255, 150, 0), GetColor(255, 150, 0), TRUE);
 }
 
 //! @brief 当たり処理(当たったCharacterへダメージとノックバックを適用、当たったBombは誘爆)

@@ -3,9 +3,14 @@
 //! @brief	PoyPoy_UI
 //---------------------------------------------------------------------------
 #include "PoyPoy_UI.h"
+#include "InGame.h"
+#include "PoyPoy_Player.h"
 
 #include <System/Scene.h>
 #include <System/SystemMain.h>
+#include <System/Utils/UIBackend.h>
+#include <unordered_map>
+#include <limits>
 
 namespace PoyPoy {
 
@@ -53,7 +58,41 @@ const u32 PLAYER_COLORS[UI_MAX_PLAYERS] = {
     GetColor(80, 180, 90),     //!< 3P
     GetColor(230, 160, 40),    //!< 4P
 };
-}    // namespace
+
+// Stage4 E1 imgui UI helpers (IMGUI backend path)
+std::unordered_map<int, ID3D11ShaderResourceView*> g_faceSrvCache;
+
+// Convert a DxLib graph handle to an imgui-compatible SRV (cached; released in Exit()).
+ID3D11ShaderResourceView* faceSrv(int handle)
+{
+    auto it = g_faceSrvCache.find(handle);
+    if(it != g_faceSrvCache.end())
+        return it->second;
+
+    auto* texture = reinterpret_cast<ID3D11Texture2D*>(const_cast<void*>(GetGraphID3D11Texture2D(handle)));
+    if(texture == nullptr)
+        return nullptr;
+
+    auto* device = static_cast<ID3D11Device*>(const_cast<void*>(GetUseDirect3D11Device()));
+    ID3D11ShaderResourceView* srv = nullptr;
+    if(device == nullptr || FAILED(device->CreateShaderResourceView(texture, nullptr, &srv)))
+        return nullptr;
+
+    g_faceSrvCache[handle] = srv;
+    return srv;
+}
+
+inline ImU32 toImU32(unsigned int color)
+{
+    int r = 0, g = 0, b = 0;
+    GetColor2(color, &r, &g, &b);
+    return IM_COL32(static_cast<ImU8>(r), static_cast<ImU8>(g), static_cast<ImU8>(b), 255);
+}
+
+inline ImFont* uiFont(float px)
+{
+    return (px > 200.0f) ? GetUIFontTitle() : GetUIFontHud();
+}}    // namespace
 
 bool PoyPoy_UI::Init()
 {
@@ -73,6 +112,11 @@ bool PoyPoy_UI::Init()
 
 void PoyPoy_UI::Exit()
 {
+    // Stage4 E1: release imgui SRV mirrors before deleting DxLib graphs
+    for(auto& kv : g_faceSrvCache)
+        kv.second->Release();
+    g_faceSrvCache.clear();
+
     for(int i = 0; i < UI_MAX_PLAYERS; ++i) {
         if(players_[i].faceGraph_ >= 0) {
             DeleteGraph(players_[i].faceGraph_);
@@ -85,16 +129,32 @@ void PoyPoy_UI::Exit()
 
 void PoyPoy_UI::Update()
 {
-    // 残り時間を減らす
-    timer_ -= GetDeltaTime();
-    if(timer_ < 0.0f)
-        timer_ = 0.0f;
+    // InGame中は GameManager の残り時間が表示元(勝敗判定と同一の時刻)。
+    // GameManager 側で0以下にはならないため、ここで負数クランプする必要はない。
+    if(auto* ingame = Scene::GetCurrentScene<InGame>()) {
+        timer_ = ingame->GetGameManager().GetRemainingTime();
+    }
+    else {
+        // タイトルなど非試合シーン: 従来どおりローカルカウント(表示のみ)
+        timer_ -= GetDeltaTime();
+        if(timer_ < 0.0f)
+            timer_ = 0.0f;
+    }
 
-    // HP表示対象のキャラクターを毎フレーム取得(1P,2P,...の順)
+    // HP表示対象のキャラクターを毎フレーム取得(明示的なプレイヤー識別)
+    // Player(人間コントローラ)を優先して 1P,2P,... 枠へ紐付け、
+    // 残りの枠は従来どおりシーン順(Dummy/NPC...)で埋める
     characters_.clear();
+    for(auto& player : Scene::Object::GetArray<Player>()) {
+        if(characters_.size() >= UI_MAX_PLAYERS)
+            break;
+        characters_.push_back(player);
+    }
     for(auto& character : Scene::Object::GetArray<Character>()) {
         if(characters_.size() >= UI_MAX_PLAYERS)
             break;
+        if(std::dynamic_pointer_cast<Player>(character) != nullptr)
+            continue;    // Player枠は上記で既に割当て済み
         characters_.push_back(character);
     }
 }
@@ -104,7 +164,15 @@ void PoyPoy_UI::LateDraw()
     float ADJUST_X = (WINDOW_W / (float)DESIGN_W);
     float ADJUST_Y = (WINDOW_H / (float)DESIGN_H);
 
-    // タイマー
+    // Stage4 E1: IMGUI backend path (default). DxLib path below kept for A/B.
+    if(GetUIBackend() == UIBackend::IMGUI) {
+        ImDrawList* dl = ImGui::GetBackgroundDrawList();
+        for(int i = 0; i < UI_MAX_PLAYERS; ++i) drawPlayerPanelImGui(dl, i, ADJUST_X, ADJUST_Y);
+        drawTimerImGui(dl, ADJUST_X, ADJUST_Y);
+        return;
+    }
+
+    // Timer
     drawTimer(ADJUST_X, ADJUST_Y);
 
     // プレイヤーパネル
@@ -258,6 +326,126 @@ void PoyPoy_UI::GUI()
             ImGui::TreePop();
         }
     }
+}
+
+//---------------------------------------------------------------------------
+//!	Stage4 E1 ImGui background draw list UI (IMGUI backend path)
+//---------------------------------------------------------------------------
+void PoyPoy_UI::drawTimerImGui(ImDrawList* dl, float adjust_x, float adjust_y)
+{
+    const ImVec2 vp = ImGuiViewportOrigin();
+    float x = TIMER_X * adjust_x + vp.x;
+    float y = TIMER_Y * adjust_y + vp.y;
+    float w = TIMER_W * adjust_x;
+    float h = TIMER_H * adjust_y;
+
+    // Panel fill + border (same geometry/colors as DxLib path)
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), toImU32(COLOR_PANEL), 12.0f);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), toImU32(COLOR_PANEL_LINE), 12.0f, 0, 1.0f);
+
+    // Remaining time (MM:SS)
+    int  total = static_cast<int>(timer_);
+    int  min   = total / 60;
+    int  sec   = total % 60;
+    auto text  = std::format("{:02d}:{:02d}", min, sec);
+
+    float fs_time = FONT_TIME * adjust_x;
+    dl->AddText(uiFont(fs_time), fs_time, ImVec2(x + 16.0f * adjust_x, y + 8.0f * adjust_y), toImU32(COLOR_TIME), text.c_str());
+
+    // "TIME" label
+    float fs_label = FONT_LABEL * adjust_x;
+    dl->AddText(uiFont(fs_label), fs_label, ImVec2(x + 16.0f * adjust_x, y + 50.0f * adjust_y), toImU32(COLOR_TIME_CAP), "TIME");
+}
+
+void PoyPoy_UI::drawPlayerPanelImGui(ImDrawList* dl, int index, float adjust_x, float adjust_y)
+{
+    const ImVec2 vp = ImGuiViewportOrigin();
+    float panel_w = (static_cast<float>(WINDOW_W) - PANEL_MARGIN * adjust_x * 2.0f - PANEL_GAP * adjust_x * (UI_MAX_PLAYERS - 1)) / UI_MAX_PLAYERS;
+    float panel_h = PANEL_H * adjust_y;
+
+    float px = PANEL_MARGIN * adjust_x + index * (panel_w + PANEL_GAP * adjust_x) + vp.x;
+    float py = static_cast<float>(WINDOW_H) - PANEL_MARGIN * adjust_y - panel_h + vp.y;
+
+    const PlayerUI& player = players_[index];
+
+    // Panel fill + border
+    dl->AddRectFilled(ImVec2(px, py), ImVec2(px + panel_w, py + panel_h), toImU32(COLOR_PANEL), 14.0f);
+    dl->AddRect(ImVec2(px, py), ImVec2(px + panel_w, py + panel_h), toImU32(COLOR_PANEL_LINE), 14.0f, 0, 1.0f);
+
+    // Player number
+    float  fs_label = FONT_LABEL * adjust_x;
+    auto   label    = std::format("{}P", index + 1);
+    dl->AddText(uiFont(fs_label), fs_label, ImVec2(px + PANEL_PADDING * adjust_x, py + 8.0f * adjust_y), toImU32(COLOR_LABEL), label.c_str());
+
+    // Face icon
+    float face_size = FACE_SIZE * adjust_x;
+    float face_x    = px + PANEL_PADDING * adjust_x;
+    float face_y    = py + 34.0f * adjust_y;
+    drawFaceImGui(dl, face_x, face_y, face_size, PLAYER_COLORS[index], player.retire_, player.faceGraph_);
+
+    // HP number / RETIRE
+    float info_x = face_x + face_size + 14.0f * adjust_x;
+    float info_y = face_y;
+
+    auto character = (index < static_cast<int>(characters_.size())) ? characters_[index].lock() : nullptr;
+
+    if(player.retire_) {
+        float fs = FONT_RETIRE * adjust_x;
+        dl->AddText(uiFont(fs), fs, ImVec2(info_x, info_y), toImU32(COLOR_RETIRE), "RETIRE!");
+    }
+    else if(character) {
+        float area_x = info_x;
+        float area_w = px + panel_w - PANEL_PADDING * adjust_x - area_x;
+        float area_h = py + panel_h - PANEL_PADDING * adjust_y - info_y;
+
+        auto  text = std::format("{:.0f} / {:.0f}", character->GetHP(), character->GetMaxHP());
+        float fs   = FONT_HP * adjust_x;
+        ImFont* font = uiFont(fs);
+
+        ImVec2 sz      = font->CalcTextSizeA(fs, std::numeric_limits<float>::max(), 0.0f, text.c_str());
+        float  text_x  = area_x + (area_w - sz.x) * 0.5f;
+        float  text_y  = info_y + (area_h - fs) * 0.5f;
+
+        // HP ratio: green -> red
+        float ratio = (character->GetMaxHP() > 0.0f) ? std::clamp(character->GetHP() / character->GetMaxHP(), 0.0f, 1.0f) : 0.0f;
+        u32   color = GetColor(255, static_cast<u8>(ratio * 255.0f), static_cast<u8>(ratio * 255.0f));
+
+        dl->AddText(font, fs, ImVec2(text_x, text_y), toImU32(color), text.c_str());
+    }
+}
+
+void PoyPoy_UI::drawFaceImGui(ImDrawList* dl, float x, float y, float size, unsigned int color, bool retire, int faceGraph)
+{
+    auto drawRetireMark = [&] {
+        float m = size / 8.0f;
+        dl->AddLine(ImVec2(x + m, y + m), ImVec2(x + size - m, y + size - m), toImU32(COLOR_RETIRE), 4.0f);
+        dl->AddLine(ImVec2(x + size - m, y + m), ImVec2(x + m, y + size - m), toImU32(COLOR_RETIRE), 4.0f);
+    };
+
+    if(faceGraph >= 0) {
+        if(ID3D11ShaderResourceView* srv = faceSrv(faceGraph)) {
+            dl->AddImage(reinterpret_cast<ImTextureID>(srv), ImVec2(x, y), ImVec2(x + size, y + size));
+            if(retire)
+                drawRetireMark();
+            return;
+        }
+    }
+
+    // Primitive face fallback (data/Game/UI/face*.png not shipped -> this is the live path)
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + size, y + size), toImU32(color), size / 6.0f);
+
+    float eye = size / 9.0f;
+    dl->AddCircleFilled(ImVec2(x + size / 2.0f - eye * 2.0f, y + size / 2.0f - eye), eye, toImU32(COLOR_WHITE));
+    dl->AddCircleFilled(ImVec2(x + size / 2.0f + eye * 2.0f, y + size / 2.0f - eye), eye, toImU32(COLOR_WHITE));
+
+    // Mouth: DxLib DrawOval(cx,cy,size/5,size/10) approximated with a capsule
+    // (AddEllipseFilled does not exist in the vendored imgui 1.89.6 snapshot)
+    float mx = x + size / 2.0f;
+    float my = y + size / 2.0f + eye * 2.0f;
+    dl->AddRectFilled(ImVec2(mx - size / 10.0f, my - size / 20.0f), ImVec2(mx + size / 10.0f, my + size / 20.0f), toImU32(COLOR_WHITE), size / 20.0f);
+
+    if(retire)
+        drawRetireMark();
 }
 
 }    // namespace PoyPoy

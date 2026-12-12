@@ -19,6 +19,12 @@ public:
 
     ComponentStateIdleWalkPtr SetKeys(int up, int down, int left, int right);
 
+    //! @brief 設定されている移動キーの取得(dev検証・GUI表示用)
+    inline int GetKeyUp() const { return key_up_; }
+    inline int GetKeyDown() const { return key_down_; }
+    inline int GetKeyLeft() const { return key_left_; }
+    inline int GetKeyRight() const { return key_right_; }
+
     const float GetMoveSpeed() const;
     const float GetRotateSpeed() const;
 

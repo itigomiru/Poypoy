@@ -1,0 +1,20 @@
+{
+  "asset": { "version": "2.0", "minVersion": "2.0" },
+  "scene": 0,
+  "scenes": [ { "nodes": [0] } ],
+  "nodes": [
+    { "name": "Root", "children": [1], "matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-2,1] },
+    { "name": "TriNode", "mesh": 0, "matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 10,1,0,1] }
+  ],
+  "meshes": [ { "name": "Tri", "primitives": [ { "attributes": { "POSITION": 0 }, "indices": 1, "material": 0 } ] } ],
+  "materials": [ { "name": "Base", "pbrMetallicRoughness": { "baseColorFactor": [1,0,0,1], "metallicFactor": 0.0, "roughnessFactor": 0.9 } } ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0,0,0], "max": [1,1,0] },
+    { "bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR" }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
+    { "buffer": 0, "byteOffset": 36, "byteLength": 6 }
+  ],
+  "buffers": [ { "uri": "probe_nodes.bin", "byteLength": 42 } ]
+}

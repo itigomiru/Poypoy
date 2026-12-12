@@ -1,0 +1,8 @@
+isolate begin
+iso model0 tris=254 spanX=0.800000 spanY=0.800000 spanZ=0.800000 cX=0.000000 cY=0.400000 cZ=-0.000000
+iso png iso_crate.png OK
+iso model1 tris=104 spanX=40.772476 spanY=97.080185 spanZ=40.772476 cX=-0.163476 cY=48.681244 cZ=-0.285393
+iso png iso_smallcrystal.png OK
+iso model2 tris=1696 spanX=0.594714 spanY=0.568997 spanZ=0.152249 cX=0.007900 cY=-0.023520 cZ=-0.002566
+iso png iso_halo.png OK
+isolate end
