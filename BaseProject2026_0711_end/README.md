@@ -13,6 +13,12 @@ DXライブラリを使用して3Dゲーム開発をするためのプロジェ�
 「＠open.cmd」ファイルをダブルクリックしてください。<br />
 自動的にVisualStudio2022でプロジェクトが開きます。<br />
 
+### サードパーティライブラリ(Assimp)の準備
+Assimp(FBX ローダー)は vcpkg 経由で導入します。<br />
+`C:\school\tools\vcpkg` に未導入のPCでも、ビルド時に自動で clone → bootstrap → `vcpkg install assimp:x64-windows` が行われます(初回のみ数分〜十数分)。<br />
+導入済み(PC)では何も行われません。ロケーションを変えたい場合は環境変数 `VCPKG_ROOT` で上書き可能です。<br />
+<b>注意事項: 自動インストールには git のインストールと `C:\school` への書き込み権限が必要です</b>
+
 ### プロジェクトの終了方法
 
 「＠cleanup.cmd」をダブルクリックしてください。<br />
