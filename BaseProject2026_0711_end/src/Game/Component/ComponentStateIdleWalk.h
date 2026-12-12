@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <System/Scene.h>
 #include <Game/Component/ComponentState.h>
 

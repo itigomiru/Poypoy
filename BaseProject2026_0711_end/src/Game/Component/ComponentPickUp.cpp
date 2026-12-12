@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "ComponentPickUp.h"
 #include <Game/Component/ComponentInput.h>
 #include <Game/PoyPoy_Throwable.h>

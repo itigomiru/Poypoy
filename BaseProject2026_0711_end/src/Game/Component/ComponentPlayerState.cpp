@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <Game/Component/ComponentPlayerState.h>
 #include "ComponentStateIdleWalk.h"
 #include "ComponentPickUp.h"
