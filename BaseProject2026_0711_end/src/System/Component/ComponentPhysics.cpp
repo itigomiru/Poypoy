@@ -7,6 +7,7 @@
 #include <System/Component/ComponentPhysics.h>
 #include <System/Component/ComponentModel.h>
 #include <System/Component/ComponentHitInfo.h>
+#include <System/Graphics/DebugDraw3D.h>
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
@@ -251,10 +252,10 @@ void DrawBox3D(const matrix& world, float3 size)
         auto pt3 = mul(vertex[ix.z], world);
         auto pt4 = mul(vertex[ix.w], world);
 
-        DrawLine3D(cast(pt1.xyz), cast(pt2.xyz), physics_color);
-        DrawLine3D(cast(pt2.xyz), cast(pt3.xyz), physics_color);
-        DrawLine3D(cast(pt3.xyz), cast(pt4.xyz), physics_color);
-        DrawLine3D(cast(pt4.xyz), cast(pt1.xyz), physics_color);
+        DebugDraw3D::Line(cast(pt1.xyz), cast(pt2.xyz), physics_color);
+        DebugDraw3D::Line(cast(pt2.xyz), cast(pt3.xyz), physics_color);
+        DebugDraw3D::Line(cast(pt3.xyz), cast(pt4.xyz), physics_color);
+        DebugDraw3D::Line(cast(pt4.xyz), cast(pt1.xyz), physics_color);
     }
 }
 
@@ -440,14 +441,14 @@ public:
 
     void DrawLine(JPH::RVec3Arg inFrom, JPH::RVec3Arg inTo, JPH::ColorArg inColor) override
     {
-        DrawLine3D({inFrom.GetX(), inFrom.GetY(), inFrom.GetZ()}, {inTo.GetX(), inTo.GetY(), inTo.GetZ()}, inColor.GetUInt32());
+        DebugDraw3D::Line({inFrom.GetX(), inFrom.GetY(), inFrom.GetZ()}, {inTo.GetX(), inTo.GetY(), inTo.GetZ()}, inColor.GetUInt32());
     }
 
     void DrawTriangle(JPH::RVec3Arg inV1, JPH::RVec3Arg inV2, JPH::RVec3Arg inV3, JPH::ColorArg inColor) override
     {
-        DrawLine3D({inV1.GetX(), inV1.GetY(), inV1.GetZ()}, {inV2.GetX(), inV2.GetY(), inV2.GetZ()}, inColor.GetUInt32());
-        DrawLine3D({inV2.GetX(), inV2.GetY(), inV2.GetZ()}, {inV3.GetX(), inV3.GetY(), inV3.GetZ()}, inColor.GetUInt32());
-        DrawLine3D({inV3.GetX(), inV3.GetY(), inV3.GetZ()}, {inV1.GetX(), inV1.GetY(), inV1.GetZ()}, inColor.GetUInt32());
+        DebugDraw3D::Line({inV1.GetX(), inV1.GetY(), inV1.GetZ()}, {inV2.GetX(), inV2.GetY(), inV2.GetZ()}, inColor.GetUInt32());
+        DebugDraw3D::Line({inV2.GetX(), inV2.GetY(), inV2.GetZ()}, {inV3.GetX(), inV3.GetY(), inV3.GetZ()}, inColor.GetUInt32());
+        DebugDraw3D::Line({inV3.GetX(), inV3.GetY(), inV3.GetZ()}, {inV1.GetX(), inV1.GetY(), inV1.GetZ()}, inColor.GetUInt32());
     }
 
     Batch CreateTriangleBatch(const Triangle* inTriangles, int inTriangleCount) override
@@ -759,9 +760,9 @@ void ComponentPhysics::Draw()
                 float3 p2 = cast(ref_poly_.Vertexs[ref_poly_.Polygons[i].VIndex[2]].Position);
 
                 // ポリゴンを形成する三頂点を使用してワイヤーフレームを描画する
-                DrawLine3D(cast(p0), cast(p1), physics_color);
-                DrawLine3D(cast(p1), cast(p2), physics_color);
-                DrawLine3D(cast(p2), cast(p0), physics_color);
+                DebugDraw3D::Line(cast(p0), cast(p1), physics_color);
+                DebugDraw3D::Line(cast(p1), cast(p2), physics_color);
+                DebugDraw3D::Line(cast(p2), cast(p0), physics_color);
             }
 
             SetLightEnable(TRUE);
@@ -1209,6 +1210,56 @@ bool ComponentPhysics::CreateCylinder(float half_height, float radius, float den
 
     LockRotateAxis(GetPhysicsStatus(PhysicsBit::LockRotX), GetPhysicsStatus(PhysicsBit::LockRotY), GetPhysicsStatus(PhysicsBit::LockRotZ));
     return true;
+}
+
+void ComponentPhysics::SetDensity(float density)
+{
+    if(density <= 0.0f)
+        density = 0.01f;
+
+    if(density == density_)
+        return;
+
+    density_ = density;
+
+    if(!body_)
+        return;
+
+    // 現在の形状を確認して同じ寸法で作り直す
+    auto ref = physics::Engine::bodyInterface()->GetShape(GetBodyID(body_));
+    if(!ref)
+        return;
+
+    switch((int)ref->GetSubType()) {
+    // Convex shapes
+    case(int)JPH::EShapeSubType::Box:
+        CreateBox(shape_data.box_size, density_);
+        break;
+    case(int)JPH::EShapeSubType::Sphere:
+        CreateSphere(shape_data.sphere_center, shape_data.sphere_radius, density_);
+        break;
+    case(int)JPH::EShapeSubType::Capsule:
+        CreateCapsule(shape_data.cylinder_half_height, shape_data.cylinder_radius, density_);
+        break;
+    case(int)JPH::EShapeSubType::Cylinder:
+        CreateCylinder(shape_data.cylinder_half_height, shape_data.cylinder_radius, density_);
+        break;
+    default:
+        // Meshなどは密度を変更できない
+        break;
+    }
+
+    // 作り直したのでアクティブ状態を復旧する
+    if(body_) {
+        if(GetPhysicsStatus(PhysicsBit::Actived)) {
+            body_->setGravityFactor(gravity_factor_);
+            physics::Engine::bodyInterface()->ActivateBody(GetBodyID(body_));
+        }
+        else {
+            body_->setGravityFactor(0);
+            physics::Engine::bodyInterface()->DeactivateBody(GetBodyID(body_));
+        }
+    }
 }
 
 bool ComponentPhysics::CreateMesh(ComponentModelPtr model, float scale)

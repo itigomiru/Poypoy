@@ -11,6 +11,7 @@
 #include <System/Component/ComponentModel.h>
 #include <System/Object.h>
 #include <System/Scene.h>
+#include <System/Graphics/DebugDraw3D.h>
 
 void ComponentCollisionCapsule::Init()
 {
@@ -149,7 +150,7 @@ void ComponentCollisionCapsule::Draw()
 
     SetUseLighting(FALSE);
     SetLightEnable(FALSE);
-    DrawCapsule3D(cast(top), cast(bottom), radius_, 10, GetColor(0, 255, 0), GetColor(0, 0, 0), FALSE);
+    DebugDraw3D::WireCapsule(cast(top), cast(bottom), radius_, 10, GetColor(0, 255, 0), GetColor(0, 0, 0), FALSE);
     SetUseLighting(TRUE);
     SetLightEnable(TRUE);
 #else
@@ -185,7 +186,7 @@ void ComponentCollisionCapsule::Draw()
 
     float3 vec = normalize(pos2 - pos1);
 
-    DrawCapsule3D(cast(pos1 + vec * radius), cast(pos2 - vec * radius), radius, 10, GetColor(0, 255, 0), GetColor(0, 0, 0), FALSE);
+    DebugDraw3D::WireCapsule(cast(pos1 + vec * radius), cast(pos2 - vec * radius), radius, 10, GetColor(0, 255, 0), GetColor(0, 0, 0), FALSE);
     SetLightEnable(TRUE);
     SetUseLighting(TRUE);
 #endif

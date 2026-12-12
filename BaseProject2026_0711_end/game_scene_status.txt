@@ -1,0 +1,40 @@
+dx11 game scene begin
+model OK tris=254 removed=0 ext=0 pext=80
+model OK tris=104 removed=0 ext=40 pext=9708
+model OK tris=1696 removed=0 ext=0 pext=54
+RendererDX11 ready
+GameRender mesh 0 handle=1
+GameRender mesh 1 handle=2
+GameRender mesh 2 handle=3
+skinned Player1 handle=1 verts=13608 bones=40 clips=1
+seam loaded hanabi=1 hit=2
+diag png model0 OK
+diag png model1 OK
+diag png model2 OK
+scene objects=5
+screenAABB model0 x=[43,293] y=[199,405]
+screenAABB model1 x=[722,835] y=[218,399]
+screenAABB model2 x=[358,601] y=[347,356]
+t0 obj0 wpos=[-2.80,0.00,0.00] rotY=0 scale=1.00 screen=[193,231]
+t0 obj1 wpos=[2.80,0.00,0.00] rotY=0 scale=1.00 screen=[767,231]
+t0 obj2 wpos=[0.00,1.20,-2.00] rotY=0 scale=1.00 screen=[480,296]
+t0 obj3 wpos=[0.00,0.00,3.20] rotY=90 scale=0.50 screen=[480,310]
+t0 obj4 wpos=[0.00,0.05,-1.10] rotY=35 scale=1.00 screen=[480,192]
+snapshot png OK
+snap360 obj0 wpos=[-2.80,0.00,0.00] rotY=206 scale=1.00 screen=[193,231]
+snap360 obj1 wpos=[2.80,0.00,0.00] rotY=258 scale=1.00 screen=[767,231]
+snap360 obj2 wpos=[0.00,1.20,-2.00] rotY=309 scale=1.00 screen=[480,296]
+snap360 obj3 wpos=[0.00,-0.27,3.20] rotY=240 scale=0.60 screen=[480,291]
+snap360 obj4 wpos=[0.00,0.05,-1.10] rotY=413 scale=1.00 screen=[480,192]
+anim360 t=2.105833 playing=1 loop=1
+snapshot2 png OK
+snap900 obj0 wpos=[-2.80,0.00,0.00] rotY=516 scale=1.00 screen=[193,231]
+snap900 obj1 wpos=[2.80,0.00,0.00] rotY=645 scale=1.00 screen=[767,231]
+snap900 obj2 wpos=[0.00,1.20,-2.00] rotY=773 scale=1.00 screen=[480,296]
+snap900 obj3 wpos=[0.00,-0.49,3.20] rotY=465 scale=0.47 screen=[480,276]
+snap900 obj4 wpos=[0.00,0.05,-1.10] rotY=1031 scale=1.00 screen=[480,192]
+anim900 t=0.922500 playing=1
+frames=5125 fpsAvg=175 fpsMin=5 fpsMax=195
+modelsLoaded=3/3 sceneObjects=5 skinnedHandle=1 animT=1.729168 particlesActive=38
+DX11_GAME_SCENE PASS
+dx11 game scene end

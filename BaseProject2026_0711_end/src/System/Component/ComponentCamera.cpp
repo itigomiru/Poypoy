@@ -4,6 +4,7 @@
 #include <System/Scene.h>
 
 #include <System/Debug/DebugCamera.h>
+#include <System/Graphics/DebugDraw3D.h>
 #include <System/ImGui.h>
 
 ComponentCameraWeakPtr ComponentCamera::current_camera_{};
@@ -112,6 +113,7 @@ void ComponentCamera::SetCameraTransform()
         if(camera_status_.is(CameraBit::Current)) {
             SetCameraViewMatrix(mat_view_);             // ビュー行列
             SetupCamera_ProjectionMatrix(mat_proj_);    // 投影行列
+            DebugDraw3D::SetViewProj(mat_view_, mat_proj_);    // E2: native debug layer (same matrices as b10)
         }
     }
 

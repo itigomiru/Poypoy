@@ -1,0 +1,8 @@
+texture probe begin
+albedo decoded 2048x2048
+cpuCenter rgb=217,162,53
+device created
+renderCenter rgb=218,163,54
+centerDelta=1,1,1 spread=85 goldOrder=YES sampleOK=YES
+png written OK
+texture probe end

@@ -11,6 +11,7 @@
 #include <System/Component/ComponentModel.h>
 #include <System/Object.h>
 #include <System/Scene.h>
+#include <System/Graphics/DebugDraw3D.h>
 
 void ComponentCollisionModel::Init()
 {
@@ -60,11 +61,11 @@ void ComponentCollisionModel::Draw()
         float3 p2 = cast(ref_poly_.Vertexs[ref_poly_.Polygons[i].VIndex[2]].Position);
 
         // ポリゴンを形成する三頂点を使用してワイヤーフレームを描画する
-        DrawLine3D(cast(p0), cast(p1), GetColor(255, 255, 0));
+        DebugDraw3D::Line(cast(p0), cast(p1), GetColor(255, 255, 0));
 
-        DrawLine3D(cast(p1), cast(p2), GetColor(255, 255, 0));
+        DebugDraw3D::Line(cast(p1), cast(p2), GetColor(255, 255, 0));
 
-        DrawLine3D(cast(p2), cast(p0), GetColor(255, 255, 0));
+        DebugDraw3D::Line(cast(p2), cast(p0), GetColor(255, 255, 0));
     }
 
     SetLightEnable(TRUE);
@@ -137,7 +138,7 @@ void ComponentCollisionModel::AttachToModel(bool update)
 
         assert("マップのスケールのXYZが異なります。[無視する]で平均をとります." && same);
         float s     = (scale.x + scale.y + scale.z) / 3.0f;
-        RigidBody() = physics::createRigidBody(shape::Mesh(mdl->GetModelClass().get(), s),    // メッシュ
+        RigidBody() = physics::createRigidBody(shape::Mesh(mdl->GetModelClass(), s),    // メッシュ
                                                physics::ObjectLayers::NON_MOVING);            // 静的グループ
 #else
         {

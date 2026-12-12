@@ -1,0 +1,715 @@
+Assimp probe begin
+----------------------------------------
+FILE: data/Game/Models/Object/SmallCrystal.fbx
+  mesh[0] "Scene" verts=312 faces=104 bones=0
+    aabb=(-20.5497,0.141152,-20.6716)..(20.2228,97.2213,20.1008)
+  SUMMARY meshes=1 rootChildren=1 verts=312 tris=104 bones(mesh)=0 skinnedMeshes=0 anims=0 animChannels=0
+----------------------------------------
+FILE: data/Game/Models/Player/Player1.fbx
+  mesh[0] "Scene" verts=13608 faces=4536 bones=40
+    aabb=(-11524.9,-3597.02,0)..(11524.9,5039.79,19705.9)
+  anim[0] "mixamo.com" duration=65 fps=30 channels=40
+  SUMMARY meshes=1 rootChildren=2 verts=13608 tris=4536 bones(mesh)=40 skinnedMeshes=1 anims=1 animChannels=40
+----------------------------------------
+FILE: data/Game/Models/Enemy/Enemy.fbx
+  mesh[0] "WorldWar_zombie" verts=31708 faces=14934 bones=72
+    aabb=(-99.0828,-1.19518,-26.6143)..(99.0828,206.899,23.6001)
+  anim[0] "mixamo.com" duration=1 fps=30 channels=30
+  SUMMARY meshes=1 rootChildren=2 verts=31708 tris=14934 bones(mesh)=72 skinnedMeshes=1 anims=1 animChannels=30
+----------------------------------------
+FILE: data/Game/Models/Object/Crystal.fbx
+  mesh[0] "Scene" verts=294 faces=98 bones=0
+    aabb=(-23.2172,-0.487109,-23.9036)..(23.7982,198.654,26.1283)
+  SUMMARY meshes=1 rootChildren=1 verts=294 tris=98 bones(mesh)=0 skinnedMeshes=0 anims=0 animChannels=0
+========================================
+SKIN FILE: data/Game/Models/Player/Player1.fbx
+rootNodeName="RootNode"
+mesh[0] bones=40
+  boneIdx[0] name="mixamorig:Neck" weights=2350 off_t=(0,-132.619,0.109914)
+  boneIdx[1] name="mixamorig:Head" weights=2708 off_t=(0,-142.947,-2.01625)
+  boneIdx[2] name="mixamorig:Spine2" weights=5315 off_t=(0,-112.366,25.1131)
+  boneIdx[3] name="mixamorig:LeftShoulder" weights=1706 off_t=(-25.7908,4.61157,128.47)
+  boneIdx[4] name="mixamorig:LeftArm" weights=1693 off_t=(-23.7455,6.64236,130.114)
+  boneIdx[5] name="mixamorig:RightShoulder" weights=1428 off_t=(25.7915,4.61095,128.469)
+  boneIdx[6] name="mixamorig:RightArm" weights=1571 off_t=(22.8212,6.54889,130.284)
+  boneIdx[7] name="mixamorig:Spine1" weights=1219 off_t=(0,-96.4958,25.1131)
+  boneIdx[8] name="mixamorig:LeftForeArm" weights=1063 off_t=(87.2343,-60.3923,81.3482)
+  boneIdx[9] name="mixamorig:LeftHand" weights=937 off_t=(-9.17057,-82.4436,120.805)
+  boneIdx[10] name="mixamorig:Spine" weights=1140 off_t=(0,-82.6095,25.1131)
+  boneIdx[11] name="mixamorig:LeftHandMiddle1" weights=536 off_t=(-21.3767,-82.4738,129.993)
+  boneIdx[12] name="mixamorig:LeftHandThumb1" weights=297 off_t=(-56.104,-37.3573,131.425)
+  boneIdx[13] name="mixamorig:Hips" weights=2901 off_t=(0,-74.1738,11.3309)
+  boneIdx[14] name="mixamorig:LeftUpLeg" weights=2129 off_t=(17.2781,68.4098,-0.768391)
+  boneIdx[15] name="mixamorig:RightUpLeg" weights=2525 off_t=(-17.2767,68.0817,2.31885)
+  boneIdx[16] name="mixamorig:LeftLeg" weights=1410 off_t=(19.2407,40.8769,0.87407)
+  boneIdx[17] name="mixamorig:LeftFoot" weights=1132 off_t=(19.2605,8.71979,-10.2675)
+  boneIdx[18] name="mixamorig:LeftToeBase" weights=1125 off_t=(18.2763,-19.5654,-1.24581)
+  boneIdx[19] name="mixamorig:RightLeg" weights=1629 off_t=(-19.234,40.8447,-0.38277)
+  boneIdx[20] name="mixamorig:RightFoot" weights=1263 off_t=(-19.1858,8.11853,-10.7049)
+  boneIdx[21] name="mixamorig:RightToeBase" weights=1088 off_t=(-18.283,-19.517,-1.11044)
+  boneIdx[22] name="mixamorig:RightForeArm" weights=1136 off_t=(-71.6081,-59.6322,95.9359)
+  boneIdx[23] name="mixamorig:RightHand" weights=847 off_t=(5.19948,-84.6672,119.498)
+  boneIdx[24] name="mixamorig:RightHandMiddle1" weights=665 off_t=(18.2768,-95.0667,120.809)
+  boneIdx[25] name="mixamorig:RightHandThumb1" weights=324 off_t=(51.0213,-34.9247,133.978)
+  boneIdx[26] name="mixamorig:RightHandThumb2" weights=215 off_t=(49.8352,-19.7895,138.613)
+  boneIdx[27] name="mixamorig:RightHandIndex1" weights=240 off_t=(1.44697,-92.9062,124.437)
+  boneIdx[28] name="mixamorig:LeftHandMiddle2" weights=221 off_t=(-21.3719,-108.399,114.77)
+  boneIdx[29] name="mixamorig:LeftHandIndex1" weights=209 off_t=(-8.80335,-109.418,108.624)
+  boneIdx[30] name="mixamorig:LeftHandThumb2" weights=164 off_t=(-54.9953,-23.0151,136.441)
+  boneIdx[31] name="mixamorig:LeftHandThumb3" weights=140 off_t=(-54.5285,-71.7654,119.951)
+  boneIdx[32] name="mixamorig:LeftHandMiddle3" weights=78 off_t=(-21.3811,-89.7084,135.282)
+  boneIdx[33] name="mixamorig:LeftHandIndex2" weights=96 off_t=(-8.81652,-91.732,129.835)
+  boneIdx[34] name="mixamorig:LeftHandIndex3" weights=40 off_t=(-8.8141,-51.135,153.928)
+  boneIdx[35] name="mixamorig:RightHandMiddle2" weights=281 off_t=(18.297,-102.065,120.645)
+  boneIdx[36] name="mixamorig:RightHandIndex2" weights=156 off_t=(1.41704,-93.4824,128.374)
+  boneIdx[37] name="mixamorig:RightHandThumb3" weights=129 off_t=(49.2086,-38.1125,136.049)
+  boneIdx[38] name="mixamorig:RightHandMiddle3" weights=126 off_t=(18.2735,-88.7954,136.285)
+  boneIdx[39] name="mixamorig:RightHandIndex3" weights=89 off_t=(1.41154,-64.9701,148.775)
+anim[0] "mixamo.com" ticks=65 fps=30 channels=40
+  chan[0] node="mixamorig:Head" posKeys=66 rotKeys=66 scaleKeys=66
+    pos[0]=(0,10.3276,2.12617) pos[N]=(0,10.3276,2.12617)
+  chan[1] node="mixamorig:Hips" posKeys=66 rotKeys=66 scaleKeys=66
+    pos[0]=(2.48808,64.1767,-1.54353) pos[N]=(2.48809,64.1767,-1.54356)
+  chan[2] node="mixamorig:LeftArm_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[3] node="mixamorig:LeftFoot_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[4] node="mixamorig:LeftForeArm_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[5] node="mixamorig:LeftHand_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[6] node="mixamorig:LeftHandIndex1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[7] node="mixamorig:LeftHandIndex2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[8] node="mixamorig:LeftHandIndex3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[9] node="mixamorig:LeftHandMiddle1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[10] node="mixamorig:LeftHandMiddle2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[11] node="mixamorig:LeftHandMiddle3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[12] node="mixamorig:LeftHandThumb1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[13] node="mixamorig:LeftHandThumb2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[14] node="mixamorig:LeftHandThumb3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[15] node="mixamorig:LeftLeg_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[16] node="mixamorig:LeftShoulder_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[17] node="mixamorig:LeftToeBase_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[18] node="mixamorig:LeftUpLeg_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[19] node="mixamorig:Neck_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[20] node="mixamorig:RightArm_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[21] node="mixamorig:RightFoot_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[22] node="mixamorig:RightForeArm_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[23] node="mixamorig:RightHand_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[24] node="mixamorig:RightHandIndex1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[25] node="mixamorig:RightHandIndex2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[26] node="mixamorig:RightHandIndex3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[27] node="mixamorig:RightHandMiddle1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[28] node="mixamorig:RightHandMiddle2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[29] node="mixamorig:RightHandMiddle3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[30] node="mixamorig:RightHandThumb1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[31] node="mixamorig:RightHandThumb2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[32] node="mixamorig:RightHandThumb3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[33] node="mixamorig:RightLeg_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[34] node="mixamorig:RightShoulder_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[35] node="mixamorig:RightToeBase_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[36] node="mixamorig:RightUpLeg_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[37] node="mixamorig:Spine_$AssimpFbx$_Rotation" posKeys=1 rotKeys=66 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[38] node="mixamorig:Spine1" posKeys=66 rotKeys=66 scaleKeys=66
+    pos[0]=(0,13.8863,3.97261e-08) pos[N]=(0,13.8863,3.97261e-08)
+  chan[39] node="mixamorig:Spine2" posKeys=66 rotKeys=66 scaleKeys=66
+    pos[0]=(0,15.87,-7.82605e-08) pos[N]=(0,15.87,-7.82605e-08)
+NODES:
+node "RootNode" depth=0 local.a4,b4,c4=0,0,0 children=2
+node "WizardBody" depth=1 local.a4,b4,c4=0,0,0 children=0
+node "mixamorig:Hips" depth=1 local.a4,b4,c4=0,74.1738,-11.3309 children=3
+node "mixamorig:Spine_$AssimpFbx$_Translation" depth=2 local.a4,b4,c4=0,11.689,2.24421 children=1
+node "mixamorig:Spine_$AssimpFbx$_PreRotation" depth=3 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine_$AssimpFbx$_Rotation" depth=4 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine" depth=5 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine1" depth=6 local.a4,b4,c4=0,13.8863,3.97261e-08 children=1
+node "mixamorig:Spine2" depth=7 local.a4,b4,c4=0,15.87,-7.82605e-08 children=3
+node "mixamorig:Neck_$AssimpFbx$_Translation" depth=8 local.a4,b4,c4=0,17.8538,-3.79701e-06 children=1
+node "mixamorig:Neck_$AssimpFbx$_PreRotation" depth=9 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Neck_$AssimpFbx$_Rotation" depth=10 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Neck" depth=11 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Head" depth=12 local.a4,b4,c4=0,10.3276,2.12617 children=1
+node "mixamorig:HeadTop_End" depth=13 local.a4,b4,c4=0,48.7474,10.0358 children=0
+node "mixamorig:LeftShoulder_$AssimpFbx$_Translation" depth=8 local.a4,b4,c4=11.7237,15.8674,0.421883 children=1
+node "mixamorig:LeftShoulder_$AssimpFbx$_PreRotation" depth=9 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftShoulder_$AssimpFbx$_Rotation" depth=10 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftShoulder" depth=11 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftArm_$AssimpFbx$_Translation" depth=12 local.a4,b4,c4=-4.5489e-08,23.7949,1.93876e-07 children=1
+node "mixamorig:LeftArm_$AssimpFbx$_PreRotation" depth=13 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftArm_$AssimpFbx$_Rotation" depth=14 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftArm" depth=15 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftForeArm_$AssimpFbx$_Translation" depth=16 local.a4,b4,c4=2.19938e-07,26.1641,8.69672e-08 children=1
+node "mixamorig:LeftForeArm_$AssimpFbx$_PreRotation" depth=17 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftForeArm_$AssimpFbx$_Rotation" depth=18 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftForeArm" depth=19 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHand_$AssimpFbx$_Translation" depth=20 local.a4,b4,c4=-1.29408e-08,24.7399,-1.38934e-08 children=1
+node "mixamorig:LeftHand_$AssimpFbx$_PreRotation" depth=21 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHand_$AssimpFbx$_Rotation" depth=22 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHand" depth=23 local.a4,b4,c4=0,0,0 children=3
+node "mixamorig:LeftHandThumb1_$AssimpFbx$_Translation" depth=24 local.a4,b4,c4=-5.48544,4.8671,1.72856 children=1
+node "mixamorig:LeftHandThumb1_$AssimpFbx$_PreRotation" depth=25 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb1_$AssimpFbx$_Rotation" depth=26 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb1" depth=27 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb2_$AssimpFbx$_Translation" depth=28 local.a4,b4,c4=-1.1087,5.92464,-9.65312e-09 children=1
+node "mixamorig:LeftHandThumb2_$AssimpFbx$_PreRotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb2_$AssimpFbx$_Rotation" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb2" depth=31 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb3_$AssimpFbx$_Translation" depth=32 local.a4,b4,c4=-0.466777,7.35507,-1.52905e-07 children=1
+node "mixamorig:LeftHandThumb3_$AssimpFbx$_PreRotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb3_$AssimpFbx$_Rotation" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb3" depth=35 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb4" depth=36 local.a4,b4,c4=1.57548,5.47915,-8.93478e-08 children=0
+node "mixamorig:LeftHandIndex1_$AssimpFbx$_Translation" depth=24 local.a4,b4,c4=-4.91941,14.0401,0.298803 children=1
+node "mixamorig:LeftHandIndex1_$AssimpFbx$_PreRotation" depth=25 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex1_$AssimpFbx$_Rotation" depth=26 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex1" depth=27 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex2_$AssimpFbx$_Translation" depth=28 local.a4,b4,c4=0.0131651,6.65495,-4.47898e-09 children=1
+node "mixamorig:LeftHandIndex2_$AssimpFbx$_PreRotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex2_$AssimpFbx$_Rotation" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex2" depth=31 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex3_$AssimpFbx$_Translation" depth=32 local.a4,b4,c4=-0.0024184,5.48567,3.24726e-08 children=1
+node "mixamorig:LeftHandIndex3_$AssimpFbx$_PreRotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex3_$AssimpFbx$_Rotation" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex3" depth=35 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex4" depth=36 local.a4,b4,c4=-0.0107467,2.78095,-1.51119e-07 children=0
+node "mixamorig:LeftHandMiddle1_$AssimpFbx$_Translation" depth=24 local.a4,b4,c4=4.91941,13.9853,-0.273518 children=1
+node "mixamorig:LeftHandMiddle1_$AssimpFbx$_PreRotation" depth=25 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle1_$AssimpFbx$_Rotation" depth=26 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle1" depth=27 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle2_$AssimpFbx$_Translation" depth=28 local.a4,b4,c4=-0.00472148,7.10454,2.81179e-09 children=1
+node "mixamorig:LeftHandMiddle2_$AssimpFbx$_PreRotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle2_$AssimpFbx$_Rotation" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle2" depth=31 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle3_$AssimpFbx$_Translation" depth=32 local.a4,b4,c4=0.00914322,6.39151,2.11049e-08 children=1
+node "mixamorig:LeftHandMiddle3_$AssimpFbx$_PreRotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle3_$AssimpFbx$_Rotation" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle3" depth=35 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle4" depth=36 local.a4,b4,c4=-0.00442169,3.15458,1.15063e-08 children=0
+node "mixamorig:RightShoulder_$AssimpFbx$_Translation" depth=8 local.a4,b4,c4=-11.7237,15.8524,0.343727 children=1
+node "mixamorig:RightShoulder_$AssimpFbx$_PreRotation" depth=9 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightShoulder_$AssimpFbx$_Rotation" depth=10 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightShoulder" depth=11 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightArm_$AssimpFbx$_Translation" depth=12 local.a4,b4,c4=3.62811e-08,23.7949,1.95718e-07 children=1
+node "mixamorig:RightArm_$AssimpFbx$_PreRotation" depth=13 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightArm_$AssimpFbx$_Rotation" depth=14 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightArm" depth=15 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightForeArm_$AssimpFbx$_Translation" depth=16 local.a4,b4,c4=1.92924e-09,26.365,2.96679e-07 children=1
+node "mixamorig:RightForeArm_$AssimpFbx$_PreRotation" depth=17 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightForeArm_$AssimpFbx$_Rotation" depth=18 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightForeArm" depth=19 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHand_$AssimpFbx$_Translation" depth=20 local.a4,b4,c4=8.28712e-08,24.8902,6.00848e-08 children=1
+node "mixamorig:RightHand_$AssimpFbx$_PreRotation" depth=21 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHand_$AssimpFbx$_Rotation" depth=22 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHand" depth=23 local.a4,b4,c4=0,0,0 children=3
+node "mixamorig:RightHandThumb1_$AssimpFbx$_Translation" depth=24 local.a4,b4,c4=5.13095,4.80007,2.15881 children=1
+node "mixamorig:RightHandThumb1_$AssimpFbx$_PreRotation" depth=25 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb1_$AssimpFbx$_Rotation" depth=26 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb1" depth=27 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb2_$AssimpFbx$_Translation" depth=28 local.a4,b4,c4=1.18616,5.75942,3.14678e-08 children=1
+node "mixamorig:RightHandThumb2_$AssimpFbx$_PreRotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb2_$AssimpFbx$_Rotation" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb2" depth=31 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb3_$AssimpFbx$_Translation" depth=32 local.a4,b4,c4=0.626576,7.56383,3.57715e-07 children=1
+node "mixamorig:RightHandThumb3_$AssimpFbx$_PreRotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb3_$AssimpFbx$_Rotation" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb3" depth=35 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb4" depth=36 local.a4,b4,c4=-1.81274,6.85307,-3.3493e-08 children=0
+node "mixamorig:RightHandIndex1_$AssimpFbx$_Translation" depth=24 local.a4,b4,c4=4.90653,14.3872,-0.110851 children=1
+node "mixamorig:RightHandIndex1_$AssimpFbx$_PreRotation" depth=25 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex1_$AssimpFbx$_Rotation" depth=26 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex1" depth=27 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex2_$AssimpFbx$_Translation" depth=28 local.a4,b4,c4=0.0299261,5.75671,-2.59024e-09 children=1
+node "mixamorig:RightHandIndex2_$AssimpFbx$_PreRotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex2_$AssimpFbx$_Rotation" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex2" depth=31 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex3_$AssimpFbx$_Translation" depth=32 local.a4,b4,c4=0.00550764,5.89054,-7.62424e-09 children=1
+node "mixamorig:RightHandIndex3_$AssimpFbx$_PreRotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex3_$AssimpFbx$_Rotation" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex3" depth=35 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex4" depth=36 local.a4,b4,c4=-0.0354336,3.20759,-1.4361e-07 children=0
+node "mixamorig:RightHandMiddle1_$AssimpFbx$_Translation" depth=24 local.a4,b4,c4=-4.90653,13.1499,-0.0681816 children=1
+node "mixamorig:RightHandMiddle1_$AssimpFbx$_PreRotation" depth=25 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle1_$AssimpFbx$_Rotation" depth=26 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle1" depth=27 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle2_$AssimpFbx$_Translation" depth=28 local.a4,b4,c4=-0.0202017,6.80397,1.49328e-09 children=1
+node "mixamorig:RightHandMiddle2_$AssimpFbx$_PreRotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle2_$AssimpFbx$_Rotation" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle2" depth=31 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle3_$AssimpFbx$_Translation" depth=32 local.a4,b4,c4=0.023545,7.03608,-2.95654e-09 children=1
+node "mixamorig:RightHandMiddle3_$AssimpFbx$_PreRotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle3_$AssimpFbx$_Rotation" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle3" depth=35 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle4" depth=36 local.a4,b4,c4=-0.00334358,3.7197,9.192e-08 children=0
+node "mixamorig:LeftUpLeg_$AssimpFbx$_Translation" depth=2 local.a4,b4,c4=17.6549,-6.47128,2.1829 children=1
+node "mixamorig:LeftUpLeg_$AssimpFbx$_PreRotation" depth=3 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftUpLeg_$AssimpFbx$_Rotation" depth=4 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftUpLeg" depth=5 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftLeg_$AssimpFbx$_Translation" depth=6 local.a4,b4,c4=-1.72976e-09,26.6633,2.28591e-07 children=1
+node "mixamorig:LeftLeg_$AssimpFbx$_PreRotation" depth=7 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftLeg_$AssimpFbx$_Rotation" depth=8 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftLeg" depth=9 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftFoot_$AssimpFbx$_Translation" depth=10 local.a4,b4,c4=5.03965e-09,27.4064,-8.42299e-08 children=1
+node "mixamorig:LeftFoot_$AssimpFbx$_PreRotation" depth=11 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftFoot_$AssimpFbx$_Rotation" depth=12 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftFoot" depth=13 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftToeBase_$AssimpFbx$_Translation" depth=14 local.a4,b4,c4=-8.98497e-09,24.2758,-6.8666e-08 children=1
+node "mixamorig:LeftToeBase_$AssimpFbx$_PreRotation" depth=15 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftToeBase_$AssimpFbx$_Rotation" depth=16 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftToeBase" depth=17 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftToe_End" depth=18 local.a4,b4,c4=5.40899e-09,11.6955,3.09375e-09 children=0
+node "mixamorig:RightUpLeg_$AssimpFbx$_Translation" depth=2 local.a4,b4,c4=-17.6549,-6.47128,4.72434 children=1
+node "mixamorig:RightUpLeg_$AssimpFbx$_PreRotation" depth=3 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightUpLeg_$AssimpFbx$_Rotation" depth=4 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightUpLeg" depth=5 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightLeg_$AssimpFbx$_Translation" depth=6 local.a4,b4,c4=-1.75911e-09,26.4341,3.64658e-08 children=1
+node "mixamorig:RightLeg_$AssimpFbx$_PreRotation" depth=7 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightLeg_$AssimpFbx$_Rotation" depth=8 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightLeg" depth=9 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightFoot_$AssimpFbx$_Translation" depth=10 local.a4,b4,c4=-3.45037e-08,27.4841,9.04077e-08 children=1
+node "mixamorig:RightFoot_$AssimpFbx$_PreRotation" depth=11 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightFoot_$AssimpFbx$_Rotation" depth=12 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightFoot" depth=13 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightToeBase_$AssimpFbx$_Translation" depth=14 local.a4,b4,c4=-3.94454e-09,23.4066,1.05956e-06 children=1
+node "mixamorig:RightToeBase_$AssimpFbx$_PreRotation" depth=15 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightToeBase_$AssimpFbx$_Rotation" depth=16 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightToeBase" depth=17 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightToe_End" depth=18 local.a4,b4,c4=-2.42081e-09,11.6504,8.29081e-10 children=0
+WEIGHTS mesh[0] (first 12 verts):
+  v0: [b0=0.42437] [b1=0.517539] [b2=0.058091] 
+  v1: [b0=0.0586922] [b1=0.0702903] [b2=0.15056] [b3=0.425853] [b4=0.294605] 
+  v2: [b0=0.425971] [b1=0.526283] [b2=0.0477455] 
+  v3: [b0=0.42437] [b1=0.517539] [b2=0.058091] 
+  v4: [b0=0.0953994] [b1=0.135984] [b2=0.157453] [b3=0.377586] [b4=0.233578] 
+  v5: [b0=0.0586922] [b1=0.0702903] [b2=0.15056] [b3=0.425853] [b4=0.294605] 
+  v6: [b0=0.0953994] [b1=0.135984] [b2=0.157453] [b3=0.377586] [b4=0.233578] 
+  v7: [b0=0.386348] [b1=0.611441] [b2=0.00221087] 
+  v8: [b0=0.0586922] [b1=0.0702903] [b2=0.15056] [b3=0.425853] [b4=0.294605] 
+  v9: [b0=0.0953994] [b1=0.135984] [b2=0.157453] [b3=0.377586] [b4=0.233578] 
+  v10: [b0=0.372844] [b1=0.619111] [b2=0.00804592] 
+  v11: [b0=0.386348] [b1=0.611441] [b2=0.00221087] 
+========================================
+SKIN FILE: data/Game/Models/Player/Anims/Idle.fbx
+rootNodeName="RootNode"
+mesh[0] bones=65
+  boneIdx[0] name="mixamorig:Hips" weights=6354 off_t=(0.000550358,-81.0629,-0.568862)
+  boneIdx[1] name="mixamorig:Spine" weights=1306 off_t=(0.00117912,-85.4669,-21.2245)
+  boneIdx[2] name="mixamorig:Spine1" weights=3911 off_t=(-0.534707,-95.0121,-19.406)
+  boneIdx[3] name="mixamorig:Spine2" weights=9037 off_t=(0.0524333,-106.012,1.97663)
+  boneIdx[4] name="mixamorig:Neck" weights=2880 off_t=(0.0364694,-116.376,4.09769)
+  boneIdx[5] name="mixamorig:Head" weights=23500 off_t=(0.0364694,-121.432,3.37813)
+  boneIdx[6] name="mixamorig:HeadTop_End" weights=0 off_t=(0.0364694,-136.576,1.22309)
+  boneIdx[7] name="mixamorig:LeftShoulder" weights=2958 off_t=(-4.00213,29.0969,110.745)
+  boneIdx[8] name="mixamorig:LeftArm" weights=3069 off_t=(-3.09413,-12.6019,112.084)
+  boneIdx[9] name="mixamorig:LeftForeArm" weights=1739 off_t=(-5.62023,-30.0039,112.42)
+  boneIdx[10] name="mixamorig:LeftHand" weights=975 off_t=(-5.62023,-48.44,112.42)
+  boneIdx[11] name="mixamorig:LeftHandThumb1" weights=255 off_t=(-32.4475,11.7279,117.615)
+  boneIdx[12] name="mixamorig:LeftHandThumb2" weights=274 off_t=(-32.6517,7.99468,117.616)
+  boneIdx[13] name="mixamorig:LeftHandThumb3" weights=227 off_t=(-32.5306,6.08598,117.614)
+  boneIdx[14] name="mixamorig:LeftHandThumb4" weights=0 off_t=(-32.5306,3.38034,117.614)
+  boneIdx[15] name="mixamorig:LeftHandIndex1" weights=195 off_t=(-0.727042,-42.8712,119.027)
+  boneIdx[16] name="mixamorig:LeftHandIndex2" weights=192 off_t=(-0.727364,-46.1713,119.027)
+  boneIdx[17] name="mixamorig:LeftHandIndex3" weights=188 off_t=(-0.728078,-48.1712,119.027)
+  boneIdx[18] name="mixamorig:LeftHandIndex4" weights=0 off_t=(-0.728078,-50.5055,119.027)
+  boneIdx[19] name="mixamorig:LeftHandMiddle1" weights=220 off_t=(-0.916974,-36.7087,121.511)
+  boneIdx[20] name="mixamorig:LeftHandMiddle2" weights=229 off_t=(-0.944643,-40.3079,121.511)
+  boneIdx[21] name="mixamorig:LeftHandMiddle3" weights=188 off_t=(-0.90995,-42.6089,121.511)
+  boneIdx[22] name="mixamorig:LeftHandMiddle4" weights=0 off_t=(-0.90995,-45.361,121.511)
+  boneIdx[23] name="mixamorig:LeftHandRing1" weights=223 off_t=(2.25734,-29.1425,123.529)
+  boneIdx[24] name="mixamorig:LeftHandRing2" weights=245 off_t=(2.29196,-32.5423,123.528)
+  boneIdx[25] name="mixamorig:LeftHandRing3" weights=193 off_t=(2.25627,-34.5425,123.529)
+  boneIdx[26] name="mixamorig:LeftHandRing4" weights=0 off_t=(2.25627,-36.8232,123.529)
+  boneIdx[27] name="mixamorig:LeftHandPinky1" weights=215 off_t=(1.71111,-30.9165,122.633)
+  boneIdx[28] name="mixamorig:LeftHandPinky2" weights=235 off_t=(1.71789,-34.3164,122.633)
+  boneIdx[29] name="mixamorig:LeftHandPinky3" weights=193 off_t=(1.71944,-36.0163,122.633)
+  boneIdx[30] name="mixamorig:LeftHandPinky4" weights=0 off_t=(1.71944,-37.6759,122.633)
+  boneIdx[31] name="mixamorig:RightShoulder" weights=3030 off_t=(4.00182,28.9919,110.776)
+  boneIdx[32] name="mixamorig:RightArm" weights=3323 off_t=(3.08536,-12.7092,112.083)
+  boneIdx[33] name="mixamorig:RightForeArm" weights=1810 off_t=(5.62023,-30.1087,112.42)
+  boneIdx[34] name="mixamorig:RightHand" weights=1032 off_t=(5.62023,-48.5449,112.42)
+  boneIdx[35] name="mixamorig:RightHandThumb1" weights=259 off_t=(31.7903,11.6475,117.849)
+  boneIdx[36] name="mixamorig:RightHandThumb2" weights=274 off_t=(31.9907,7.92145,117.851)
+  boneIdx[37] name="mixamorig:RightHandThumb3" weights=227 off_t=(31.8731,6.00429,117.847)
+  boneIdx[38] name="mixamorig:RightHandThumb4" weights=0 off_t=(31.8731,3.29864,117.847)
+  boneIdx[39] name="mixamorig:RightHandIndex1" weights=214 off_t=(0.72159,-42.9462,119.05)
+  boneIdx[40] name="mixamorig:RightHandIndex2" weights=192 off_t=(0.721837,-46.3095,119.025)
+  boneIdx[41] name="mixamorig:RightHandIndex3" weights=188 off_t=(0.722418,-48.2891,119.034)
+  boneIdx[42] name="mixamorig:RightHandIndex4" weights=0 off_t=(0.722418,-50.6234,119.034)
+  boneIdx[43] name="mixamorig:RightHandMiddle1" weights=239 off_t=(-2.01803,-36.8233,121.51)
+  boneIdx[44] name="mixamorig:RightHandMiddle2" weights=229 off_t=(-1.9902,-40.4023,121.517)
+  boneIdx[45] name="mixamorig:RightHandMiddle3" weights=200 off_t=(-2.02549,-42.6704,121.528)
+  boneIdx[46] name="mixamorig:RightHandMiddle4" weights=0 off_t=(-2.02549,-45.4225,121.528)
+  boneIdx[47] name="mixamorig:RightHandRing1" weights=227 off_t=(-2.27398,-29.2467,123.551)
+  boneIdx[48] name="mixamorig:RightHandRing2" weights=245 off_t=(-2.30875,-32.6633,123.546)
+  boneIdx[49] name="mixamorig:RightHandRing3" weights=217 off_t=(-2.2729,-34.6355,123.554)
+  boneIdx[50] name="mixamorig:RightHandRing4" weights=0 off_t=(-2.2729,-36.9162,123.554)
+  boneIdx[51] name="mixamorig:RightHandPinky1" weights=228 off_t=(-5.47477,-30.8425,122.588)
+  boneIdx[52] name="mixamorig:RightHandPinky2" weights=235 off_t=(-5.48135,-34.2418,122.588)
+  boneIdx[53] name="mixamorig:RightHandPinky3" weights=222 off_t=(-5.48351,-35.9158,122.595)
+  boneIdx[54] name="mixamorig:RightHandPinky4" weights=0 off_t=(-5.48351,-37.5754,122.595)
+  boneIdx[55] name="mixamorig:RightUpLeg" weights=4804 off_t=(-6.62027,77.0791,-3.08637)
+  boneIdx[56] name="mixamorig:RightLeg" weights=2362 off_t=(-6.62027,43.757,2.08786)
+  boneIdx[57] name="mixamorig:RightFoot" weights=1240 off_t=(-6.83825,7.78224,-4.40848)
+  boneIdx[58] name="mixamorig:RightToeBase" weights=370 off_t=(-6.87142,-5.72551,0.141898)
+  boneIdx[59] name="mixamorig:RightToe_End" weights=0 off_t=(-6.87142,-11.8343,0.141898)
+  boneIdx[60] name="mixamorig:LeftUpLeg" weights=5036 off_t=(6.62027,77.0792,-3.08637)
+  boneIdx[61] name="mixamorig:LeftLeg" weights=2214 off_t=(6.62027,43.757,2.08786)
+  boneIdx[62] name="mixamorig:LeftFoot" weights=1240 off_t=(6.83826,7.78224,-4.40846)
+  boneIdx[63] name="mixamorig:LeftToeBase" weights=347 off_t=(6.87142,-5.72551,0.141926)
+  boneIdx[64] name="mixamorig:LeftToe_End" weights=0 off_t=(6.87142,-11.8344,0.141926)
+anim[0] "mixamo.com" ticks=348 fps=30 channels=52
+  chan[0] node="mixamorig:Head" posKeys=349 rotKeys=349 scaleKeys=349
+    pos[0]=(7.48288e-09,5.05644,0.719561) pos[N]=(7.48288e-09,5.05644,0.719561)
+  chan[1] node="mixamorig:Hips" posKeys=349 rotKeys=349 scaleKeys=349
+    pos[0]=(-0.209679,79.3051,-0.768881) pos[N]=(-0.209772,79.3051,-0.76888)
+  chan[2] node="mixamorig:LeftArm_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[3] node="mixamorig:LeftFoot_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[4] node="mixamorig:LeftForeArm_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[5] node="mixamorig:LeftHand" posKeys=349 rotKeys=349 scaleKeys=349
+    pos[0]=(1.40731e-09,18.4362,-2.98428e-13) pos[N]=(1.40731e-09,18.4362,-2.98428e-13)
+  chan[6] node="mixamorig:LeftHandIndex1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[7] node="mixamorig:LeftHandIndex2" posKeys=349 rotKeys=349 scaleKeys=349
+    pos[0]=(8.92578e-11,3.3,-4.19362e-11) pos[N]=(8.92578e-11,3.3,-4.19362e-11)
+  chan[8] node="mixamorig:LeftHandIndex3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[9] node="mixamorig:LeftHandMiddle1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[10] node="mixamorig:LeftHandMiddle2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[11] node="mixamorig:LeftHandMiddle3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[12] node="mixamorig:LeftHandPinky1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[13] node="mixamorig:LeftHandPinky2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[14] node="mixamorig:LeftHandPinky3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[15] node="mixamorig:LeftHandRing1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[16] node="mixamorig:LeftHandRing2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[17] node="mixamorig:LeftHandRing3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[18] node="mixamorig:LeftHandThumb1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[19] node="mixamorig:LeftHandThumb2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[20] node="mixamorig:LeftHandThumb3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[21] node="mixamorig:LeftLeg_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[22] node="mixamorig:LeftShoulder_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[23] node="mixamorig:LeftToeBase_$AssimpFbx$_Rotation" posKeys=1 rotKeys=1 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[24] node="mixamorig:LeftUpLeg_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[25] node="mixamorig:Neck" posKeys=349 rotKeys=349 scaleKeys=349
+    pos[0]=(0.0159639,10.3639,-2.12106) pos[N]=(0.0159639,10.3639,-2.12106)
+  chan[26] node="mixamorig:RightArm_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[27] node="mixamorig:RightFoot_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[28] node="mixamorig:RightForeArm_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[29] node="mixamorig:RightHand" posKeys=349 rotKeys=349 scaleKeys=349
+    pos[0]=(-1.86517e-14,18.4362,3.17485e-10) pos[N]=(-1.86517e-14,18.4362,3.17485e-10)
+  chan[30] node="mixamorig:RightHandIndex1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[31] node="mixamorig:RightHandIndex2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[32] node="mixamorig:RightHandIndex3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[33] node="mixamorig:RightHandMiddle1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[34] node="mixamorig:RightHandMiddle2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[35] node="mixamorig:RightHandMiddle3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[36] node="mixamorig:RightHandPinky1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[37] node="mixamorig:RightHandPinky2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[38] node="mixamorig:RightHandPinky3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[39] node="mixamorig:RightHandRing1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[40] node="mixamorig:RightHandRing2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[41] node="mixamorig:RightHandRing3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[42] node="mixamorig:RightHandThumb1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[43] node="mixamorig:RightHandThumb2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[44] node="mixamorig:RightHandThumb3_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[45] node="mixamorig:RightLeg_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[46] node="mixamorig:RightShoulder_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[47] node="mixamorig:RightToeBase_$AssimpFbx$_Rotation" posKeys=1 rotKeys=1 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[48] node="mixamorig:RightUpLeg_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[49] node="mixamorig:Spine_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[50] node="mixamorig:Spine1_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+  chan[51] node="mixamorig:Spine2_$AssimpFbx$_Rotation" posKeys=1 rotKeys=349 scaleKeys=1
+    pos[0]=(0,0,0)
+NODES:
+node "RootNode" depth=0 local.a4,b4,c4=0,0,0 children=2
+node "Mesh" depth=1 local.a4,b4,c4=0,0,0 children=0
+node "mixamorig:Hips" depth=1 local.a4,b4,c4=-0.000683455,81.0629,0.568862 children=3
+node "mixamorig:Spine_$AssimpFbx$_Translation" depth=2 local.a4,b4,c4=-0.000484042,6.9796,1.32699 children=1
+node "mixamorig:Spine_$AssimpFbx$_PreRotation" depth=3 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine_$AssimpFbx$_Rotation" depth=4 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine" depth=5 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine1_$AssimpFbx$_Translation" depth=6 local.a4,b4,c4=-1.06013e-15,9.15705,2.19908e-09 children=1
+node "mixamorig:Spine1_$AssimpFbx$_PreRotation" depth=7 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine1_$AssimpFbx$_Rotation" depth=8 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine1" depth=9 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine2_$AssimpFbx$_Translation" depth=10 local.a4,b4,c4=9.13269e-13,9.22587,2.21553e-09 children=1
+node "mixamorig:Spine2_$AssimpFbx$_PreRotation" depth=11 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine2_$AssimpFbx$_Rotation" depth=12 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:Spine2" depth=13 local.a4,b4,c4=0,0,0 children=3
+node "mixamorig:Neck" depth=14 local.a4,b4,c4=0.0159639,10.3639,-2.12106 children=1
+node "mixamorig:Head" depth=15 local.a4,b4,c4=7.48288e-09,5.05644,0.719561 children=1
+node "mixamorig:HeadTop_End" depth=16 local.a4,b4,c4=1.49979e-08,15.1437,2.15504 children=0
+node "mixamorig:LeftShoulder_$AssimpFbx$_Translation" depth=14 local.a4,b4,c4=3.6,8.43648,-2.0359 children=1
+node "mixamorig:LeftShoulder_$AssimpFbx$_PreRotation" depth=15 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftShoulder_$AssimpFbx$_Rotation" depth=16 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftShoulder" depth=17 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftArm_$AssimpFbx$_Translation" depth=18 local.a4,b4,c4=5.36565e-10,7.86576,-5.27223e-12 children=1
+node "mixamorig:LeftArm_$AssimpFbx$_PreRotation" depth=19 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftArm_$AssimpFbx$_Rotation" depth=20 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftArm" depth=21 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftForeArm_$AssimpFbx$_Translation" depth=22 local.a4,b4,c4=-4.91696e-11,18.982,-3.8105e-10 children=1
+node "mixamorig:LeftForeArm_$AssimpFbx$_PreRotation" depth=23 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftForeArm_$AssimpFbx$_Rotation" depth=24 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftForeArm" depth=25 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHand" depth=26 local.a4,b4,c4=1.40731e-09,18.4362,-2.98428e-13 children=5
+node "mixamorig:LeftHandThumb1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=-1.42275,3.08625,1.28371 children=1
+node "mixamorig:LeftHandThumb1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=2.6315e-10,2.92917,3.59989e-10 children=1
+node "mixamorig:LeftHandThumb2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=2.43105e-10,2.65226,2.03544e-08 children=1
+node "mixamorig:LeftHandThumb3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandThumb4" depth=39 local.a4,b4,c4=2.43084e-10,2.70564,3.31397e-10 children=0
+node "mixamorig:LeftHandIndex1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=-1.91078,7.46398,-1.01298 children=1
+node "mixamorig:LeftHandIndex1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex2" depth=31 local.a4,b4,c4=8.92578e-11,3.3,-4.19362e-11 children=1
+node "mixamorig:LeftHandIndex3_$AssimpFbx$_Translation" depth=32 local.a4,b4,c4=5.41007e-11,2,-2.57501e-11 children=1
+node "mixamorig:LeftHandIndex3_$AssimpFbx$_PreRotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex3_$AssimpFbx$_Rotation" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex3" depth=35 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandIndex4" depth=36 local.a4,b4,c4=6.31386e-11,2.33435,-8.31719e-10 children=0
+node "mixamorig:LeftHandMiddle1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=-0.21969,7.48592,-1.40666 children=1
+node "mixamorig:LeftHandMiddle1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=1.41668e-10,3.6,-6.88516e-11 children=1
+node "mixamorig:LeftHandMiddle2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=9.0477e-11,2.3,-4.37836e-11 children=1
+node "mixamorig:LeftHandMiddle3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandMiddle4" depth=39 local.a4,b4,c4=1.08276e-10,2.75204,1.60711e-09 children=0
+node "mixamorig:LeftHandRing1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=1.08288,7.11997,-1.51838 children=1
+node "mixamorig:LeftHandRing1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=1.79566e-10,3.4,-1.30015e-10 children=1
+node "mixamorig:LeftHandRing2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=1.05584e-10,2,-7.71365e-11 children=1
+node "mixamorig:LeftHandRing3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandRing4" depth=39 local.a4,b4,c4=1.2038e-10,2.28071,7.45234e-09 children=0
+node "mixamorig:LeftHandPinky1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=2.43135,6.57644,-1.18488 children=1
+node "mixamorig:LeftHandPinky1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=1.66108e-10,3.4,-1.42947e-10 children=1
+node "mixamorig:LeftHandPinky2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=8.29679e-11,1.7,-7.14522e-11 children=1
+node "mixamorig:LeftHandPinky3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftHandPinky4" depth=39 local.a4,b4,c4=8.10574e-11,1.65955,3.74817e-09 children=0
+node "mixamorig:RightShoulder_$AssimpFbx$_Translation" depth=14 local.a4,b4,c4=-3.6,8.43612,-2.0359 children=1
+node "mixamorig:RightShoulder_$AssimpFbx$_PreRotation" depth=15 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightShoulder_$AssimpFbx$_Rotation" depth=16 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightShoulder" depth=17 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightArm_$AssimpFbx$_Translation" depth=18 local.a4,b4,c4=-5.24025e-14,7.86572,4.97806e-11 children=1
+node "mixamorig:RightArm_$AssimpFbx$_PreRotation" depth=19 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightArm_$AssimpFbx$_Rotation" depth=20 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightArm" depth=21 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightForeArm_$AssimpFbx$_Translation" depth=22 local.a4,b4,c4=3.24185e-14,18.982,1.20068e-10 children=1
+node "mixamorig:RightForeArm_$AssimpFbx$_PreRotation" depth=23 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightForeArm_$AssimpFbx$_Rotation" depth=24 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightForeArm" depth=25 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHand" depth=26 local.a4,b4,c4=-1.86517e-14,18.4362,3.17485e-10 children=5
+node "mixamorig:RightHandThumb1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=1.42275,3.0862,1.284 children=1
+node "mixamorig:RightHandThumb1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=4.48352e-12,2.92917,1.59588e-11 children=1
+node "mixamorig:RightHandThumb2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=4.04299e-12,2.65238,1.47367e-11 children=1
+node "mixamorig:RightHandThumb3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandThumb4" depth=39 local.a4,b4,c4=4.13181e-12,2.70565,1.4694e-11 children=0
+node "mixamorig:RightHandIndex1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=1.91078,7.4639,-1.013 children=1
+node "mixamorig:RightHandIndex1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=-4.67515e-13,3.3001,2.10605e-11 children=1
+node "mixamorig:RightHandIndex2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=-7.14984e-14,2.00002,1.28466e-11 children=1
+node "mixamorig:RightHandIndex3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandIndex4" depth=39 local.a4,b4,c4=-9.448e-14,2.33425,1.47224e-11 children=0
+node "mixamorig:RightHandMiddle1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=0.451773,7.50449,-1.406 children=1
+node "mixamorig:RightHandMiddle1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=-1.77014e-12,3.59989,2.27374e-11 children=1
+node "mixamorig:RightHandMiddle2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=-2.98428e-13,2.30004,1.45235e-11 children=1
+node "mixamorig:RightHandMiddle3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandMiddle4" depth=39 local.a4,b4,c4=-3.7037e-13,2.75213,1.72662e-11 children=0
+node "mixamorig:RightHandRing1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=-1.08288,7.1199,-1.518 children=1
+node "mixamorig:RightHandRing1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=-2.83462e-12,3.4,2.13305e-11 children=1
+node "mixamorig:RightHandRing2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=-4.6807e-13,1.99995,1.26192e-11 children=1
+node "mixamorig:RightHandRing3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandRing4" depth=39 local.a4,b4,c4=-5.12035e-13,2.28074,1.44098e-11 children=0
+node "mixamorig:RightHandPinky1_$AssimpFbx$_Translation" depth=27 local.a4,b4,c4=-2.43135,6.5764,-1.184 children=1
+node "mixamorig:RightHandPinky1_$AssimpFbx$_PreRotation" depth=28 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky1_$AssimpFbx$_Rotation" depth=29 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky1" depth=30 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky2_$AssimpFbx$_Translation" depth=31 local.a4,b4,c4=-3.98526e-12,3.40001,2.09326e-11 children=1
+node "mixamorig:RightHandPinky2_$AssimpFbx$_PreRotation" depth=32 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky2_$AssimpFbx$_Rotation" depth=33 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky2" depth=34 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky3_$AssimpFbx$_Translation" depth=35 local.a4,b4,c4=-5.47118e-13,1.69999,1.06439e-11 children=1
+node "mixamorig:RightHandPinky3_$AssimpFbx$_PreRotation" depth=36 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky3_$AssimpFbx$_Rotation" depth=37 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky3" depth=38 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightHandPinky4" depth=39 local.a4,b4,c4=-5.08038e-13,1.65958,1.00471e-11 children=0
+node "mixamorig:RightUpLeg_$AssimpFbx$_Translation" depth=2 local.a4,b4,c4=-6.61959,-3.92206,-0.447163 children=1
+node "mixamorig:RightUpLeg_$AssimpFbx$_PreRotation" depth=3 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightUpLeg_$AssimpFbx$_Rotation" depth=4 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightUpLeg" depth=5 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightLeg_$AssimpFbx$_Translation" depth=6 local.a4,b4,c4=-1.51434e-07,33.3812,-3.24185e-14 children=1
+node "mixamorig:RightLeg_$AssimpFbx$_PreRotation" depth=7 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightLeg_$AssimpFbx$_Rotation" depth=8 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightLeg" depth=9 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightFoot_$AssimpFbx$_Translation" depth=10 local.a4,b4,c4=3.28108e-07,34.8929,1.24345e-14 children=1
+node "mixamorig:RightFoot_$AssimpFbx$_PreRotation" depth=11 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightFoot_$AssimpFbx$_Rotation" depth=12 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightFoot" depth=13 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightToeBase_$AssimpFbx$_Translation" depth=14 local.a4,b4,c4=-9.76996e-15,11.5,9.76996e-15 children=1
+node "mixamorig:RightToeBase_$AssimpFbx$_PreRotation" depth=15 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightToeBase_$AssimpFbx$_Rotation" depth=16 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightToeBase" depth=17 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:RightToe_End" depth=18 local.a4,b4,c4=1.06581e-14,6.10883,-1.27953e-14 children=0
+node "mixamorig:LeftUpLeg_$AssimpFbx$_Translation" depth=2 local.a4,b4,c4=6.62095,-3.92206,-0.447165 children=1
+node "mixamorig:LeftUpLeg_$AssimpFbx$_PreRotation" depth=3 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftUpLeg_$AssimpFbx$_Rotation" depth=4 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftUpLeg" depth=5 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftLeg_$AssimpFbx$_Translation" depth=6 local.a4,b4,c4=-1.77636e-15,33.3812,3.28626e-14 children=1
+node "mixamorig:LeftLeg_$AssimpFbx$_PreRotation" depth=7 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftLeg_$AssimpFbx$_Rotation" depth=8 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftLeg" depth=9 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftFoot_$AssimpFbx$_Translation" depth=10 local.a4,b4,c4=5.08932e-07,34.8929,-8.88178e-15 children=1
+node "mixamorig:LeftFoot_$AssimpFbx$_PreRotation" depth=11 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftFoot_$AssimpFbx$_Rotation" depth=12 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftFoot" depth=13 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftToeBase_$AssimpFbx$_Translation" depth=14 local.a4,b4,c4=1.06322e-07,11.5,1.38786e-09 children=1
+node "mixamorig:LeftToeBase_$AssimpFbx$_PreRotation" depth=15 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftToeBase_$AssimpFbx$_Rotation" depth=16 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftToeBase" depth=17 local.a4,b4,c4=0,0,0 children=1
+node "mixamorig:LeftToe_End" depth=18 local.a4,b4,c4=7.17991e-08,6.10887,3.61033e-11 children=0
+WEIGHTS mesh[0] (first 12 verts):
+  v0: [b5=1] 
+  v1: [b5=1] 
+  v2: [b5=1] 
+  v3: [b5=1] 
+  v4: [b5=1] 
+  v5: [b5=1] 
+  v6: [b5=1] 
+  v7: [b5=1] 
+  v8: [b5=1] 
+  v9: [b5=1] 
+  v10: [b5=1] 
+  v11: [b5=1] 
+Assimp probe end

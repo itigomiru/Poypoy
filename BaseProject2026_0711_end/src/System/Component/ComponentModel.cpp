@@ -6,6 +6,8 @@
 #include <System/Component/ComponentTransform.h>
 #include <System/Object.h>
 #include <System/Utils/HelperLib.h>
+#include <System/Graphics/NativeModelRegistry.h>
+#include <System/Graphics/NativeSkinnedRegistry.h>
 
 namespace {
 std::string null_name = "  ";
@@ -76,6 +78,20 @@ void ComponentModel::Load(std::string_view path)
 
     // ファイルが存在しているか?
     if(!HelperLib::File::CheckFileExistence(path_)) {
+        // E4 Phase1 (FBX-first): the .mv1 is absent. If the native path is on
+        // and this model has no animations, register the .fbx sibling directly
+        // so a static mesh renders without any .mv1 (e.g. WoodenCrate). This
+        // stays on the native path only; with the flag OFF this is the original
+        // error return. Animated models keep the .mv1/DxLib requirement.
+        if(NativeModelRegistry::Enabled() && animations_desc_.empty())
+            native_mesh_ = NativeModelRegistry::TryRegisterFbxOnly(path_);
+        if(native_mesh_ != 0) {
+            // Native mesh will draw via GetWorldMatrix(); the model is usable,
+            // so do not flag it as a hard missing-file error.
+            nodes_name_.clear();
+            return;
+        }
+
         // ロードできなかった
         model_status_.on(ModelBit::ErrorFileNotFound);
         model_status_.off(ModelBit::Initialized);
@@ -91,6 +107,11 @@ void ComponentModel::Load(std::string_view path)
     else {
         // ロード済み
         model_status_.on(ModelBit::Initialized);
+
+        // E4: native path sibling check (flag OFF => no-op). Animated models
+        // stay on the DxLib draw path (no skinning in native layer yet).
+        if(NativeModelRegistry::Enabled() && animations_desc_.empty())
+            native_mesh_ = NativeModelRegistry::TryRegister(path_, *(model_.get()));
     }
 
     // ノード名を初期化しておく
@@ -140,12 +161,37 @@ void ComponentModel::Update()
         }
 
         //for(auto& mod : animation_modifier_)
+
+        // E4-B: mirror the DxLib animation state into the native controller
+        // (animation_ remains the logic source; game logic untouched). Draw
+        // only reads the controller's palette built here.
+        if(native_skinned_id_ != 0 && animation_ && animation_->isValid()) {
+            if(current_animation_name_ != native_synced_anim_) {
+                native_synced_anim_ = current_animation_name_;
+                NativeSkinnedRegistry::SetClip(native_skinned_id_, native_synced_anim_.c_str(), 0.0f);
+                NativeSkinnedRegistry::SetLoop(native_skinned_id_, anim_loop_);
+            }
+            NativeSkinnedRegistry::SetPlaying(native_skinned_id_,
+                                              !animation_->isPaused() && animation_->isPlaying());
+            NativeSkinnedRegistry::Update(native_skinned_id_, delta);
+        }
     }
 }
 
 //! @brief モデル描画
 void ComponentModel::Draw()
 {
+    // E4 / E4 Phase1: native static-mesh draw queueing. Checked before the
+    // Initialized gate so an FBX-first model (no .mv1 loaded, so Initialized is
+    // never set) still queues to the native pass. For the normal MV1 native
+    // path (Initialized true) the behavior is identical to before.
+    if(native_mesh_ != 0 && animations_desc_.empty() && animation_ == nullptr) {
+        if(GetStatus(Component::StatusBit::NoDraw))
+            return;
+        NativeModelRegistry::Add(native_mesh_, GetWorldMatrix());
+        return;
+    }
+
     if(!model_status_.is(ModelBit::Initialized))
         return;
 
@@ -155,6 +201,12 @@ void ComponentModel::Draw()
 
     if(model_ == nullptr)
         return;
+
+    // E4-B: native skinned draw queueing (DxLib MV1 draw fully skipped).
+    if(native_skinned_id_ != 0) {
+        NativeSkinnedRegistry::Add(native_skinned_id_, GetWorldMatrix());
+        return;
+    }
 
     // ワールド行列を設定(コリジョン移動分)
     model_->setWorldMatrix(GetWorldMatrix());
@@ -515,6 +567,17 @@ ComponentModelPtr ComponentModel::SetAnimation(const std::vector<Animation::Desc
 
         //  モデルにアニメーションを設定
         model_->bindAnimation(animation_.get());
+
+        // E4-B: native skinned instance registration (flag OFF => no-op).
+        // Mesh + clips come from the .fbx siblings; bone/channel mapping is
+        // name-based and incomplete mapping keeps the DxLib path (id stays 0).
+        if(NativeSkinnedRegistry::Enabled() && native_skinned_id_ == 0) {
+            std::vector<std::pair<std::string, std::string>> refs;
+            refs.reserve(animations_desc_.size());
+            for(const auto& d : animations_desc_)
+                refs.emplace_back(d.name_, d.file_path_);
+            native_skinned_id_ = NativeSkinnedRegistry::TryRegister(path_, *(model_.get()), refs);
+        }
     }
 
     return std::dynamic_pointer_cast<ComponentModel>(shared_from_this());
@@ -534,6 +597,15 @@ void ComponentModel::PlayAnimation(std::string_view name, bool loop, float blend
         animation_->play(name, loop, blend_time, start_time);
         current_animation_name_ = name;
         animation_time_         = 0.0f;
+
+        // E4-B: mirror restart into native (exact start_time/loop semantics;
+        // Update sync alone would not restart a paused controller).
+        // E4-C-D: mirror the game's blend_time as a native cross-fade.
+        if(native_skinned_id_ != 0) {
+            native_synced_anim_ = std::string(name);
+            NativeSkinnedRegistry::SetClip(native_skinned_id_, native_synced_anim_.c_str(), start_time, blend_time);
+            NativeSkinnedRegistry::SetLoop(native_skinned_id_, loop);
+        }
     }
 }
 

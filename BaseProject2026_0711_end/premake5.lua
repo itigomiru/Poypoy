@@ -1,4 +1,4 @@
-﻿
+
 require "bin/setup"
 
 --============================================================================
@@ -386,6 +386,70 @@ config_project("BaseProject", "WindowedApp")
 	local SAMPLE_PATH = build_path("src/Sample")
 	local DATA_PATH   = build_path("data")
 
+	-- vcpkg / Assimp (FBX/OBJ/glTF loader) — dynamic x64-windows(import lib), DLLはpostbuildでコピー
+	-- 無ければ自動でダウンロードする: vcpkg を clone + bootstrap し assimp を install する。
+	-- 入っていれば何もしない(軽量)。ロケーションは VCPKG_ROOT 環境変数で上書き可。
+	local VCPKG_ROOT    = os.getenv("VCPKG_ROOT") or "C:/school/tools/vcpkg"
+	local VCPKG_EXE     = path.join(VCPKG_ROOT, "vcpkg.exe")
+	local VCPKG_INSTALL = path.join(VCPKG_ROOT, "installed/x64-windows")
+	local VCPKG_BIN     = path.join(VCPKG_INSTALL, "bin")
+	local ASSIMP_LIB    = path.join(VCPKG_INSTALL, "lib/assimp-vc145-mt.lib")
+
+	local function file_exists(p)
+		local f = io.open(p, "rb")
+		if f then f:close() return true end
+		return false
+	end
+
+	local function dir_exists(p)
+		local pipe = io.popen('if exist "' .. p .. '" (echo 1) else (echo 0)')
+		local out = pipe:read("*l")
+		pipe:close()
+		return out == "1"
+	end
+
+	local function ensure_assimp()
+		if file_exists(ASSIMP_LIB) then
+			return -- 導入済みならスキップ
+		end
+
+		print("[setup] assimp が見つかりません → 自動インストールします (vcpkg: " .. VCPKG_ROOT .. ")")
+
+		-- ① vcpkg が無ければ clone + bootstrap
+		if not file_exists(VCPKG_EXE) then
+			if not dir_exists(VCPKG_ROOT) then
+				local parent = VCPKG_ROOT:match("^(.*)/[^/]+$")
+				if parent and not dir_exists(parent) then
+					os.execute('mkdir "' .. parent .. '" >nul 2>nul')
+				end
+				print("[setup] vcpkg を clone しています... (数分かかります)")
+				os.execute('git clone --depth 1 https://github.com/microsoft/vcpkg "' .. VCPKG_ROOT .. '"')
+			end
+			if not file_exists(VCPKG_EXE) then
+				print("[setup] bootstrap-vcpkg.bat を実行しています...")
+				os.execute('"' .. path.join(VCPKG_ROOT, "bootstrap-vcpkg.bat") .. '"')
+			end
+		end
+
+		if not file_exists(VCPKG_EXE) then
+			error("[setup] vcpkg の入手に失敗しました。git がインストール済みか、" .. VCPKG_ROOT .. " への書き込み権限を確認してください")
+		end
+
+		-- ② assimp を install
+		print("[setup] vcpkg install assimp:x64-windows ... (初回は10分以上かかる場合があります)")
+		os.execute('"' .. VCPKG_EXE .. '" install assimp:x64-windows')
+
+		if not file_exists(ASSIMP_LIB) then
+			error("[setup] assimp のインストールに失敗しました。手動で実行してください: " .. VCPKG_EXE .. " install assimp:x64-windows")
+		end
+		print("[setup] assimp のインストールが完了しました")
+	end
+
+	ensure_assimp()
+	local ASSIMP_DLLS   = {
+		"assimp-vc145-mt.dll", "kubazip.dll", "libminizip.dll", "libz.dll", "poly2tri.dll", "pugixml.dll",
+	}
+
 	debugdir  (build_path("."))	-- 実行開始時のカレントディレクトリ
 
 --  nuget {
@@ -417,12 +481,14 @@ config_project("BaseProject", "WindowedApp")
 		build_path("opensource/cereal/include"),
 		build_path("opensource/JoltPhysics"),
 		SAMPLE_PATH,
+		VCPKG_INSTALL .. "/include",	-- Assimp
 		
 	}
 
 	-- ライブラリディレクトリ
 	libdirs {
 		DXLIB_PATH,					-- DXライブラリ Effekseer
+		VCPKG_INSTALL .. "/lib",	-- Assimp
 	}
 
 	-- 依存ライブラリ・プロジェクト
@@ -433,7 +499,7 @@ config_project("BaseProject", "WindowedApp")
    	defines {
 	--	"_CRT_SECURE_NO_WARNINGS",
 		"_DISABLE_EXTENDED_ALIGNED_STORAGE",
-	--	"USE_JOLT_PHYSICS",
+	--	"USE_JOLT_PHYSICS",		// Jolt scaffold compiles, but headless query test --jolt-probe shows no hits (see findings) => keep OFF until fixed
    		"JPH_DEBUG_RENDERER=1",
    		"_SILENCE_CXX23_ALIGNED_STORAGE_DEPRECATION_WARNING",
 	}
@@ -472,4 +538,10 @@ config_project("BaseProject", "WindowedApp")
 		"im-neo-sequencer",
 		"JoltPhysics",
 		"meshoptimizer",
+		"assimp-vc145-mt",
 	}
+
+	-- Assimp および推移依存 DLL を exe の横へコピー (実行時に必要)
+	for _, d in ipairs(ASSIMP_DLLS) do
+		postbuildcommands { "copy /Y \"" .. VCPKG_BIN .. "\\" .. d .. "\" \"%{cfg.targetdir}\\" .. d .. "\"" }
+	end

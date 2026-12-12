@@ -1,0 +1,293 @@
+// ASCII-only.
+// Stage4 E1 native effects game-flow bridge. Mirrors NativeModelRegistry's E0
+// sandwich and camera acquisition; owns no device/swapchain and never touches
+// the DxLib draw/input/collision path. See NativeEffects.h.
+
+#include "System/Graphics/NativeEffects.h"
+
+#include "System/Graphics/Render.h"
+#include "System/Graphics/Texture.h"
+#include "System/Graphics/ParticleManager.h"
+#include "System/Component/ComponentCamera.h"
+#include "System/Component/ComponentEffect.h"
+#include "System/Scene.h"
+
+#include <cstdio>
+#include <cstdarg>
+
+using Microsoft::WRL::ComPtr;
+using namespace DirectX;
+
+namespace NativeEffects {
+
+namespace {
+
+// Stage4 promotion: native particle effects are now the DEFAULT path (the
+// Effekseer stub is inert anyway). Opt out with --no-native-effects.
+bool g_flag = [] {
+    const wchar_t* cl = GetCommandLineW();
+    return cl == nullptr || wcsstr(cl, L"--no-native-effects") == nullptr;
+}();
+
+// Dev verification log gate. Default OFF; enable with --dx11-logs.
+bool g_log = [] {
+    const wchar_t* cl = GetCommandLineW();
+    return cl != nullptr && wcsstr(cl, L"--dx11-logs") != nullptr;
+}();
+
+// Dev-only visual test (`--e1-autofire`, needs --native-effects): spawns a
+// timed Explosion/Hit/Spark cycle at a camera-forward point so the render
+// pipeline can be screenshotted without scripting gameplay. Not a gameplay
+// feature, not on by default, does not touch collision/inputs/game logic.
+bool g_autofire = [] {
+    const wchar_t* cl = GetCommandLineW();
+    return cl != nullptr && wcsstr(cl, L"--e1-autofire") != nullptr;
+}();
+
+// e1.2 verification hook (`--e12-test`, needs `--native-effects`, default OFF):
+// fires the REAL production effect entry point ComponentEffect::Object::Create()
+// -- the exact call Bomb::Explode / Crate::Break / ComponentKnockback make -- at
+// a camera-forward world point, so the burst is exercised THROUGH ComponentEffect
+// (EffectObject -> ComponentEffect::Play -> NativeEffects), NOT ParticleManager
+// directly. Dev-only, not gameplay, does not touch collision/damage/game logic.
+// Preset select: `--e12-test` cycles hanabi then hit; `--e12-test=hit` hits only;
+// `--e12-test=hanabi` hanabi only.
+bool g_test12      = [] {
+    const wchar_t* cl = GetCommandLineW();
+    return cl != nullptr && wcsstr(cl, L"--e12-test") != nullptr;
+}();
+
+// e1.2 load-test aid: `--e12-spam` fires the ComponentEffect path every ~0.08s
+// (rapid overlapping bursts) to stress the particle pool / memory / scene reset.
+bool g_test12_spam = [] {
+    const wchar_t* cl = GetCommandLineW();
+    return cl != nullptr && wcsstr(cl, L"--e12-spam") != nullptr;
+}();
+int  g_test12_mode = [] {    // 0=cycle(hanabi,hit) 1=hanabi only 2=hit only
+    const wchar_t* cl = GetCommandLineW();
+    if(cl == nullptr)
+        return 0;
+    if(wcsstr(cl, L"--e12-test=hit") != nullptr)
+        return 2;
+    if(wcsstr(cl, L"--e12-test=hanabi") != nullptr)
+        return 1;
+    return 0;
+}();
+
+bool             g_inited     = false;
+const void*      g_last_scene = nullptr;    // scene-change particle reset
+
+//! @brief Row-major engine matrix -> XMMATRIX (same as NativeModelRegistry).
+XMMATRIX loadXM(const matrix& m)
+{
+    const XMFLOAT4X4& f = *reinterpret_cast<const XMFLOAT4X4*>(&m);
+    return XMLoadFloat4x4(&f);
+}
+
+void e1Log(const char* fmt, ...)
+{
+    static FILE* f = nullptr;
+    if(!g_log)
+        return;
+    if(f == nullptr) {
+        if(fopen_s(&f, "e1_native_effects.log", "at") != 0)
+            return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fflush(f);
+}
+
+}    // namespace
+
+bool Enabled()
+{
+    return g_flag;
+}
+
+void Init()
+{
+    if(!g_flag || g_inited)
+        return;
+    g_inited = true;
+    ID3D11Device* dev = GetD3DDevice();
+    if(dev != nullptr)
+        ParticleManager::Get().Enable(dev);
+    bool ok = ParticleManager::Get().Enabled();
+    e1Log("Init dev=%p enableOK=%d\n", (void*)dev, (int)ok);
+}
+
+void Update(float dt)
+{
+    if(!g_flag)
+        return;
+    ParticleManager& pm = ParticleManager::Get();
+    if(!pm.Enabled() || dt <= 0.0f)
+        return;
+    if(Scene::IsPause())
+        return;    // paused: particles freeze with the game
+    pm.Update(dt);
+
+    // Dev-only visual scaffold (`--e1-autofire`): a timed Explosion/Hit/Spark
+    // cycle at a fixed distance in front of the current game camera, so the
+    // production HDR/camera render path can be screenshotted deterministically.
+    if(g_autofire) {
+        static float      s_timer = 0.0f;
+        static int        s_kind  = 0;
+        static int        s_cache[3] = { 0, 0, 0 };
+        s_timer += dt;
+        if(s_timer >= 1.1f) {
+            s_timer = 0.0f;
+            auto cam = ComponentCamera::GetCurrentCamera().lock();
+            if(cam) {
+                XMFLOAT4X4 vm;
+                XMStoreFloat4x4(&vm, loadXM(cam->GetViewMatrix()));
+                XMFLOAT3 fwd(vm._13, vm._23, vm._33);    // col2 = forward (row-major view)
+                XMFLOAT3 up (vm._12, vm._22, vm._32);    // col1 = up
+                float3   ep = cam->GetPosition();
+                const float d = 6.0f;
+                XMFLOAT3 p(ep.x + fwd.x * d + up.x * 0.6f,
+                          ep.y + fwd.y * d + up.y * 0.6f,
+                          ep.z + fwd.z * d + up.z * 0.6f);
+                const char* names[3] = { "explosion.efkefc", "hit.efkefc", "spark.efkefc" };
+                if(s_cache[s_kind] == 0)
+                    s_cache[s_kind] = LoadPreset(names[s_kind]);
+                Play(s_cache[s_kind], p, 1.0f);
+                s_kind = (s_kind + 1) % 3;
+            }
+        }
+    }
+
+    // e1.2: fire the REAL production path ComponentEffect::Object::Create()
+    // (EffectObject -> ComponentEffect::Play -> NativeEffects), NOT PM::Play.
+    if(g_test12) {
+        static float s_t   = 0.0f;
+        static int   s_seq = 0;
+        s_t += dt;
+        const float fire = g_test12_spam ? 0.08f : 1.6f;
+        if(s_t >= fire) {
+            s_t = 0.0f;
+            int mode = g_test12_mode;
+            if(mode == 0) { mode = (s_seq % 2 == 0) ? 1 : 2; ++s_seq; }
+            auto cam = ComponentCamera::GetCurrentCamera().lock();
+            if(cam) {
+                XMFLOAT4X4 vm;
+                XMStoreFloat4x4(&vm, loadXM(cam->GetViewMatrix()));
+                XMFLOAT3 fwd(vm._13, vm._23, vm._33);    // col2 = forward (row-major view)
+                XMFLOAT3 up (vm._12, vm._22, vm._32);    // col1 = up
+                float3   ep = cam->GetPosition();
+                // dev aid: same basis the proven autofire uses (forward into scene +
+                // slight up), so the burst lands in the on-screen view frustum.
+                const float d = 5.0f;
+                float3 p(ep.x + fwd.x * d + up.x * 0.8f,
+                         ep.y + fwd.y * d + up.y * 0.8f,
+                         ep.z + fwd.z * d + up.z * 0.8f);
+                if(mode == 2) {
+                    ComponentEffect::Object::Create("data/Game/Models/Effect/hit.efkefc", p, float3(0, 0, 0), float3(8.0f, 8.0f, 8.0f));
+                    e1Log("e12 fire hit\n");
+                }
+                else {
+                    ComponentEffect::Object::Create("data/Game/Models/Effect/hanabi.efkefc", p, float3(0, 0, 0), float3(4.0f, 4.0f, 4.0f));
+                    e1Log("e12 fire hanabi\n");
+                }
+            }
+        }
+    }
+}
+
+void DrawPass(Texture* hdr_rt)
+{
+    if(!g_flag)
+        return;
+
+    ParticleManager& pm = ParticleManager::Get();
+    if(!pm.Enabled())
+        return;
+
+    // Safety: on scene change, drop leftover particles so nothing leaks across
+    // scenes (they also expire on their own within a second, but this is clean).
+    const Scene::Base* cur = Scene::GetCurrentScene();
+    if(cur != g_last_scene) {
+        g_last_scene = cur;
+        if(hdr_rt != nullptr)
+            pm.Reset();    // skip the very first frame's clear (no particles yet anyway)
+    }
+
+    if(pm.ActiveCount() == 0)
+        return;    // nothing to draw
+
+    ID3D11Device*        dev = GetD3DDevice();
+    ID3D11DeviceContext* ctx = GetD3DDeviceContext();
+    Texture*             ds  = GetDepthStencil();
+    ID3D11RenderTargetView*  rtv = hdr_rt != nullptr ? hdr_rt->rtv() : nullptr;
+    ID3D11DepthStencilView*  dsv = ds != nullptr ? ds->dsv() : nullptr;
+    u32 w = hdr_rt != nullptr ? hdr_rt->width() : 0;
+    u32 h = hdr_rt != nullptr ? hdr_rt->height() : 0;
+
+    auto cam = ComponentCamera::GetCurrentCamera().lock();
+    if(dev == nullptr || ctx == nullptr || rtv == nullptr || w == 0 || h == 0 || !cam)
+        return;
+
+    XMMATRIX view = loadXM(cam->GetViewMatrix());
+    XMMATRIX proj = loadXM(cam->GetProjectionMatrix());
+    XMMATRIX vp   = XMMatrixMultiply(view, proj);    // row-vector: world -> view -> proj
+
+    // World-space camera basis from the view matrix columns (row-major math).
+    XMFLOAT4X4 vm;
+    XMStoreFloat4x4(&vm, view);
+    XMFLOAT3 camRight(vm._11, vm._21, vm._31);
+    XMFLOAT3 camUp(vm._12, vm._22, vm._32);
+
+    static bool logged = false;
+    if(!logged) {
+        logged = true;
+        e1Log("first draw active=%zu rt=%d dsv=%d %ux%u camRight=(%.2f,%.2f,%.2f)\n",
+              pm.ActiveCount(), (int)(rtv != nullptr), (int)(dsv != nullptr), w, h,
+              camRight.x, camRight.y, camRight.z);
+    }
+
+    DxLib::RenderVertex();    // E0: flush pending DxLib geometry first
+
+    ctx->OMSetRenderTargets(1, &rtv, dsv);
+    D3D11_VIEWPORT vpd{ 0.0f, 0.0f, (FLOAT)w, (FLOAT)h, 0.0f, 1.0f };
+    ctx->RSSetViewports(1, &vpd);
+    D3D11_RECT sc{ 0, 0, (LONG)w, (LONG)h };
+    ctx->RSSetScissorRects(1, &sc);
+
+    pm.Render(dev, ctx, vp, camRight, camUp);
+
+    DxLib::RefreshDxLibDirect3DSetting();    // E0: restore DxLib state
+}
+
+void Reset()
+{
+    if(!g_flag)
+        return;
+    ParticleManager::Get().Reset();
+}
+
+void Shutdown()
+{
+    if(!g_flag)
+        return;
+    ParticleManager::Get().Disable();
+    g_inited = false;
+}
+
+int LoadPreset(const std::string& path)
+{
+    if(!g_flag)
+        return 0;
+    return ParticleManager::Get().LoadNative(path);
+}
+
+int Play(int preset_handle, const DirectX::XMFLOAT3& pos, float scale)
+{
+    if(!g_flag || preset_handle == 0)
+        return -1;
+    return ParticleManager::Get().Play(preset_handle, pos.x, pos.y, pos.z, scale);
+}
+
+}    // namespace NativeEffects

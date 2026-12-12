@@ -1,0 +1,7 @@
+pbr probe begin
+maps albedoAvgR=225 roughAvgR=75 metalAvgR=195
+device created
+covered=19200 avgLum=86 maxLum=240 minLum=61 peakRGB=244,241,219 specRatio=2.774306
+highlightOK=YES (peak at 105,77)
+png written OK
+pbr probe end

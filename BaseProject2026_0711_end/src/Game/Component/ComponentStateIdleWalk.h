@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <System/Scene.h>
 #include <Game/Component/ComponentState.h>
 
@@ -32,11 +32,23 @@ public:
     //! @details AIなど、キーを押す側はここを正にします(読まないキーを押さないため)
     MoveKeys GetMoveKeys() const;
 
+    //! @brief 設定されている移動キーの取得(dev検証・GUI表示用)
+    inline int GetKeyUp() const { return key_up_; }
+    inline int GetKeyDown() const { return key_down_; }
+    inline int GetKeyLeft() const { return key_left_; }
+    inline int GetKeyRight() const { return key_right_; }
+
     const float GetMoveSpeed() const;
     const float GetRotateSpeed() const;
 
     inline const void  SetFrontRotate(float rotate) { front_rot_ = rotate; }
     inline const float GetFrontRotate() const { return front_rot_; }
+
+    //! @brief 移動入力の方向反転設定(押した方向と逆に動く。反転アイテム等の操作混乱デバフ用。セーブ対象外)
+    void SetMoveInputReversed(bool reversed) { flip_dir_ = reversed; }
+
+    //! @brief 移動入力が反転しているか
+    bool IsMoveInputReversed() const { return flip_dir_; }
 
     void GUI() override;
 
@@ -49,7 +61,8 @@ private:
     int key_left_  = KEY_INPUT_A;
     int key_right_ = KEY_INPUT_D;
 
-    float front_rot_ = 0.0f;    //!<前方ベクトルの回転角度(0-360度)
+    float front_rot_ = 0.0f;      //!<前方ベクトルの回転角度(0-360度)
+    bool  flip_dir_  = false;     //!< 移動入力の方向が反転しているか(前後左右すべて。操作混乱デバフ。セーブ対象外)
 
     //--------------------------------------------------------------------
     //! @name Cereal処理

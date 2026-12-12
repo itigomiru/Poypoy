@@ -1,0 +1,6 @@
+renderer probe begin
+RendererDX11 ready
+presentsOK=60/60
+centerBGRA=25,178,51 clearOK=YES
+RENDERER_CORE PASS
+renderer probe end

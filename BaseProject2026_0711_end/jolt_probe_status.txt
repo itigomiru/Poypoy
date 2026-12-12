@@ -1,0 +1,14 @@
+jolt probe begin
+engine init OK
+static box created bodyID=16777216
+box pos y=0.000000
+num_bodies=1
+raw_npq_castray=N t=1.000000
+box AABB min=(-5.000000,-0.500000,-5.000000) max=(5.000000,0.500000,5.000000)
+direct_box_hit=N t=1.000000 num_bodies2=2
+down_hit=N t=0.000000
+edge_hit=N t=0.000000
+x20_miss=N
+up_miss=N
+JOLT_COLLISION FAIL
+jolt probe end

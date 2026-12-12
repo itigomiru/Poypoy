@@ -13,6 +13,7 @@
 #include <System/Component/ComponentModel.h>
 
 #include <System/Utils/HelperLib.h>
+#include <System/Graphics/DebugDraw3D.h>
 
 #include <System/Object.h>
 
@@ -498,10 +499,10 @@ ComponentCollision::HitInfo ComponentCollision::isHit(ComponentCollisionCapsuleP
 
 #if 0    // 当たり不具合チェック用
 	if ( col1->attach_node_ )
-		DrawCapsule3D( c1, c2, cr, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
+		DebugDraw3D::WireCapsule( c1, c2, cr, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
 
 	if ( col2->attach_node_ )
-		DrawCapsule3D( e1, e2, er, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
+		DebugDraw3D::WireCapsule( e1, e2, er, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
 #endif
 
     if(result.SegA_SegB_MinDist_Square < (cr + er) * (cr + er)) {
@@ -663,7 +664,7 @@ ComponentCollision::HitInfo ComponentCollision::isHit(ComponentCollisionSpherePt
 	float3				 bottom = cpos - float3{ 0, col1->GetRadius() * scale, 0 };
 	float3				 top	= opos + float3{ 0, col1->GetRadius() * scale, 0 };
 	hit_poly					= MV1CollCheck_Line( mdl->GetModel(), -1, cast( top ), cast( bottom ) );
-	DrawLine3D( cast( top ), cast( bottom ), 0xff00ffff );
+	DebugDraw3D::Line( cast( top ), cast( bottom ), 0xff00ffff );
 
 	if( hit_poly.HitFlag != 0 )
 	{
@@ -691,7 +692,7 @@ ComponentCollision::HitInfo ComponentCollision::isHit(ComponentCollisionSpherePt
 		float3 oc = opos;
 		float3 cc = cpos - now_gravity_;
 
-		//DrawCapsule3D( cast( oc ), cast( cc ), radius, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
+		//DebugDraw3D::WireCapsule( cast( oc ), cast( cc ), radius, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
 
 		hit_poly_dim = MV1CollCheck_Capsule( mdl->GetModel(), -1, cast( oc ), cast( cc ), radius );
 		for( int i = 0; i < hit_poly_dim.HitNum; i++ )
@@ -746,7 +747,7 @@ ComponentCollision::HitInfo ComponentCollision::isHit(ComponentCollisionSpherePt
         float3 ocenter = opos + info.push_;
         float3 ncenter = cpos + info.push_;
 
-        // DrawCapsule3D( cast( ocenter ), cast( ncenter ), radius, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
+        // DebugDraw3D::WireCapsule( cast( ocenter ), cast( ncenter ), radius, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
 
         // スピードは一旦無視。面倒なのでカプセルをそのまま利用
         hit_poly_dim = MV1CollCheck_Capsule(mdl->GetModel(), -1, cast(ocenter), cast(ncenter), radius);
@@ -876,6 +877,52 @@ ComponentCollision::HitInfo ComponentCollision::isHit(ComponentCollisionCapsuleP
 
     float radius = col1->GetRadius() * scale;
 
+    // カプセルの長い軸(オーナーのY軸)が水平に近い場合、下に続くキャラクタ前提の検査では
+    // めり込み検知が破綻するため、実際の軸まわりのカプセルをそのまま模型に当てる汎用検査で処理する
+    {
+        float3 axis_dir = cpos1 - cpos;
+        float  axis_len = (float)length(axis_dir);
+        float  ay       = (float)axis_dir.y;
+        if((axis_len < 0.001f) || (ay * ay < 0.25f * axis_len * axis_len)) {
+            if(axis_len > 0.001f)
+                axis_dir = axis_dir * (1.0f / axis_len);
+            else
+                axis_dir = float3(0, 1, 0);
+
+            float3 cap_a = cpos;
+            float3 cap_b = cpos1;
+            if(axis_len > radius * 2.0f) {
+                cap_a = cpos + axis_dir * radius;
+                cap_b = cpos1 - axis_dir * radius;
+            }
+
+            // 戻し量
+            float3 vh{};
+
+            MV1_COLL_RESULT_POLY_DIM hit_poly_dim{};
+            hit_poly_dim = MV1CollCheck_Capsule(mdl->GetModel(), -1, cast(cap_b), cast(cap_a), radius);
+            float3         mid = (cap_a + cap_b) * 0.5f;
+            for(int i = 0; i < hit_poly_dim.HitNum; i++) {
+                // 当たった三角形の面に対するコア線中点の符号付き距離が半径以内なら重なりのため、
+                // 面の前側がカプセル表面と接する位置まで面法線に沿って戻す。
+                // 越え込み時に裏側から过大に押し戻して跳ねるのを防ぐ
+                float3 n   = cast(hit_poly_dim.Dim[i].Normal);
+                float3 tri = cast(hit_poly_dim.Dim[i].Position[0]);
+                float  s   = dot(n, mid - tri);
+                if(s < radius && s > -radius)
+                    vh = merge(vh, n * (radius - s));
+            }
+            if(hit_poly_dim.HitNum > 0) {
+                info.push_         = vh;
+                info.hit_          = true;
+                info.hit_position_ = cpos - vh;
+            }
+            MV1CollResultPolyDimTerminate(hit_poly_dim);
+
+            return info;
+        }
+    }
+
 #if 1
     {
         MV1_COLL_RESULT_POLY hit_poly{};
@@ -907,7 +954,7 @@ ComponentCollision::HitInfo ComponentCollision::isHit(ComponentCollisionCapsuleP
         float3 oc = opos1 - float3(0, radius, 0) + info.push_;
         float3 cc = cpos1 - float3(0, radius, 0) + info.push_;
 
-        // DrawCapsule3D( cast( oc ), cast( cc ), radius, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
+        // DebugDraw3D::WireCapsule( cast( oc ), cast( cc ), radius, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), FALSE );
 
         hit_poly_dim = MV1CollCheck_Capsule(mdl->GetModel(), -1, cast(oc), cast(cc), radius);
         for(int i = 0; i < hit_poly_dim.HitNum; i++) {
@@ -974,7 +1021,7 @@ ComponentCollision::HitInfo ComponentCollision::isHit(ComponentCollisionCapsuleP
             float3 bottomx = bottom_e + vh;    //+bottom_len*( (float)( j + 1 ) / (float)count ) + vh;
             float3 topx    = top_e + vh;       // + top_len * ( (float)( j + 1 ) / (float)count ) + vh;
 
-            //DrawCapsule3D( cast( topx ), cast( bottomx ), radius, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), TRUE );
+            //DebugDraw3D::WireCapsule( cast( topx ), cast( bottomx ), radius, 10, GetColor( 0, 0, 255 ), GetColor( 0, 0, 255 ), TRUE );
 
             hit_poly_dim = MV1CollCheck_Capsule(mdl->GetModel(), -1, cast(topx), cast(bottomx), radius);
             for(int i = 0; i < hit_poly_dim.HitNum; i++) {

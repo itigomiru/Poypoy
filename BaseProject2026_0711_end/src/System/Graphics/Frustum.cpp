@@ -3,6 +3,7 @@
 //! @brief  カメラ
 //---------------------------------------------------------------------------
 #include "Frustum.h"
+#include "DebugDraw3D.h"
 
 //---------------------------------------------------------------------------
 //! コンストラクタ (行列を指定して初期化)
@@ -95,26 +96,26 @@ void Frustum::renderDebug()
     //----------------------------------------------------------
     SetUseZBuffer3D(false);
     {
-        DrawLine3D(cast(v[0]), cast(v[1]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[1]), cast(v[2]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[2]), cast(v[3]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[3]), cast(v[0]), GetColor(0, 0, 0));
+        DebugDraw3D::Line(cast(v[0]), cast(v[1]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[1]), cast(v[2]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[2]), cast(v[3]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[3]), cast(v[0]), GetColor(0, 0, 0), false);
 
-        DrawLine3D(cast(v[4]), cast(v[5]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[5]), cast(v[6]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[6]), cast(v[7]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[7]), cast(v[4]), GetColor(0, 0, 0));
+        DebugDraw3D::Line(cast(v[4]), cast(v[5]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[5]), cast(v[6]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[6]), cast(v[7]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[7]), cast(v[4]), GetColor(0, 0, 0), false);
 
-        DrawLine3D(cast(v[0]), cast(v[4]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[1]), cast(v[5]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[2]), cast(v[6]), GetColor(0, 0, 0));
-        DrawLine3D(cast(v[3]), cast(v[7]), GetColor(0, 0, 0));
+        DebugDraw3D::Line(cast(v[0]), cast(v[4]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[1]), cast(v[5]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[2]), cast(v[6]), GetColor(0, 0, 0), false);
+        DebugDraw3D::Line(cast(v[3]), cast(v[7]), GetColor(0, 0, 0), false);
 
-        DrawLine3D(cast(position_ + axis_z * zn), cast(position_ + axis_z * zf * 2.0f), GetColor(0, 0, 0));
+        DebugDraw3D::Line(cast(position_ + axis_z * zn), cast(position_ + axis_z * zf * 2.0f), GetColor(0, 0, 0), false);
     }
 
     for(u32 i = 0; i < 8; ++i) {
-        DrawSphere3D(cast(v[i]), 0.1f, 8, GetColor(255, 255, 0), 0, true);
+        DebugDraw3D::WireSphere(cast(v[i]), 0.1f, 8, GetColor(255, 255, 0), 0, true, false);
     }
 
     //----------------------------------------------------------
@@ -122,22 +123,22 @@ void Frustum::renderDebug()
     //----------------------------------------------------------
     SetUseZBuffer3D(true);
     {
-        DrawLine3D(cast(v[0]), cast(v[1]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[1]), cast(v[2]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[2]), cast(v[3]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[3]), cast(v[0]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[0]), cast(v[1]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[1]), cast(v[2]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[2]), cast(v[3]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[3]), cast(v[0]), GetColor(0, 255, 0));
 
-        DrawLine3D(cast(v[4]), cast(v[5]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[5]), cast(v[6]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[6]), cast(v[7]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[7]), cast(v[4]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[4]), cast(v[5]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[5]), cast(v[6]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[6]), cast(v[7]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[7]), cast(v[4]), GetColor(0, 255, 0));
 
-        DrawLine3D(cast(v[0]), cast(v[4]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[1]), cast(v[5]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[2]), cast(v[6]), GetColor(0, 255, 0));
-        DrawLine3D(cast(v[3]), cast(v[7]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[0]), cast(v[4]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[1]), cast(v[5]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[2]), cast(v[6]), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(v[3]), cast(v[7]), GetColor(0, 255, 0));
 
-        DrawLine3D(cast(position_ + axis_z * zn), cast(position_ + axis_z * zf * 2.0f), GetColor(0, 255, 0));
+        DebugDraw3D::Line(cast(position_ + axis_z * zn), cast(position_ + axis_z * zf * 2.0f), GetColor(0, 255, 0));
     }
     SetUseLighting(true);
 }

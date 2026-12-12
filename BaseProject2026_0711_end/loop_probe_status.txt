@@ -1,0 +1,6 @@
+dx11 loop begin
+swapchain created + window shown
+snapshot png OK
+frames=300 fpsAvg=1363 fpsMin=48 fpsMax=5420
+DX11_LIVE PASS
+dx11 loop end

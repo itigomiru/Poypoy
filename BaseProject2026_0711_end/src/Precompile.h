@@ -58,11 +58,15 @@ using namespace hlslpp;
 // DXライブラリ
 #include "DxLib.h"
 
-// Effekseer
-#pragma warning(push)
-#pragma warning(disable : 4100)    // 'value': 引数は関数の本体部で 1 度も参照されません。
-#include "EffekseerForDXLib.h"
-#pragma warning(pop)
+// Direct3D 11 headers. Previously pulled in transitively by EffekseerForDXLib.h;
+// declared explicitly now that Effekseer is removed.
+#include <d3d11.h>
+#include <dxgi.h>
+#include <d3d9.h>    // D3DPERF_BeginEvent/EndEvent (previously pulled in via EffekseerForDXLib.h)
+#pragma comment(lib, "d3d9.lib")    // provides D3DPERF_* (was linked via Effekseer libs)
+
+// Effekseer is removed (Stage 1). No-op shims keep existing call sites compiling.
+#include "System/Utils/EffekseerStub.h"
 
 #include "System/Typedef.h"
 #include "System/TypeInfo.h"

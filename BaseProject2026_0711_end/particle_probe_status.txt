@@ -1,0 +1,9 @@
+particle probe begin
+device created
+frameA active=240
+after +0.5s active=38
+frameA coverage=111 sumB=73608 cx=8826 cy=6599
+frameB coverage=5894 sumB=1377698 cx=520314 cy=403256
+covDiff=5783 cyShift=8 gravityDown=YES
+mgr covA=954 covB=1449 cxMoveRight=14 follow=YES afterStopActive=0 stopOK=YES
+particle probe end

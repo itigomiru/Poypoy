@@ -1,0 +1,8 @@
+dx11 model loop begin
+verts=312 indices=312
+swapchain + window ready
+snapshot png OK
+frames=300 fpsAvg=472 fpsMin=7 fpsMax=3064
+particlesActive=674
+DX11_MODEL_LIVE PASS
+dx11 model loop end

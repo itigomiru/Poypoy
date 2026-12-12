@@ -11,6 +11,7 @@
 #include <System/Component/ComponentModel.h>
 #include <System/Object.h>
 #include <System/Scene.h>
+#include <System/Graphics/DebugDraw3D.h>
 
 void ComponentCollisionSphere::Init()
 {
@@ -82,7 +83,7 @@ void ComponentCollisionSphere::Draw()
 
     SetUseLighting(FALSE);
     SetLightEnable(FALSE);
-    DrawSphere3D(cast(trans.translate()), radius_ * scale, 10, GetColor(0, 255, 0), GetColor(0, 0, 0), FALSE);
+    DebugDraw3D::WireSphere(cast(trans.translate()), radius_ * scale, 10, GetColor(0, 255, 0), GetColor(0, 0, 0), FALSE);
     SetLightEnable(TRUE);
     SetUseLighting(TRUE);
 }

@@ -7,6 +7,7 @@
 #include <System/Component/Component.h>
 #include <System/Component/ComponentTransform.h>
 #include <System/Graphics/Animation.h>
+#include <System/Graphics/NativeSkinnedRegistry.h>    // E4-E: Release in dtor
 
 #include <ImGuizmo/ImGuizmo.h>
 
@@ -31,7 +32,14 @@ public:
         path_.reserve(MAX_PATH);
     }
 
-    ~ComponentModel() {}
+    // E4-E: release the native skinned instance slot on destruction.
+    // Copy is impossible (unique_ptr members) and move is not generated
+    // (user-declared dtor), so the id has exactly one owner -> no double free.
+    ~ComponentModel()
+    {
+        if(native_skinned_id_ != 0)
+            NativeSkinnedRegistry::Release(native_skinned_id_);
+    }
 
     void Construct(ObjectPtr owner)
     {
@@ -328,6 +336,14 @@ private:
     bool  anim_loop_      = false;    //!< アニメーションループ設定
 
     std::vector<Animation::Desc> animations_desc_;
+
+    // E4: native(GameRender) mesh handle (0 = DxLib path). Native pass is default.
+    unsigned native_mesh_ = 0;
+
+    // E4-B: native skinned instance id (0 = DxLib path). Native pass is default.
+    // The DxLib animation_ stays the logic source; this id only mirrors state.
+    unsigned       native_skinned_id_  = 0;
+    std::string    native_synced_anim_;    //!< last anim name mirrored to native
 
     //--------------------------------------------------------------------
     //! @name アタッチ処理

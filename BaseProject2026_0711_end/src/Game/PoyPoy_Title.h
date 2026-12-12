@@ -2,6 +2,7 @@
 //!	@file	PoyPoy_Title.h
 //! @brief	PoyPoy_Title
 //---------------------------------------------------------------------------
+#pragma once
 #include <System/Scene.h>
 
 namespace PoyPoy {

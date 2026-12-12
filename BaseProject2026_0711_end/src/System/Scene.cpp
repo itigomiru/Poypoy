@@ -8,12 +8,16 @@
 #include <System/Component/ComponentCollisionModel.h>
 #include <System/Component/ComponentHitInfo.h>
 #include <System/Debug/DebugCamera.h>
+#include <System/Graphics/DebugDraw3D.h>
 #include <System/SystemMain.h>    // ResetDeltaTime
 
 #include <System/Component/ComponentEffect.h>    //!< リソース解放追加
 
+#include <System/Graphics/NativeSkinnedRegistry.h>    // E4-E lifetime telemetry
+
 #include <algorithm>
 #include <unordered_set>
+#include <cstdio>
 
 //=============================================================
 // シーン ローカル変数
@@ -984,6 +988,33 @@ void Scene::PreUpdate()
     }
 }
 
+// E4-E test hook (flag-gated, default OFF): alternate "PoyPoy_Title" <-> "InGame"
+// every 3.5s for N changes to exercise component destruction and
+// NativeSkinnedRegistry lifetime. Writes ASCII log e4e_scene.log.
+namespace {
+struct SceneCycle {
+    int   left;
+    float t;
+    bool  to_in;
+    bool  armed;
+    FILE* log;
+    SceneCycle() : left(0), t(0.f), to_in(true), armed(false), log(nullptr)
+    {
+        const wchar_t* cl = GetCommandLineW();
+        const wchar_t* p  = cl ? wcsstr(cl, L"--scene-cycle=") : nullptr;
+        if(p != nullptr) {
+            left   = _wtoi(p + 14);
+            armed  = left > 0;
+            if(armed) {
+                if(fopen_s(&log, "e4e_scene.log", "at") != 0)
+                    log = nullptr;
+            }
+        }
+    }
+};
+SceneCycle g_scene_cycle;
+}    // namespace
+
 //! 更新処理
 void Scene::Update()
 {
@@ -1001,6 +1032,33 @@ void Scene::Update()
             scene_time += delta;
         }
         current_scene_->GetSignals(ProcTiming::LateUpdate)();
+    }
+
+    if(g_scene_cycle.armed && !next_scene_ && current_scene_) {
+        g_scene_cycle.t += delta;
+        if(g_scene_cycle.t >= 3.5f) {
+            g_scene_cycle.t = 0.0f;
+            const char* nm  = g_scene_cycle.to_in ? "InGame" : "PoyPoy_Title";
+            auto*       scn = CreateInstanceFromName<Scene::Base>(nm);
+            if(scn != nullptr) {
+                Scene::Change(std::shared_ptr<Scene::Base>(scn));
+                if(g_scene_cycle.log != nullptr) {
+                    std::fprintf(g_scene_cycle.log, "change->%s live=%u left=%d\n", nm,
+                                 NativeSkinnedRegistry::ActiveCount(), g_scene_cycle.left - 1);
+                    std::fflush(g_scene_cycle.log);
+                }
+                g_scene_cycle.to_in     = !g_scene_cycle.to_in;
+                g_scene_cycle.left     -= 1;
+                if(g_scene_cycle.left <= 0) {
+                    g_scene_cycle.armed = false;
+                    if(g_scene_cycle.log != nullptr) {
+                        std::fprintf(g_scene_cycle.log, "cycle done live=%u\n",
+                                     NativeSkinnedRegistry::ActiveCount());
+                        std::fflush(g_scene_cycle.log);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1573,7 +1631,7 @@ ObjectPtr Scene::PickObject(int x, int y)
 
     auto vec = normalize(ray.end - ray.start) * 5.0f;
 
-    DrawCapsule3D(cast(ray.start + vec), cast(ray.end), 0.05f, 30, GetColor(255, 0, 0), GetColor(255, 0, 0), TRUE);
+    DebugDraw3D::WireCapsule(cast(ray.start + vec), cast(ray.end), 0.05f, 30, GetColor(255, 0, 0), GetColor(255, 0, 0), TRUE);
 
     float     min     = FLT_MAX;
     ObjectPtr min_obj = nullptr;

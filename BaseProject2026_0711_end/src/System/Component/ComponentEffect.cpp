@@ -6,6 +6,7 @@
 #include <System/Component/ComponentEffect.h>
 #include <System/Component/ComponentTransform.h>
 #include <System/Object.h>
+#include <System/Graphics/NativeEffects.h>
 #include <unordered_map>
 
 namespace {
@@ -72,6 +73,21 @@ void ComponentEffect::Load(std::string_view path)
     effect_status_.off(EffectBit::ErrorFileNotFound);
 
     path_ = path;
+
+    // E1 native path: effects are driven by a native preset (no .efk/.efkefc
+    // file is read). The file-existence gate is skipped because the definition
+    // comes from the native preset table, not the asset.
+    if(NativeEffects::Enabled()) {
+        auto cached = exist_effects_resource_.find(path_);
+        if(cached != exist_effects_resource_.end())
+            effect_handle_ = cached->second;
+        else {
+            effect_handle_ = NativeEffects::LoadPreset(std::string(path_));
+            exist_effects_resource_[path_] = effect_handle_;
+        }
+        effect_status_.on(EffectBit::Initialized);
+        return;
+    }
 
     // ファイルが存在しているか?
     if(!HelperLib::File::CheckFileExistence(path_)) {
@@ -333,6 +349,21 @@ void ComponentEffect::Play(bool loop)
     float* matz = (float*)mat.f32_128_0;
     float  pos[3], rot[3], scale[3];
     DecomposeMatrixToComponents(matz, pos, rot, scale);
+
+    // E1 native: spawn a one-shot burst at the effect object's world position.
+    // No .efkefc is read; the burst geometry/particles come from the native
+    // preset resolved in Load(). The effect object then self-releases normally
+    // (its Exit calls Stop, which ends the emitter), while the burst particles
+    // live on in ParticleManager until they expire.
+    if(NativeEffects::Enabled()) {
+        matrix wm   = GetOwner()->GetMatrix();
+        float* wmz  = (float*)wm.f32_128_0;
+        float  wp[3], wr[3], ws[3];
+        DecomposeMatrixToComponents(wmz, wp, wr, ws);
+        effect_play_handle_ = NativeEffects::Play(effect_handle_,
+            DirectX::XMFLOAT3(wp[0], wp[1], wp[2]), ws[0]);
+        return;
+    }
 
     SetPosPlayingEffekseer3DEffect(effect_play_handle_, pos[0], pos[1], pos[2]);
     SetScalePlayingEffekseer3DEffect(effect_play_handle_, scale[0], scale[1], scale[2]);
