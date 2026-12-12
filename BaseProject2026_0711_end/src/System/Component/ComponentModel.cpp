@@ -77,7 +77,8 @@ void ComponentModel::Load(std::string_view path)
     path_ = path;
 
     // ファイルが存在しているか?
-    if(!HelperLib::File::CheckFileExistence(path_)) {
+    mv1_missing_ = !HelperLib::File::CheckFileExistence(path_);
+    if(mv1_missing_) {
         // E4 Phase1 (FBX-first): the .mv1 is absent. If the native path is on
         // and this model has no animations, register the .fbx sibling directly
         // so a static mesh renders without any .mv1 (e.g. WoodenCrate). This
@@ -132,6 +133,18 @@ void ComponentModel::Init()
 void ComponentModel::Update()
 {
     float delta = GetDeltaTime();
+
+    // Phase 2-B: FBX-only skinned (no .mv1): the native controller IS the
+    // animation logic source (no DxLib Animation to mirror). Advance it and
+    // track playback time; Draw reads the palette built here.
+    if(fbx_only_skinned_) {
+        if(native_skinned_id_ != 0) {
+            if(NativeSkinnedRegistry::IsPlaying(native_skinned_id_))
+                animation_time_ += delta;
+            NativeSkinnedRegistry::Update(native_skinned_id_, delta);
+        }
+        return;
+    }
 
     // モデルが存在しているならばTransform設定を行う
     if(IsValid()) {
@@ -192,6 +205,18 @@ void ComponentModel::Draw()
         return;
     }
 
+    // Phase 2-B: FBX-only skinned draw queueing (no .mv1, no DxLib draw).
+    // Checked before the Initialized gate: the native path never sets it.
+    // Registration failure => id 0 => falls through to the gate => no draw.
+    if(fbx_only_skinned_ && native_skinned_id_ != 0) {
+        if(GetStatus(Component::StatusBit::NoDraw))
+            return;
+        // Invincibility blink hides all meshes (draw_meshes_ empty); skip the native draw like the MV1 path does.
+        if(!draw_meshes_.empty())
+            NativeSkinnedRegistry::Add(native_skinned_id_, GetWorldMatrix());
+        return;
+    }
+
     if(!model_status_.is(ModelBit::Initialized))
         return;
 
@@ -204,7 +229,9 @@ void ComponentModel::Draw()
 
     // E4-B: native skinned draw queueing (DxLib MV1 draw fully skipped).
     if(native_skinned_id_ != 0) {
-        NativeSkinnedRegistry::Add(native_skinned_id_, GetWorldMatrix());
+        // Invincibility blink hides all meshes (draw_meshes_ empty); skip the native draw like the MV1 path does.
+        if(!draw_meshes_.empty())
+            NativeSkinnedRegistry::Add(native_skinned_id_, GetWorldMatrix());
         return;
     }
 
@@ -579,6 +606,23 @@ ComponentModelPtr ComponentModel::SetAnimation(const std::vector<Animation::Desc
             native_skinned_id_ = NativeSkinnedRegistry::TryRegister(path_, *(model_.get()), refs);
         }
     }
+    else if(mv1_missing_ && NativeSkinnedRegistry::Enabled() && native_skinned_id_ == 0) {
+        // Phase 2-B (FBX-only skinned): the .mv1 asset is absent. Register the
+        // native skinned instance with mv1_handle 0: mesh + clips come from
+        // the .fbx siblings, calibration from the per-model measured config.
+        // No DxLib Animation is created - the native controller is the logic
+        // source. Registration failure is logged by the registry (clear
+        // reason); the model then skips draw (no MV1-handle-0 fallback).
+        animations_desc_ = anims;
+
+        std::vector<std::pair<std::string, std::string>> refs;
+        refs.reserve(animations_desc_.size());
+        for(const auto& d : animations_desc_)
+            refs.emplace_back(d.name_, d.file_path_);
+        native_skinned_id_ = NativeSkinnedRegistry::TryRegister(path_, 0, refs);
+        if(native_skinned_id_ != 0)
+            fbx_only_skinned_ = true;
+    }
 
     return std::dynamic_pointer_cast<ComponentModel>(shared_from_this());
 }
@@ -593,6 +637,17 @@ void ComponentModel::PlayAnimationNoSame(std::string_view name, bool loop, float
 
 void ComponentModel::PlayAnimation(std::string_view name, bool loop, float blend_time, float start_time)
 {
+    // Phase 2-B: FBX-only skinned - the native controller is the logic source.
+    // Same clip/loop/blend/start semantics as the DxLib path below.
+    if(fbx_only_skinned_ && native_skinned_id_ != 0) {
+        current_animation_name_ = name;
+        animation_time_         = 0.0f;
+        native_synced_anim_     = std::string(name);
+        NativeSkinnedRegistry::SetClip(native_skinned_id_, native_synced_anim_.c_str(), start_time, blend_time);
+        NativeSkinnedRegistry::SetLoop(native_skinned_id_, loop);
+        return;
+    }
+
     if(animation_) {
         animation_->play(name, loop, blend_time, start_time);
         current_animation_name_ = name;
@@ -611,6 +666,11 @@ void ComponentModel::PlayAnimation(std::string_view name, bool loop, float blend
 
 void ComponentModel::PlayAnimationEx(std::string_view name, std::string_view node, bool loop, float blend_time, float start_time)
 {
+    // Phase 2-B: FBX-only skinned has no DxLib Animation/modifier support
+    // (documented scope); Ex playback stays MV1/DxLib-only.
+    if(fbx_only_skinned_)
+        return;
+
     if(!animation_modifier_.contains(node.data())) {
         // 登録されていない場合
         int frame_index                  = DxLib::MV1SearchFrame(*model_, node.data());    // 分割ポイント
@@ -624,6 +684,9 @@ void ComponentModel::PlayAnimationEx(std::string_view name, std::string_view nod
 
 bool ComponentModel::IsPlaying()
 {
+    if(fbx_only_skinned_ && native_skinned_id_ != 0)
+        return NativeSkinnedRegistry::IsPlaying(native_skinned_id_);
+
     if(animation_)
         return animation_->isPlaying();
 
@@ -640,12 +703,20 @@ bool ComponentModel::IsExPlaying(std::string_view node)
 
 void ComponentModel::PlayPause(bool is_pause)
 {
+    if(fbx_only_skinned_ && native_skinned_id_ != 0) {
+        NativeSkinnedRegistry::SetPlaying(native_skinned_id_, !is_pause);
+        return;
+    }
+
     if(animation_)
         animation_->pause(is_pause);
 }
 
 bool ComponentModel::IsPaused()
 {
+    if(fbx_only_skinned_ && native_skinned_id_ != 0)
+        return NativeSkinnedRegistry::IsPaused(native_skinned_id_);
+
     if(animation_)
         return animation_->isPaused();
 
@@ -654,6 +725,9 @@ bool ComponentModel::IsPaused()
 
 bool ComponentModel::IsAnimationValid()
 {
+    if(fbx_only_skinned_ && native_skinned_id_ != 0)
+        return true;
+
     if(animation_)
         return animation_->isValid();
 

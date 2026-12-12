@@ -345,6 +345,12 @@ private:
     unsigned       native_skinned_id_  = 0;
     std::string    native_synced_anim_;    //!< last anim name mirrored to native
 
+    // Phase 2-B: FBX-only skinned model (no .mv1 asset). The native skinned
+    // instance is the draw + animation source; no DxLib Animation exists and
+    // the MV1 fallback is never used. mv1_missing_ is a Load-time fact.
+    bool           fbx_only_skinned_   = false;
+    bool           mv1_missing_        = false;
+
     //--------------------------------------------------------------------
     //! @name アタッチ処理
     //--------------------------------------------------------------------

@@ -38,7 +38,9 @@ bool Enabled();
 
 //! @brief register an animated model instance for native draw.
 //! @param mv1_path  engine model path (e.g. ".../Player1.mv1")
-//! @param mv1_handle initialized DxLib MV1 handle (for size/position calibration)
+//! @param mv1_handle initialized DxLib MV1 handle (for size/position calibration);
+//!                  <=0 = FBX-only (Phase 2-B): no MV1 asset, calibration from
+//!                  the per-model measured config instead of an MV1 mesh
 //! @param anims     (game name, mv1 anim path) pairs from Animation::Desc
 //! @return instance id (0 = keep DxLib path; reason is logged)
 unsigned TryRegister(const std::string& mv1_path, int mv1_handle,
@@ -60,6 +62,13 @@ unsigned ActiveCount();
 void SetClip(unsigned id, const char* name, float start_time, float blend_time = 0.0f);
 void SetLoop(unsigned id, bool loop);
 void SetPlaying(unsigned id, bool playing);
+
+//! @brief Phase 2-B (FBX-only): playback state from the native controller.
+//!        With no DxLib Animation the controller IS the animation logic
+//!        source, so ComponentModel queries these instead of Animation.
+//!        Same meaning as Animation::isPlaying()/isPaused(). Stale id = false.
+bool IsPlaying(unsigned id);
+bool IsPaused(unsigned id);
 
 //! @brief mirror: advance this instance's controller (called from Update).
 void Update(unsigned id, float dt);

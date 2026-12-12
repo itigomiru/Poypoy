@@ -122,6 +122,28 @@ bool mv1AABB(int mv1_handle, XMFLOAT3& mn, XMFLOAT3& mx)
     return found;
 }
 
+//! @brief Per-model FBX-only calibration (Phase 2-B). Measured from the MV1
+//!        path (Phase 2-A): the exact values the MV1 reference-mesh calibration
+//!        would produce for this model. scale = uniform fit->MV1 scale,
+//!        center = MV1-space AABB center. Keyed by the engine model path (the
+//!        .mv1 path the game requests). Models without an entry cannot
+//!        register FBX-only (clear failure log; never a guess, never another
+//!        model's values).
+struct FbxCalib {
+    float scale;
+    float cx, cy, cz;
+};
+
+const FbxCalib* FindFbxCalibration(const std::string& mv1_path)
+{
+    static const std::map<std::string, FbxCalib> table = {
+        // Player1 (shared by Player/NPC/Dummy): Phase 2-A measured values.
+        { "data/Game/Models/Player/Player1.mv1", { 115.2493f, 0.000f, 98.529f, 7.214f } },
+    };
+    auto it = table.find(mv1_path);
+    return it != table.end() ? &it->second : nullptr;
+}
+
 struct Asset {
     SkinnedMesh mesh;
     std::map<std::string, unsigned> clipByName;    // game anim name -> clip idx
@@ -248,8 +270,13 @@ unsigned ActiveCount()
 unsigned TryRegister(const std::string& mv1_path, int mv1_handle,
                      const std::vector<std::pair<std::string, std::string>>& anims)
 {
-    if(!g_flag || mv1_handle <= 0 || anims.empty())
+    if(!g_flag || anims.empty())
         return 0;
+    // Phase 2-B (FBX-only): mv1_handle <= 0 = no MV1 asset. Mesh + clips come
+    // from the .fbx siblings as before; calibration comes from the per-model
+    // measured config (FindFbxCalibration) instead of an MV1 reference mesh.
+    // The MV1-present path (mv1_handle > 0) is unchanged.
+    const bool fbx_only = (mv1_handle <= 0);
 
     Asset* asset = nullptr;
     bool   fresh = false;
@@ -361,12 +388,6 @@ unsigned TryRegister(const std::string& mv1_path, int mv1_handle,
             fmn.x = (std::min)(fmn.x, q.x); fmn.y = (std::min)(fmn.y, q.y); fmn.z = (std::min)(fmn.z, q.z);
             fmx.x = (std::max)(fmx.x, q.x); fmx.y = (std::max)(fmx.y, q.y); fmx.z = (std::max)(fmx.z, q.z);
         }
-        XMFLOAT3 mmn, mmx;
-        if(!mv1AABB(mv1_handle, mmn, mmx)) {
-            slog("skip %s: mv1 reference mesh unavailable (calibration)\n", mv1_path.c_str());
-            delete asset;
-            return 0;
-        }
         XMFLOAT3 fs(fmx.x - fmn.x, fmx.y - fmn.y, fmx.z - fmn.z);
         // MV1 space is engine space. Assimp hands over mesh vertices in the
         // FBX exporter's up-axis convention (these Mixamo rigs export Z-up:
@@ -375,20 +396,52 @@ unsigned TryRegister(const std::string& mv1_path, int mv1_handle,
         // Fold the same swap into calibration ONLY (probe chain untouched).
         // (x,y,z) -> (x,z,-y): Blender "-90deg X" axis conversion.
         XMFLOAT3 fs2(fs.x, fs.z, fs.y);
-        XMFLOAT3 ms(mmx.x - mmn.x, mmx.y - mmn.y, mmx.z - mmn.z);
+        XMFLOAT3 ms, mc;
         float r[3] = { 1.0f, 1.0f, 1.0f };
-        if(std::abs(fs2.x) > 1e-3f && std::abs(ms.x) > 1e-3f) r[0] = ms.x / fs2.x;
-        if(std::abs(fs2.y) > 1e-3f && std::abs(ms.y) > 1e-3f) r[1] = ms.y / fs2.y;
-        if(std::abs(fs2.z) > 1e-3f && std::abs(ms.z) > 1e-3f) r[2] = ms.z / fs2.z;
-        // Aspect check only: uniform fit + MV1 mismatch >2% = asset question.
+        if(fbx_only) {
+            // Phase 2-B (FBX-only): calibration from the per-model measured
+            // config (Phase 2-A values), NOT from an MV1 reference mesh. Same
+            // formula and matrix order as the MV1 path below; the config is
+            // per-model. Missing/invalid = clear failure, never a guess.
+            const FbxCalib* cfg = FindFbxCalibration(mv1_path);
+            if(cfg == nullptr) {
+                slog("FBX-ONLY FAIL %s: no calibration config -> registration failed\n", mv1_path.c_str());
+                delete asset;
+                return 0;
+            }
+            if(!(cfg->scale > 0.0f) || !std::isfinite(cfg->scale) ||
+               !std::isfinite(cfg->cx) || !std::isfinite(cfg->cy) || !std::isfinite(cfg->cz)) {
+                slog("FBX-ONLY FAIL %s: invalid calibration config scale=%.4f center=(%.3f,%.3f,%.3f)\n",
+                     mv1_path.c_str(), cfg->scale, cfg->cx, cfg->cy, cfg->cz);
+                delete asset;
+                return 0;
+            }
+            r[0] = r[1] = r[2] = cfg->scale;
+            mc = XMFLOAT3(cfg->cx, cfg->cy, cfg->cz);
+            ms = XMFLOAT3(r[0] * fs2.x, r[1] * fs2.y, r[2] * fs2.z);    // implied MV1 size (log only)
+        }
+        else {
+            XMFLOAT3 mmn, mmx;
+            if(!mv1AABB(mv1_handle, mmn, mmx)) {
+                slog("skip %s: mv1 reference mesh unavailable (calibration)\n", mv1_path.c_str());
+                delete asset;
+                return 0;
+            }
+            ms = XMFLOAT3(mmx.x - mmn.x, mmx.y - mmn.y, mmx.z - mmn.z);
+            mc = XMFLOAT3((mmn.x + mmx.x) * 0.5f, (mmn.y + mmx.y) * 0.5f, (mmn.z + mmx.z) * 0.5f);
+            if(std::abs(fs2.x) > 1e-3f && std::abs(ms.x) > 1e-3f) r[0] = ms.x / fs2.x;
+            if(std::abs(fs2.y) > 1e-3f && std::abs(ms.y) > 1e-3f) r[1] = ms.y / fs2.y;
+            if(std::abs(fs2.z) > 1e-3f && std::abs(ms.z) > 1e-3f) r[2] = ms.z / fs2.z;
+        }
+        // Aspect check only: uniform fit + target mismatch >2% = asset question.
+        // (FBX-only uses a uniform config scale, so dev is always 0 here.)
         float rmean = (r[0] + r[1] + r[2]) * (1.0f / 3.0f);
         if(rmean > 1e-6f) {
             float dev = (std::max)({std::abs(r[0] - rmean), std::abs(r[1] - rmean), std::abs(r[2] - rmean)}) / rmean;
             if(dev > 0.02f)
                 slog("WARNING %s: per-axis fit ratio deviates %.1f%% (%.4f/%.4f/%.4f)\n",
-                     mv1_path.c_str(), dev * 100.0f, r[0], r[1], r[2]);
+                      mv1_path.c_str(), dev * 100.0f, r[0], r[1], r[2]);
         }
-        XMFLOAT3 mc((mmn.x + mmx.x) * 0.5f, (mmn.y + mmx.y) * 0.5f, (mmn.z + mmx.z) * 0.5f);
         static const XMFLOAT4X4 g_swapYz(1.0f, 0.0f, 0.0f, 0.0f,
                                          0.0f, 0.0f, -1.0f, 0.0f,
                                          0.0f, 1.0f, 0.0f, 0.0f,
@@ -500,6 +553,22 @@ void Update(unsigned id, float dt)
     Instance* inst = lookup(id);
     if(inst != nullptr)
         inst->ctl.Update(dt);
+}
+
+//! @brief Phase 2-B (FBX-only): playback state from the native controller.
+//!        With no DxLib Animation the controller IS the animation logic
+//!        source, so ComponentModel queries these instead of Animation.
+//!        Same meaning as Animation::isPlaying()/isPaused(). Stale id = false.
+bool IsPlaying(unsigned id)
+{
+    Instance* inst = lookup(id);
+    return inst != nullptr && inst->ctl.IsPlaying();
+}
+
+bool IsPaused(unsigned id)
+{
+    Instance* inst = lookup(id);
+    return inst != nullptr && !inst->ctl.IsPlaying();
 }
 
 void Add(unsigned id, const matrix& world)
