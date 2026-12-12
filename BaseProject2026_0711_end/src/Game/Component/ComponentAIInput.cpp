@@ -227,7 +227,8 @@ bool ComponentAIInput::IsCarrying() const
         return false;
 
     auto pick_up = owner->GetComponent<ComponentPickUp>();
-    return pick_up && pick_up->GetIsPickup();
+    // develop側は is_pickup_ 廃止・状態遷移(PickUpState)になったため保持判定を状態で行う
+    return pick_up && pick_up->GetState() == ComponentPickUp::PickUpState::Holding;
 }
 
 ObjectPtr ComponentAIInput::SearchPickupItem(float3& out_dir, float& out_distance) const
