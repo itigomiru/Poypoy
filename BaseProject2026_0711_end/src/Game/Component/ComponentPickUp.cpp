@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "ComponentPickUp.h"
+#include <Game/Component/ComponentInput.h>
 #include <Game/PoyPoy_Throwable.h>
 #include <Game/PoyPoy_Character.h>
 #include <System/Component/ComponentModel.h>
@@ -88,9 +89,13 @@ void ComponentPickUp::Update()
 {
     __super::Update();
 
+    // 入力の出所は操作タイプ(Player/AI)で切り替わります
+    // 押下状態もアクションキーも ComponentInput 経由で読みます(Player/AI共通)
+    auto input = ComponentInput::Get(GetOwner());
+
     switch(state_) {
     case PickUpState::None:
-        if(Input::IsKeyDown(key_action_) && throwable_obj_ && can_pickUp_) {
+        if(input->IsKeyDown(input->GetActionKey()) && throwable_obj_ && can_pickUp_) {
             ExecutePickUp();
             state_ = PickUpState::Holding;
         }
@@ -106,7 +111,7 @@ void ComponentPickUp::Update()
                 break;
             }
         }
-        if(Input::IsKeyDown(key_action_)) {
+        if(input->IsKeyDown(input->GetActionKey())) {
             ExecuteThrow();
             state_ = PickUpState::None;
         }
