@@ -65,7 +65,9 @@ private:
 
     ObjectPtr SearchTarget();
     ObjectPtr SearchPickupItem(float3& out_dir, float& out_distance) const;
+    ObjectPtr GetPickupItem();
     bool      IsCarrying() const;
+    bool      IsTargetValid() const;
     bool      HandlePickup(std::vector<int>& presses);
     float3    GetFrontVector() const;
     float3    GetTargetDirection(const ObjectPtr& target, float& distance) const;
@@ -74,17 +76,21 @@ private:
     static const char* ActionName(Action action);
 
     Action action_ = Action::Idle;
+    bool   was_carrying_ = false; //!< 前フレームの所持状態(拾得直後のポーズ検知用)
 
     u32 throw_left_ = 0;       //!< 投擲クールダウン残フレーム
     u32 skill_left_  = 0;    //!< スキルクールダウン残フレーム
     u32 defend_left_ = 0;    //!< 防御継続残フレーム
     u32 dodge_left_  = 0;    //!< 回避継続残フレーム
+    u32 pickup_pause_left_ = 0; //!< 拾得後ポーズ残フレーム
+    u32 throw_pause_left_  = 0; //!< 投擲後ポーズ残フレーム
 
     float3 dodge_dir_ = {0, 0, 0};    //!< 回避の横移動方向
 
-    std::mt19937 rng_ = std::mt19937(std::random_device{}());
+    mutable std::mt19937 rng_ = std::mt19937(std::random_device{}());
 
     ObjectWeakPtr target_;
+    ObjectWeakPtr pickup_item_;    //!< 拾い対象として確保中の物(未確保なら null)
 
     // IdleWalk が無いオーナー用の移動キー(ある場合は IdleWalk のキーが正)
     int key_up_    = KEY_INPUT_W;
@@ -100,6 +106,7 @@ private:
     float min_distance_ = 4.0f;     //!< これ以上近づかない距離
     float skill_range_  = 12.0f;    //!< スキル可能距離
     float throw_range_  = 14.0f;    //!< 手持ちの物をプレイヤーへ投擲する距離
+    float throw_min_distance_ = 8.0f; //!< 投擲の最小距離(これより近いと投げ物がターゲットを越えて飛び当たらない)
 
     u32 throw_cd_min_ = 60;     //!< 投擲間隔の最小(フレーム)
     u32 throw_cd_max_ = 180;    //!< 投擲間隔の最大(フレーム)
@@ -108,6 +115,10 @@ private:
     float pickup_range_        = 12.0f;    //!< この距離で拾得キーを押す
     float pickup_search_range_ = 40.0f;    //!< 拾える物の索敵距離
     u32   pickup_cooldown_     = 30;       //!< 拾得キーの再押下間隔(フレーム)
+    u32   pickup_pause_min_    = 30;       //!< 拾得後ポーズの最小(フレーム)
+    u32   pickup_pause_max_    = 90;       //!< 拾得後ポーズの最大(フレーム)
+    u32   throw_pause_min_     = 30;       //!< 投擲後ポーズの最小(フレーム)
+    u32   throw_pause_max_     = 90;       //!< 投擲後ポーズの最大(フレーム)
 
     u32 pickup_left_ = 0;    //!< 拾得キークールダウン残フレーム
 

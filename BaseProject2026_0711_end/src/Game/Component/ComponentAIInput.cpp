@@ -5,6 +5,7 @@
 #include <Game/Component/ComponentAIInput.h>
 #include <Game/PoyPoy_Player.h>
 #include <Game/PoyPoy_ThrowableObject.h>
+#include <Game/PoyPoy_Throwable.h>
 #include "ComponentPickUp.h"
 #include "ComponentStateIdleWalk.h"
 
@@ -32,13 +33,6 @@ void ComponentAIInput::PreUpdate()
     if(!GetStatus(StatusBit::Enable))
         return;
 
-    // ターゲットを取得(いなければ再検索)
-    auto target = GetTarget();
-    if(!target) {
-        target  = SearchTarget();
-        target_ = target;
-    }
-
     // クールダウンを減少させる
     if(throw_left_ > 0)
         throw_left_--;
@@ -50,6 +44,40 @@ void ComponentAIInput::PreUpdate()
         dodge_left_--;
     if(pickup_left_ > 0)
         pickup_left_--;
+
+    // 投擲後ポーズ中: 仮想キーを出力せず立ち止まる(idle)。明けたらターゲットを再選定して行動へ進む
+    if(throw_pause_left_ > 0) {
+        --throw_pause_left_;
+        action_ = Action::Idle;
+        UpdateKeys({});
+        if(throw_pause_left_ == 0)
+            target_ = SearchTarget();    // ポーズ明け: ランダム再選定
+        return;
+    }
+
+    // 拾得直後を検知する(IsCarrying() が false→true になったフレームでポーズを始める)
+    bool carrying = IsCarrying();
+    if(carrying && !was_carrying_) {
+        std::uniform_int_distribution<u32> pause_dist(pickup_pause_min_, pickup_pause_max_);
+        pickup_pause_left_ = pause_dist(rng_);
+    }
+    was_carrying_ = carrying;
+
+    // 拾得後ポーズ中: 仮想キーを出力せず立ち止まる(idle)。明けたらターゲットを再選定して行動へ進む
+    if(pickup_pause_left_ > 0) {
+        --pickup_pause_left_;
+        action_ = Action::Idle;
+        UpdateKeys({});
+        if(pickup_pause_left_ == 0)
+            target_ = SearchTarget();    // ポーズ明け: ランダム再選定
+        return;
+    }
+
+    // ターゲットを取得(無効なら再選定)
+    if(!IsTargetValid()) {
+        target_ = SearchTarget();
+    }
+    auto target = GetTarget();
 
     // このフレームに押下する仮想キーのリスト
     std::vector<int> presses;
@@ -79,7 +107,7 @@ void ComponentAIInput::PreUpdate()
                 std::uniform_int_distribution<u32> percent(0, 99);
                 if(key_defend_ != 0 && percent(rng_) < defend_percent_)
                     defend_left_ = defend_frames_;
-                if(percent(rng_) < dodge_percent_) {
+                if(key_dodge_ != 0 && percent(rng_) < dodge_percent_) {
                     dodge_left_ = dodge_frames_;
                     float3 side = cross(to_target, {0, 1, 0});
                     dodge_dir_  = percent(rng_) < 50 ? side : -side;
@@ -87,20 +115,35 @@ void ComponentAIInput::PreUpdate()
             }
 
             if(IsCarrying()) {
-                // 拾得中: プレイヤーに接近し、投擲距離で正面を向いた瞬間に
-                // ランダムな間隔で action キー(= 持ち上げ・投げと同じキー)を押して投げる
-                if(action_key_ != 0 && throw_left_ == 0 && distance <= throw_range_ && is_front) {
+                // 投擲位置(投擲距離内かつ近すぎず、正面を向いている)を確保できているか
+                // 近すぎると投げ物がターゲットを越えて飛び当たらないため、最小距離以上を要求する
+                bool in_throw_spot = (distance >= throw_min_distance_ && distance <= throw_range_ && is_front);
+
+                if(action_key_ != 0 && throw_left_ == 0 && in_throw_spot) {
+                    // 投擲位置・クールダウン明け: ランダムな間隔で action キー(= 持ち上げ・投げと同じキー)を押して投げる
                     action_ = Action::Throw;
                     presses.push_back(action_key_);
 
                     std::uniform_int_distribution<u32> interval(throw_cd_min_, throw_cd_max_);
                     throw_left_ = interval(rng_);
+
+                    // 投擲後: 一定時間停止してから次の行動へ進む(ポーズ明けにターゲットを再選定)
+                    std::uniform_int_distribution<u32> pause_dist(throw_pause_min_, throw_pause_max_);
+                    throw_pause_left_ = pause_dist(rng_);
                 }
-                else {
-                    // まだ遠い / 正面を向いていない / クール中:
-                    // 歩いてプレイヤーの方を向けさせる(IdleWalk が回転する)
+                else if(distance < throw_min_distance_) {
+                    // 近すぎる: 投擲距離まで下がる(後退)して投げる
+                    action_ = Action::Retreat;
+                    AddMoveKeys(presses, -to_target);
+                }
+                else if(!in_throw_spot && distance > min_distance_) {
+                    // 投擲位置まで接近(正面を向いていない場合も接近して向きを合わせる)
                     action_ = Action::Approach;
                     AddMoveKeys(presses, to_target);
+                }
+                else {
+                    // 投擲位置を確保済み(クールダウン中): 距離を維持して投擲を待つ
+                    action_ = Action::Idle;
                 }
             }
             else if(HandlePickup(presses)) {
@@ -118,9 +161,8 @@ void ComponentAIInput::PreUpdate()
                 AddMoveKeys(presses, -to_target);
             }
             else {
-                // 遠い: 接近
-                action_ = Action::Approach;
-                AddMoveKeys(presses, to_target);
+                // 拾える物がなく近すぎでもない: 物待機(手ぶらのままターゲットへ走って行かない)
+                action_ = Action::Idle;
             }
         }
     }
@@ -187,37 +229,26 @@ ObjectPtr ComponentAIInput::SearchTarget()
     if(!owner)
         return nullptr;
 
-    // 一番近いキャラをターゲットにする
-    // 人間(Player操作)のキャラを優先する。AI同士でも動くよう、人間がいない場合は
-    // 他のキャラにフォールバックする
-    auto find_nearest = [this, &owner](bool player_only) -> ObjectPtr {
-        ObjectPtr best;
-        float     best_distance = std::numeric_limits<float>::max();
+    // ターゲットになる敵キャラを候補に集める(自分自身は除く)
+    std::vector<ObjectPtr> candidates;
 
-        for(auto& character : Scene::Object::GetArray<PoyPoy::Player>()) {
-            if(!character || character.get() == owner.get())
-                continue;
-            if(player_only && character->GetControlType() != ControlType::Player)
-                continue;
+    for(auto& character : Scene::Object::GetArray<PoyPoy::Player>()) {
+        if(!character || character.get() == owner.get())
+            continue;
 
-            float3 dir = character->GetWorldTranslate() - owner->GetWorldTranslate();
-            dir.y      = 0.0f;
+        // 死亡キャラは狙わない
+        if(!character->IsAlive())
+            continue;
 
-            float distance = (float)length(dir);
-            if(distance < best_distance) {
-                best_distance = distance;
-                best          = character;
-            }
-        }
+        candidates.push_back(character);
+    }
 
-        return best;
-    };
+    if(candidates.empty())
+        return nullptr;
 
-    auto target = find_nearest(true);
-    if(!target)
-        target = find_nearest(false);
-
-    return target;
+    // 候補からランダムに一つ選ぶ
+    std::uniform_int_distribution<size_t> pick(0, candidates.size() - 1);
+    return candidates[pick(rng_)];
 }
 
 bool ComponentAIInput::IsCarrying() const
@@ -231,6 +262,19 @@ bool ComponentAIInput::IsCarrying() const
     return pick_up && pick_up->GetState() == ComponentPickUp::PickUpState::Holding;
 }
 
+bool ComponentAIInput::IsTargetValid() const
+{
+    auto target = GetTarget();
+    if(!target)
+        return false;
+
+    // 死亡キャラはターゲットとして無効(削除済みなら lock できない)
+    if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(target))
+        return character->IsAlive();
+
+    return true;
+}
+
 ObjectPtr ComponentAIInput::SearchPickupItem(float3& out_dir, float& out_distance) const
 {
     out_dir      = {0, 0, 0};
@@ -240,37 +284,59 @@ ObjectPtr ComponentAIInput::SearchPickupItem(float3& out_dir, float& out_distanc
     if(!owner)
         return nullptr;
 
-    // 誰も持っていない(AttachModel が付いていない)一番近い物を拾い対象にする
-    ObjectPtr best;
-    float3    best_dir{0, 0, 0};
-    float     best_distance = std::numeric_limits<float>::max();
+    // 誰も持っていない投げ物を候補に集める
+    // ThrowableObject だと Rock/Crate(Throwable直結) が漏れるため基底 Throwable で全種を対象にする
+    std::vector<ObjectPtr> candidates;
+    std::vector<float3>    dirs;
 
-    for(auto& item : Scene::Object::GetArray<PoyPoy::ThrowableObject>()) {
+    for(auto& item : Scene::Object::GetArray<PoyPoy::Throwable>()) {
         if(!item || item.get() == owner.get())
             continue;
 
-        // 誰かが運搬中の物は対象外
-        if(item->GetComponent<ComponentAttachModel>())
+        // 誰かが所持中の物・飛翔中(投げて空中にある)の物は対象外
+        if(auto throwable = item->GetComponent<ComponentThrowable>(); throwable && (throwable->IsHeld() || throwable->IsArmed()))
             continue;
 
         float3 dir = item->GetWorldTranslate() - owner->GetWorldTranslate();
         dir.y      = 0.0f;
 
         float distance = (float)length(dir);
-        if(distance < best_distance && distance <= pickup_search_range_) {
-            best_distance = distance;
-            best_dir      = dir;
-            best          = item;
+        if(distance <= pickup_search_range_) {
+            candidates.push_back(item);
+            dirs.push_back(dir);
         }
     }
 
-    if(best && (float)length(best_dir) > 0.0f)
-        best_dir = normalize(best_dir);
+    if(candidates.empty())
+        return nullptr;
 
-    out_dir      = best_dir;
-    out_distance = best_distance;
+    // 候補からランダムに一つ選ぶ
+    std::uniform_int_distribution<size_t> pick(0, candidates.size() - 1);
+    size_t index = pick(rng_);
 
-    return best;
+    float3 dir = dirs[index];
+    out_distance = (float)length(dir);
+    if(out_distance > 0.0f)
+        dir = normalize(dir);
+
+    out_dir = dir;
+
+    return candidates[index];
+}
+
+ObjectPtr ComponentAIInput::GetPickupItem()
+{
+    // 確保済みの物がまだ拾えるか確認(且在びず所持中でなく飛翔中でなければ維持)
+    if(auto item = pickup_item_.lock()) {
+        if(auto throwable = item->GetComponent<ComponentThrowable>(); throwable && !throwable->IsHeld() && !throwable->IsArmed())
+            return item;
+    }
+
+    // 確保が無効的话ランダムに選び直す
+    float3 dir;
+    float  distance;
+    pickup_item_ = SearchPickupItem(dir, distance);
+    return pickup_item_.lock();
 }
 
 bool ComponentAIInput::HandlePickup(std::vector<int>& presses)
@@ -278,10 +344,16 @@ bool ComponentAIInput::HandlePickup(std::vector<int>& presses)
     if(IsCarrying())
         return false;
 
-    float3 to_item{0, 0, 0};
-    float  distance = 0.0f;
-    if(SearchPickupItem(to_item, distance) == nullptr)
+    // 拾い対象を確保する(既に確保且つ拾える物なら維持。無効ならランダムで選び直す)
+    ObjectPtr item = GetPickupItem();
+    if(!item)
         return false;
+
+    float3 to_item  = item->GetWorldTranslate() - GetOwner()->GetWorldTranslate();
+    to_item.y       = 0.0f;
+    float  distance = (float)length(to_item);
+    if(distance > 0.0f)
+        to_item = normalize(to_item);
 
     action_ = Action::Pickup;
 
