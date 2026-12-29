@@ -51,6 +51,12 @@
 8. ~~**night15次優先(①エフェクト本番描画=案e1)**~~ → **①実装・検証済(night16)、②実イベント経路検証済(night17)、③実ハンドラ直呼び検証済(night18・Bombのみ)**: `--native-effects`(既定OFF)+`NativeEffects`+`ComponentEffect`native分岐。night17 dev`--e12-test`(=`ComponentEffect::Object::Create`経由)でhanabi/hitを**Debug/Release実画面burst目視**、シーン遷移+rapid spamで残留なし(毎回`cycle done live=0`)・メモリ平坦。night18 `--e13-test`でB押下→live`Bomb`Spawn+**実`Bomb::Explode()`直呼び**→実爆発(hanabi)を**Debug/Release実画面で生成→減衰まで目視**(既定起動ではフック完全不活化)。**`Crate::Break`(protected+armed-gated contact callback)と`ComponentKnockback::OnKnockHit`(armed throwable直撃HitInfo要求+ApplyDamage副作用)は安全に直呼び不可=未実装(理由=CHANGELOG night18)**。次=`resources/*.png`SRV載せで外観近似／案e2 native .efkパーサ／既定Enable方針判断／dev scaffold撤去／実プレイ投擲→着弾でcrate/knockback実発火の回帰(操作自動化要)。
 9. **night15次優先(native化残存・②以降)**: ②WoodenCrate決断+対応(mv1不在→無表示。mv1用意 or FBX-first loader) ③Crystal shading強化(`--pbr-probe`基準) ④Halo統合 ⑤全体回帰。詳細=計画書「方針決定(night15)」+「### 工程e1」
 
+## ゲーム側のあとでやること(メモ)
+- 持たれている側がレバガチャ(移動ボタン連打)している間の「暴れるモーション」を入れる。今は体を左右に揺らしているだけ。
+  - 揺れの場所: `src/Game/Component/ComponentKnockback.cpp` の `UpdateHeld()`(押すたびに `shake_ = 1`)と `ApplyKnockPose()`(`shake_` で体を回す)
+  - モーションのFBXを `PoyPoy_Player.cpp` の `SetAnimation` に足し、持たれている間に再生する。`ComponentStateIdleWalk.cpp` がノックバック中に毎フレーム `idle` を再生しているので、そこも分ける
+- 魔法陣の見た目をPNGに差し替える(画像の用意待ち)。今は `src/System/Graphics/NativeCircle.cpp` のシェーダーで描いている
+
 ## 主要ファイル
 - `src/System/Graphics/GameSceneObject.h` — per-object state(Transform/Color/meshHandle/fit + skinned種別[skinHandle/anim]、WorldMatrix=fit*S*R*T、row-vector)
 - `src/System/Graphics/GameRender.h/.cpp` — 描画シーム(Draw/DrawScene、行列規約内蔵、skinned分岐はSkinnedRendererへ)
@@ -74,3 +80,10 @@
 - `src/System/Graphics/NativeTextureCache.{h,cpp}` — night28: `MaterialTextures.opacity`(AI_MATKEY_OPACITY共有読込)
 - `src/System/Graphics/NativeSkinnedRegistry.{h,cpp}` — night28: `Asset.opacity`+`DrawInto`(不透明即描画/半透明返却)+`DrawTransEntry`、dev`--dev-trans-alpha`(Player1)
 - `CHANGELOG.md` — 変更履歴
+
+## 描画機能総合監査(2026-12-16・調査のみ・コード変更なし)
+- 判定=**CONDITIONAL GO**。描画基盤(E0〜E5・night30b shadow・night30c/04-B IBL)は実装・検証済みで本編制作に移行可能。既知制限を許容する条件付き。
+- 実測(本監査・現コミット1738073): Debug/Release **0エラー**(警告5=既存RenderProbe/AssimpProbe/Jolt)。既定InGame meanLum **72.7**(PBR既定ON)・IBL ON `active=1`(全S_OK)・FPS **196.64(max:200)**基線圏内。
+- 残存制限: IBL(`--native-ibl`・既定OFF)有効時 NVIDIA `nvwgf2umx.dll`+`0x1546799` のintermittent AV **~2.3%**(OFF時0%)=ドライバレベル・UNORMで~5-7倍削減済・ゼロ化は`SampleLevel`撤去必要で不可。E3 tonemap+dbgdraw黒は凍結維持。衝突Jolt未解決(案aで回避中)。
+- NOT TESTED: GPU counter・実行時window resize/Device loss・全シーンマトリックス再実行。
+- 詳細=最終監査報告(本セッション)。ソース/設定/アセットは未変更・Game.ini復元済(hash一致)・コミットなし。
