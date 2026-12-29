@@ -2,6 +2,7 @@
 //!	@file	PoyPoy_GameOver.h
 //! @brief	PoyPoy_GameOver
 //---------------------------------------------------------------------------
+#pragma once
 #include <System/Scene.h>
 
 namespace PoyPoy {
@@ -21,9 +22,9 @@ public:
     void GUI() override;
 
 private:
-    int x_    = 20;
-    int y_    = 180;
-    int size_ = 315;
+    int x_    = 640;    //!< 見出しの中央
+    int y_    = 40;     //!< 見出しの上端
+    int size_ = 180;    //!< 見出しの文字の高さ
 };
 
 }    // namespace PoyPoy

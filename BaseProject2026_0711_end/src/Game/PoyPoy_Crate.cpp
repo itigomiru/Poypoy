@@ -9,11 +9,40 @@
 #include "PoyPoy_PowerUpItem.h"
 #include "PoyPoy_SpeedUpItem.h"
 #include "PoyPoy_HealItem.h"
+#include "PoyPoy_PsychoItem.h"
+#include "PoyPoy_GoldHeartItem.h"
+#include "PoyPoy_Bomb.h"
 #include <System/Component/ComponentCollisionSphere.h>
 #include <System/Component/ComponentEffect.h>
 #include <System/Component/ComponentModel.h>
 #include <System/Scene.h>
+#include <functional>
 #include <random>
+#include <vector>
+
+namespace {
+//! 木箱の中身1種類ぶんの設定
+struct CrateDrop
+{
+    std::function<ObjectPtr()> create;    //!< 生成関数
+    float                      weight;    //!< 出やすさ(ほかの中身との比率)
+};
+
+//! 木箱の中身一覧(増やすときはここに足す)
+const std::vector<CrateDrop>& CrateDrops()
+{
+    static const std::vector<CrateDrop> drops = {
+        {     []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::HealItem>(); }, 3.0f},
+        {  []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::SpeedUpItem>(); }, 2.0f},
+        {  []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::PowerUpItem>(); }, 2.0f},
+        {   []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::PsychoItem>(); }, 2.0f},
+        {[]() -> ObjectPtr { return Scene::Object::Create<PoyPoy::FlipInputItem>(); }, 2.0f},
+        {     []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::TimeBomb>(); }, 2.0f},
+        {[]() -> ObjectPtr { return Scene::Object::Create<PoyPoy::GoldHeartItem>(); }, 1.0f},
+    };
+    return drops;
+}
+}    // namespace
 
 namespace PoyPoy {
 //! @brief 初期化
@@ -40,6 +69,8 @@ bool Crate::Init()
     if(!GetModelPath().empty()) {
         auto mdl = AddComponent<ComponentModel>(GetModelPath());
         mdl->SetScaleAxisXYZ(GetModelScale());
+        // モデルは底面が原点なので、箱の中心がコリジョンの中心に来るよう半分下げる
+        mdl->SetTranslate({0.0f, -radius_, 0.0f});
         // 木箱モデルはテクスチャ同梱でないので木目テクスチャを差し込みで付ける
         ComponentModel::Material mat;
         mat.SetDiffuse("data/Game/Models/Items/WoodenCrate_basecolor.png");
@@ -88,16 +119,11 @@ void Crate::Break()
     // 中身アイテム出現(箱の真上に出して重力で落ちつかせるので拾える)
     // バフ・デバフアイテムは箱からのみ出現するのでここでランダムに1種類出す
     static std::mt19937 rng{std::random_device{}()};
-    std::uniform_int_distribution<int> item_dist(0, 3);
-    for(int i = 0; i < item_count_; i++) {
-        float3 item_pos = pos + float3(0.0f, 10.0f, 0.0f);
-        switch(item_dist(rng)) {
-        case 0: Scene::Object::Create<FlipInputItem>()->SetTranslate(item_pos); break;
-        case 1: Scene::Object::Create<PowerUpItem>()->SetTranslate(item_pos); break;
-        case 2: Scene::Object::Create<SpeedUpItem>()->SetTranslate(item_pos); break;
-        default: Scene::Object::Create<HealItem>()->SetTranslate(item_pos); break;
-        }
-    }
+    std::vector<float> weights;
+    for(const auto& drop : CrateDrops()) weights.push_back(drop.weight);
+    std::discrete_distribution<size_t> item_dist(weights.begin(), weights.end());
+    for(int i = 0; i < item_count_; i++)
+        CrateDrops()[item_dist(rng)].create()->SetTranslate(pos + float3(0.0f, 10.0f, 0.0f));
 
     // 破壊エフェクト(再生終了で自動消滅)
     ComponentEffect::Object::Create("data/Game/Models/Effect/hanabi.efkefc", pos, float3(0, 0, 0), float3(1.0f, 1.0f, 1.0f));

@@ -7,18 +7,6 @@
 #include "InGame.h"
 #include <System/Scene.h>
 #include <System/VectorMath.h>
-#ifdef DEBUG
-#include <fstream>
-namespace {
-//! @brief 破壊デバッグログ(一時的。原因調査用にのみ残す)
-void BreakDebugLog(const std::string& line)
-{
-    static std::ofstream log("D:/2502SG0011/Poypoy/crystal_break.log", std::ios::trunc);
-    if(log.is_open())
-        log << line << '\n', log.flush();
-}
-}    // namespace
-#endif
 
 namespace PoyPoy {
 //int randomRange(int start, int end)
@@ -88,10 +76,6 @@ void ThrowableObject::OnHit(const ComponentCollision::HitInfo& hitInfo)
     if(!attacker || !attacker->IsArmed())
         return;
 
-#ifdef DEBUG
-    BreakDebugLog(std::string("ARMED-HIT target=") + GetName().data() + " attacker=" + hitInfo.hit_collision_->GetOwner()->GetName().data() + " push_len=" + std::to_string((float)length(hitInfo.push_)));
-#endif
-
     if(auto self_throwable = GetComponent<ComponentThrowable>(); self_throwable && self_throwable->IsHeld())
         return;
 
@@ -106,10 +90,6 @@ void ThrowableObject::Break()
     if(broken_)
         return;
     broken_ = true;
-
-#ifdef DEBUG
-    BreakDebugLog(std::string("BREAK ") + GetName().data());
-#endif
 
     // いったん削除のみ(破片やエフェクトは見た目用意後にBreakをオーバーライドして追加)
     Scene::Object::Release(SharedThis());

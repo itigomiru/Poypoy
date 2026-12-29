@@ -2,6 +2,7 @@
 //!	@file	InGame.h
 //! @brief	InGame
 //---------------------------------------------------------------------------
+#pragma once
 #include <System/Scene.h>
 #include "GameManager.h"
 #include "PoyPoy_Character.h"
@@ -16,8 +17,6 @@ class Player;
 class InGame : public Scene::Base
 {
 public:
-    static constexpr int MAX_ENEMIES = 5;
-
     BP_CLASS_DECL(InGame, u8"PoyPoy::InGame");
 
     //! @brief 初期化
@@ -30,13 +29,27 @@ public:
     //! @return マッチマネージャ
     GameManager& GetGameManager() { return game_manager_; }
 
+    //! @brief 参加者数の取得
+    size_t GetParticipantCount() const { return participants_.size(); }
+
+    //! @brief 参加者のキャラクターの取得(登録順なので倒れても並びは変わらない)
+    //! @param index 参加者番号(0～)
+    //! @return キャラクター(既に倒れて消えていればnullptr)
+    CharacterPtr GetParticipant(size_t index) const { return participants_[index].character_.lock(); }
+
+    //! @brief 参加者の得点の取得(倒れた後も有効)
+    //! @param index 参加者番号(0～)
+    const MatchScore& GetParticipantScore(size_t index) const { return *participants_[index].score_; }
+
 private:
     //! @brief 対戦参加者(勝敗判定に参加するキャラクター)
     struct Participant {
         u32 id;                         //!< GameManagerのプレイヤーID
         std::string name;               //!< 結果表示用の名称
         std::weak_ptr<Character> character_;    //!< 参加キャラクター(シーン除去後はlock不可)
+        std::shared_ptr<MatchScore> score_;     //!< 得点(キャラクターと共有。消えた後も残る)
         bool reported_ = false;         //!< GameManagerへ死亡を通知済みか(二重通知防止)
+        s32  survived_ = 0;             //!< 倒れた時点で自分より先に倒れていた人数(生存中は未使用)
     };
 
     //! @brief 対戦参加者を GameManager に登録する(キャラクター生成直後に呼ぶ)
@@ -46,6 +59,13 @@ private:
 
     //! @brief 参加者の死亡を検知して GameManager へ通知する(1回のみ)
     void CheckDeaths();
+
+    //! @brief 全参加者の成績を作る(合計点の高い順)
+    std::vector<GameManager::Standing> MakeStandings() const;
+
+    //! @brief 時間切れの勝者を決める(合計点が単独で最も高い生存者)
+    //! @return 勝者ID(同点ならInvalidPlayerID=引き分け)
+    u32 ResolveTimeUp() const;
 
     //! @brief 試合終了時の処理(結果保存とGameOver遷移。多重遷移は無視)
     //! @param [in] winner_id 勝者ID(引き分けはInvalidPlayerID)

@@ -28,12 +28,23 @@ public:
         bool alive; //!< 生存しているか
     };
 
+    //! @brief 参加者1人ぶんの最終成績
+    struct Standing {
+        u32         id;              //!< プレイヤーID
+        std::string name;            //!< 表示名
+        s32         direct_points;   //!< 相手に当てた回数の点
+        s32         lucky_points;    //!< ゴールドハートの点
+        s32         round_points;    //!< 生き残った順位の点(倍率込み)
+        s32 Total() const { return direct_points + lucky_points + round_points; }
+    };
+
     //! @brief 直近の試合結果(シーン遷移を跨いで参照できるよう静的に保持する)
     struct MatchResult {
         bool        valid       = false;                    //!< 試合結果が発生したか
         u32         winner_id   = GameManager::InvalidPlayerID; //!< 勝者ID(引き分け・タイムアップ引き分けはInvalidPlayerID)
         std::string winner_name;                            //!< 勝者の表示名(勝者なしは空)
         bool        time_up     = false;                    //!< タイムアップで終了したか
+        std::vector<Standing> standings;                    //!< 全参加者の成績(合計点の高い順)
     };
 
     //! @brief 勝者なし(引き分け)やIDが見つからないことを表すプレイヤーID
@@ -92,6 +103,10 @@ public:
     //! @brief プレイヤーの死亡通知(死亡判定そのものは行わず、通知された死亡を反映するだけ)
     //! @param id 死亡したプレイヤーID
     void OnPlayerDeath(u32 id);
+
+    //! @brief 同じフレームで倒れた全員の死亡通知(全員を反映してから勝敗を判定するので、相打ちは引き分けになる)
+    //! @param ids 死亡したプレイヤーIDの一覧
+    void OnPlayersDeath(const std::vector<u32>& ids);
 
     //! @brief 毎フレームの更新(試合中のみ残り時間を減らし、0になったら時間切れ処理を行う)
     //! @param deltaTime 経過時間(秒)

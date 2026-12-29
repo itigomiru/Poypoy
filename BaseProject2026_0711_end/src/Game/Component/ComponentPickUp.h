@@ -1,52 +1,177 @@
-﻿#pragma once
+﻿//---------------------------------------------------------------------------
+//! @file   ComponentPickUp.h
+//! @brief  投げ物を拾う・持つ・投げるコンポーネント
+//---------------------------------------------------------------------------
+#pragma once
 #include "ComponentThrowable.h"
 #include <System/Scene.h>
 #include <System/Component/Component.h>
 
 USING_PTR(ComponentPickUp);
+USING_PTR(ComponentKnockback);
 
+//! @brief 投げ物を拾って頭上に持ち、投げるコンポーネント。
+//!        拾うキーを長押しすると力を溜め、離すと溜めたぶん遠くへ投げる(溜めている間は落下地点が分かる)。
+//!        投げ方は「通常」「背後投げ」「叩きつけ」の3種類で、必殺技は ComponentPsycho があるときに使える。
+//!        目の前でダウンしている相手キャラクターも、同じように持ち上げて投げられる。
 class ComponentPickUp : public Component
 {
 public:
     BP_COMPONENT_DECL(ComponentPickUp, u8"持ち上げる");
     void Update() override;
     void LateUpdate() override;
+    void Exit() override;
 
     void GUI() override;
 
-    void SetThrowableObj(ComponentThrowablePtr throwable_obj) { throwable_obj_ = throwable_obj; }
+    //! @brief 投げ方
+    enum class ThrowKind {
+        Normal,    //!< 向いている方向へ遠くに投げる
+        Behind,    //!< 振り向かずに背後へ投げる
+        Slam,      //!< 目の前の地面へ叩きつける(射程は短いが威力が上がる)
+    };
 
-    void SetCanPickUp(bool can_pickUp) { can_pickUp_ = can_pickUp; }
-    bool GetCanPickUp() const { return can_pickUp_; }
+    enum class PickUpState {
+        None,
+        PickingUp,   // 持ち上げている途中(動けない)
+        Holding,     // 持ち上げている
+        Charging,    // 投げる力を溜めている(動けない。移動キーで向きだけ変えられる)
+        Throwing,    // 投げた直後(投げアニメーション再生中。操作はできる)
+    };
 
-    //! @brief 拾得・投擲キーの設定(インスタンス単位。既定はSPACEで既存動作を維持)
+    //! @brief 拾える投げ物の候補を渡す(当たっている間、毎フレーム呼ぶ。複数あれば近い方を選ぶ)
+    //! @param throwable_obj 候補の投げ物
+    void SetThrowableObj(const ComponentThrowablePtr& throwable_obj);
+
+    //! @brief 拾得・投擲キーの設定(インスタンス単位。既定はSPACE)
     //! @param [in] key DxLibキーID(KEY_INPUT_*)
     void SetActionKey(int key) { key_action_ = key; }
 
     //! @brief 拾得・投擲キーの取得
     int GetActionKey() const { return key_action_; }
 
-    //! @brief 拾得実行(キー入力のほか、AI等の外部呼び出しにも開放)
+    //! @brief 叩きつけ・背後投げ・必殺技キーの設定
+    //! @param [in] slam   叩きつけキー
+    //! @param [in] behind 背後投げキー
+    //! @param [in] psycho 必殺技キー
+    void SetSubKeys(int slam, int behind, int psycho)
+    {
+        key_slam_   = slam;
+        key_behind_ = behind;
+        key_psycho_ = psycho;
+    }
+
+    //! @brief 拾得実行(キー入力のほか、AI等の外部呼び出しにも開放。待ち時間なしで持つ)
     void ExecutePickUp();
 
     //! @brief 投擲実行(同上)
-    void ExecuteThrow();
+    //! @param [in] kind       投げ方
+    //! @param [in] speed_rate 初速度に掛ける倍率(叩きつけには影響しない)
+    void ExecuteThrow(ThrowKind kind = ThrowKind::Normal, float speed_rate = 1.0f);
 
-    enum class PickUpState {
-        None,
-        PickingUp,   // アニメーション再生中（もつ）
-        Holding,     // 持ち上げている
-        Throwing,    // アニメーション再生中（投げる）
-    };
+    //! @brief 溜めている投げが飛ぶ道筋の取得
+    //! @param [out] point 道筋の上の位置(1.0なら落下地点。足元と同じ高さの地面)
+    //! @param [in]  rate  道筋のどこか(0.0で手を離す位置、1.0で落下地点)
+    //! @return 溜めている途中ならtrue
+    bool GetAimPoint(float3* point, float rate = 1.0f) const;
+
+    //! @brief 溜め具合の取得
+    //! @return 0.0～1.0
+    float GetChargeRate() const;
+
+    //! @brief 持っている物を投げずにその場へ落とす
+    void DropHeld();
 
     PickUpState GetState() const { return state_; }
 
+    //! @brief 今キーを押すと拾える投げ物の取得(一番近い1つだけ)
+    //! @return 拾える物が無い・持っている途中ならnullptr
+    ComponentThrowablePtr GetTarget() const { return target_.lock(); }
+
+    //! @brief 拾える投げ物を目立たせる色の設定
+    //! @param color 色(RGB 0.0～1.0)
+    void SetHighlightColor(const float3& color) { highlight_color_ = color; }
+
 private:
-    bool can_pickUp_ = false;
-    PickUpState state_ = PickUpState::None;
-    ComponentThrowablePtr throwable_obj_ = nullptr;
-    float hold_time_ = -1.0f;    //!< 保持時間上限の残り(秒。-1は無制限。0で自動で投げる)
-    int   key_action_ = KEY_INPUT_SPACE;    //!< 拾得・投擲キー(インスタンス単位。既定SPACE。ランタイム設定のみでセーブ対象外)
+    //! @brief 今持っている相手キャラクターの取得(抜け出した・消えた相手はnullptr)
+    ComponentKnockbackPtr GetHeldCharacter() const;
+
+    //! @brief 今キーを押すと掴める、ダウン中の相手の取得(投げ物の候補のほうが近ければnullptr)
+    ComponentKnockbackPtr FindDownCharacter() const;
+
+    //! @brief 今持っている投げ物の取得(壊れて消えた・奪われた物はnullptr)
+    ComponentThrowablePtr GetHeld() const;
+
+    //! @brief 投げ物を手に持っている状態か(持ち上げ途中・溜め中を含む)
+    bool IsCarrying() const;
+
+    //! @brief 今の溜め具合での初速度の倍率
+    float GetChargeSpeedRate() const;
+
+    //! @brief 候補の投げ物を手に取る
+    //! @return 取れたならtrue
+    bool TakeCandidate();
+
+    //! @brief 今キーを押すと拾える投げ物を覚えて目立たせる
+    //! @param can_pick_up 拾える状態か
+    void UpdateTarget(bool can_pick_up);
+
+    //! @brief 投げ物を持っている間だけ、両腕を挙げた姿勢にする(足は移動のアニメーションのまま)
+    void UpdateArms();
+
+    //! @brief 持っている物の下に、浮かせている魔法陣と粉を出す
+    //! @param carrying 持っているか(falseなら薄くして消す)
+    void UpdateMagic(bool carrying);
+
+    //! @brief 目の前でダウンしている相手キャラクターを持ち上げる
+    //! @return 持ち上げたならtrue
+    bool TakeCharacter();
+
+    //! @brief 持っている相手キャラクターを投げる
+    //! @param kind       投げ方
+    //! @param speed_rate 初速度に掛ける倍率
+    void ThrowCharacter(ThrowKind kind, float speed_rate);
+
+    //! @brief 投げ終わった状態にする
+    void FinishThrow();
+
+    //! @brief キャラクターが向いている水平方向の取得
+    float3 GetForward() const;
+
+    //! @brief 必殺技のエネルギーを、拾う・投げるの行動ぶん回復する
+    void RecoverPsycho();
+
+    PickUpState               state_ = PickUpState::None;
+    ComponentThrowableWeakPtr candidate_{};    //!< 拾える候補(当たっている間だけ有効。消えた物を掴まないようweak)
+    ComponentThrowableWeakPtr target_{};       //!< 今キーを押すと拾える投げ物(目立たせる対象)
+    ComponentThrowableWeakPtr held_{};         //!< 持っている投げ物(同上)
+    ComponentKnockbackWeakPtr held_character_{};              //!< 持っている相手キャラクター(同上)
+    float3                    grab_offset_ = {0, 0, 0};       //!< 掴んだ瞬間の、自分から見た相手の位置
+    float                     grab_side_   = 1.0f;            //!< 持った相手の頭が左右どちらを向くか(1.0か-1.0)
+    float                     target_angle_ = 0.0f;           //!< 掴める相手の足元に出す魔法陣の回転角(ラジアン)
+
+    float3 highlight_color_ = {1.0f, 0.9f, 0.4f};    //!< 拾える投げ物を目立たせる色
+
+    bool arms_raised_ = false;    //!< 両腕を挙げた姿勢にしているか
+
+    float3 circle_pos_   = {0.0f, 0.0f, 0.0f};    //!< 魔法陣の位置
+    float3 circle_normal_ = {0.0f, 1.0f, 0.0f};    //!< 魔法陣の面が向く方向(持っている物の方向)
+    float3 circle_side_   = {1.0f, 0.0f, 0.0f};    //!< 魔法陣の面に沿った左右の方向
+    float  circle_rate_  = 0.0f;                  //!< 魔法陣の現れ具合(0.0～1.0)
+    float  circle_solid_ = 0.0f;                  //!< 頂点に着いてから不透明になった度合い(0.0～1.0)
+    float  circle_angle_ = 0.0f;                  //!< 魔法陣の回転角(ラジアン)
+    int    dust_         = -1;                    //!< 魔法陣から出る粉の再生番号(-1は未再生)
+
+    float lift_time_  = 0.0f;     //!< 持ち上げにかかる時間(秒)
+    float lift_left_  = 0.0f;     //!< 持ち上げ終わるまでの残り(秒)
+    float throw_left_ = 0.0f;     //!< 投げアニメーションの残り(秒)
+    float charge_time_ = 0.0f;    //!< 溜めている時間(秒)
+    float hold_time_  = -1.0f;    //!< 保持時間上限の残り(秒。-1は無制限。0で自動で投げる)
+
+    int key_action_ = KEY_INPUT_SPACE;    //!< 拾得・投擲キー(インスタンス単位。ランタイム設定のみでセーブ対象外)
+    int key_slam_   = KEY_INPUT_Q;        //!< 叩きつけキー(同上)
+    int key_behind_ = KEY_INPUT_F;        //!< 背後投げキー(同上)
+    int key_psycho_ = KEY_INPUT_E;        //!< 必殺技キー(同上)
 
     //--------------------------------------------------------------------
     //! @name Cereal処理
@@ -56,4 +181,5 @@ private:
     // @param arc アーカイバ
     // @param ver バージョン
     CEREAL_SAVELOAD(arc, ver) { arc(cereal::make_nvp("Component", cereal::base_class<Component>(this))); }
+    //@}
 };

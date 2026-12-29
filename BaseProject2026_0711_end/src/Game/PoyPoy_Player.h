@@ -2,7 +2,9 @@
 //!	@file	PoyPoy_Player.h
 //! @brief	PoyPoy_Player
 //---------------------------------------------------------------------------
+#pragma once
 #include <Game/PoyPoy_Character.h>
+#include <Game/PoyPoy_MatchSetup.h>
 
 namespace PoyPoy {
 USING_PTR(Player);
@@ -17,7 +19,7 @@ public:
 
     void Update() override;
 
-    void OnHit(const ComponentCollision::HitInfo& hitInfo);
+    void OnHit(const ComponentCollision::HitInfo& hitInfo) override;
 
     //! @brief 移動入力の方向反転設定(押した方向と逆に動く。反転アイテム等の操作混乱デバフ用)
     void SetInputReversed(bool reversed);
@@ -25,13 +27,14 @@ public:
     //! @brief 移動入力の方向が反転中か
     bool IsInputReversed() const;
 
-    //! @brief 移動キーと拾得・投擲キーをプレイヤー単位で設定する(ローカル2P対応用。コンポーネント生成後に呼ぶ)
-    //! @param [in] up    移動:上キー
-    //! @param [in] down  移動:下キー
-    //! @param [in] left  移動:左キー
-    //! @param [in] right 移動:右キー
-    //! @param [in] action 拾得・投擲キー
-    void ConfigureControls(int up, int down, int left, int right, int action);
+    //! @brief 操作キーをプレイヤー単位で設定する(ローカル2P対応用。コンポーネント生成後に呼ぶ)
+    //! @param [in] keys 操作キー一式
+    void ConfigureControls(const PlayerKeys& keys);
+
+    //! @brief 選んだキャラクターの性能と必殺技を反映する(HPと必殺技エネルギーは満タンになる)
+    //! @param [in] spec   キャラクターの性能
+    //! @param [in] psycho 必殺技の種類
+    void ApplySpec(const CharacterSpec& spec, PsychoType psycho);
 
 private:
 };

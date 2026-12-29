@@ -121,6 +121,18 @@ public:
         return std::static_pointer_cast<Throwable>(SharedThis());
     }
 
+    //! @brief 拾えることが分かるように目立たせる(次に描くときだけ有効。続ける間は毎フレーム呼ぶ)
+    //! @param color 色(RGB 0.0～1.0)
+    virtual void Highlight(const float3& color);
+
+    //! @brief 魔法陣から抜け出してくる途中の見た目にする(続ける間は毎フレーム呼ぶ)
+    //! @param height 魔法陣の高さ(これより上はまだ出ていないので描かない)
+    //! @param visible 点滅で見えているか
+    virtual void SetEmerging(float height, bool visible);
+
+    //! @brief 魔法陣から抜け出し終わって、いつもの見た目に戻す
+    virtual void FinishEmerging();
+
     //! @brief 着弾で爆発し、直撃ダメージを適用しないか(爆弾など。ノックバックは通常通り)
     virtual bool ExplodesOnHit() const { return false; }
 

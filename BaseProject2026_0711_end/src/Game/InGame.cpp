@@ -9,6 +9,7 @@
 #include "PoyPoy_Dummy.h"
 #include "PoyPoy_NPC.h"
 #include "PoyPoy_Ground.h"
+#include "PoyPoy_Ring.h"
 #include "PoyPoy_Camera.h"
 #include "PoyPoy_ThrowableObject.h"
 #include "PoyPoy_UI.h"
@@ -23,6 +24,8 @@
 #include <System/Component/ComponentTransform.h>
 #include <cstdio>
 #include <cstdarg>
+#include <algorithm>
+#include <format>
 
 namespace {
 
@@ -73,10 +76,32 @@ constexpr float kT1KillIntervalSec = 1.2f;    //!< T1:ノックアウト間隔(�
 constexpr float kT1KillDamage      = 9999.0f;    //!< T1:確定殺傷量
 constexpr float kT1TimeupMatchSec  = 12.0f;    //!< T1:タイムアップモードの短縮試合時間(秒)
 
-// 参加ID: 1=Player 2=Player2 3=Dummy 4=NPC0 5=NPC1 6=NPC2 (InGame::Init の生成順)
-const u32 g_t1_seq_win[]     = {6, 5, 4, 3, 2};
-const u32 g_t1_seq_npcwin[]  = {1, 2, 3, 5, 6};
-const u32 g_t1_seq_alldraw[] = {1, 2, 3, 4, 5, 6};
+// 参加ID: 1=1P 2=2P(不参加ならNPC) 3=NPC 4=NPC (InGame::Init の生成順)
+const u32 g_t1_seq_win[]     = {4, 3, 2};
+const u32 g_t1_seq_npcwin[]  = {1, 2, 4};
+const u32 g_t1_seq_alldraw[] = {1, 2, 3, 4};
+
+//! 動かない練習用ダミーを置くか(`--with-dummy`。既定OFF。試合の参加者には数えない)
+const bool g_with_dummy = [] {
+    const wchar_t* cl = GetCommandLineW();
+    return cl != nullptr && wcsstr(cl, L"--with-dummy") != nullptr;
+}();
+
+//! 参加者の開始位置(1P/2P/NPC/NPC。カプセル半径5なので互いに離す)
+const float3 START_POSITIONS[PoyPoy::MatchSetup::PARTICIPANTS] = {
+    {-32.0f, 5.0f,   0.0f},
+    { 36.0f, 5.0f,   0.0f},
+    {  0.0f, 5.0f, -32.0f},
+    {  0.0f, 5.0f,  32.0f},
+};
+
+//! 拾える投げ物を目立たせる色(1P/2P。画面UIのプレイヤーカラーを、物の色に埋もれないよう鮮やかにした色)
+const float3 HIGHLIGHT_COLORS[PoyPoy::MatchSetup::LOCAL_PLAYERS] = {
+    {1.0f, 0.10f, 0.10f},
+    {0.10f, 0.25f, 1.0f},
+};
+
+constexpr s32 ROUND_POINT_RATE = 2;    //!< 生き残った順位の点の倍率
 
 int g_t1_kill_step  = 0;        // 現在適用中のノックアウト進行
 float g_t1_kill_time = 0.0f;    // ノックアウト間隔タイマ(秒)
@@ -165,6 +190,8 @@ bool InGame::Init()
 
     // シーン再入場時に常に新しい試合として初期化する
     game_manager_ = GameManager();
+    player1_.reset();
+    player2_.reset();
     participants_.clear();
     finished_ = false;
     GameManager::SetLastResult(GameManager::MatchResult{});
@@ -173,38 +200,33 @@ bool InGame::Init()
 
     Scene::Object::Create<Ground>();
 
-    auto player = Scene::Object::Create<Player>();
-    player->SetTranslate(float3(0, 5.0f, 0));
-    RegisterParticipant(player, "Player");
+    // ステージの外周を囲むエネルギーの壁
+    Scene::Object::Create<Ring>();
 
-    // 2P(ローカル2人プレイ)。1Pから離して-Z側に配置(カプセル半径5のため12離す)
-    auto player2 = Scene::Object::Create<Player>();
-    player2->SetName("Player2");
-    player2->SetTranslate(float3(0, 5.0f, -12.0f));
-    RegisterParticipant(player2, "Player2");
+    // 1P・2Pは選択画面の設定で参加し、空いた枠はNPCで埋める
+    const auto& entries = MatchSetup::Get().entries;
+    for(u32 i = 0; i < MatchSetup::PARTICIPANTS; ++i) {
+        if(i < MatchSetup::LOCAL_PLAYERS && entries[i].joined) {
+            auto player = Scene::Object::Create<Player>();
+            player->SetName(std::format("Player{}", i + 1));
+            player->SetTranslate(START_POSITIONS[i]);
+            player->ApplySpec(GetCharacterSpecs()[entries[i].character], entries[i].psycho);
+            RegisterParticipant(player, "Player");
+            (i == 0 ? player1_ : player2_) = player;
+        }
+        else {
+            auto npc = Scene::Object::Create<NPC>();
+            npc->SetTranslate(START_POSITIONS[i]);
+            RegisterParticipant(npc, "NPC");
+        }
+    }
 
-    // キー割当て参照を保持。ConfigureControlsはコンポーネントの正式昇格に依存するため
+    // キー割当てはコンポーネントの正式昇格に依存するため
     // ここ(Init中)では適用せず、最初のUpdateでApplyControlsOnce()が1回適用する
-    player1_ = player;
-    player2_ = player2;
     controls_applied_ = false;
 
-    // 移動機能を持たないダミーのプレイヤー
-    auto dummy = Scene::Object::Create<Dummy>();
-    RegisterParticipant(dummy, "Dummy");
-
-    // プレイヤー扱いで勝手に歩き回るNPC(自動追尾カメラのテスト対象も兼ねる)
-    auto npc0 = Scene::Object::Create<NPC>();
-    npc0->SetTranslate(float3(-20.0f, 5.0f, 10.0f));
-    RegisterParticipant(npc0, "NPC");
-
-    auto npc1 = Scene::Object::Create<NPC>();
-    npc1->SetTranslate(float3(25.0f, 5.0f, -15.0f));
-    RegisterParticipant(npc1, "NPC");
-
-    auto npc2 = Scene::Object::Create<NPC>();
-    npc2->SetTranslate(float3(-10.0f, 5.0f, -35.0f));
-    RegisterParticipant(npc2, "NPC");
+    if(g_with_dummy)
+        Scene::Object::Create<Dummy>();
 
     // 拾って投げると導火線で爆発する爆弾(近接範囲ダメージ)
     Scene::Object::Create<Bomb>()->SetTranslate(float3(8.0f, 5.0f, 0));
@@ -225,7 +247,7 @@ bool InGame::Init()
     Scene::Object::Create<Crystal>()->SetTranslate(float3(0, 50.0f, 0));
 
     // 飛び回って投げ物のプールを常に15個保つスポーン源(壊れたぶん次を生成する)
-    Scene::Object::Create<Spawner>()->SetTranslate(float3(0, 25.0f, 0));
+    Scene::Object::Create<Spawner>()->SetTranslate(float3(0, 34.0f, 0));
 
     // ゲーム画面にUIを表示する
     Scene::Object::Create<PoyPoy_UI>();
@@ -235,6 +257,7 @@ bool InGame::Init()
         if(state == GameManager::GameState::Finished)
             OnMatchFinished(winner_id);
     };
+    game_manager_.TimeoutRule = [this](const std::vector<GameManager::PlayerInfo>&) { return ResolveTimeUp(); };
 
     if(g_t1_mode == T1Mode::TimeUp)
         game_manager_.SetMatchTime(kT1TimeupMatchSec);
@@ -256,24 +279,26 @@ bool InGame::Init()
 //! @brief キー割当てを1回適用する
 //! @details walk等はComponentPlayerState::Init内で生成され、pre_components_から正式昇格するのは
 //! @details 最初のScene::PreUpdate以降。よってUpdate内で適用することで黙殺を確実に防ぐ。
-//! @details 1P:WASD+SPACE 2P:矢印+右Shift。既存Player(1P)の既定値と同一なので1P挙動は不変
+//! @details キーの割当ては MatchSetup::GetKeys() にまとめてある
 void InGame::ApplyControlsOnce()
 {
     if(controls_applied_)
         return;
     auto p1 = player1_.lock();
     auto p2 = player2_.lock();
-    if(p1 == nullptr || p2 == nullptr)
-        return;
-    if(p1->GetComponent<ComponentStateIdleWalk>() == nullptr || p2->GetComponent<ComponentStateIdleWalk>() == nullptr)
+    if(p1 == nullptr || p1->GetComponent<ComponentStateIdleWalk>() == nullptr)
         return;    // まだ正式昇格前(最初のUpdateには昇格済みのはず)
 
-    p1->ConfigureControls(KEY_INPUT_W, KEY_INPUT_S, KEY_INPUT_A, KEY_INPUT_D, KEY_INPUT_SPACE);
-    p2->ConfigureControls(KEY_INPUT_UP, KEY_INPUT_DOWN, KEY_INPUT_LEFT, KEY_INPUT_RIGHT, KEY_INPUT_RSHIFT);
+    p1->ConfigureControls(MatchSetup::GetKeys(0));
+    p1->GetComponent<ComponentPickUp>()->SetHighlightColor(HIGHLIGHT_COLORS[0]);
+    if(p2 != nullptr) {
+        p2->ConfigureControls(MatchSetup::GetKeys(1));
+        p2->GetComponent<ComponentPickUp>()->SetHighlightColor(HIGHLIGHT_COLORS[1]);
+    }
     controls_applied_ = true;
 
     // T2 dev: 設定の読み戻し(両インスタンスへ独立に設定が反映されたことの証明)
-    if(g_t2_test) {
+    if(g_t2_test && p2 != nullptr) {
         auto logPlayer = [](const PlayerPtr& p, const char* tag) {
             auto walk = p->GetComponent<ComponentStateIdleWalk>();
             auto pick = p->GetComponent<ComponentPickUp>();
@@ -329,7 +354,11 @@ void InGame::Update()
                 break;
             }
 
-            if(seq != nullptr && g_t1_kill_step < seq_len) {
+            // 引き分けは最後の2人が同じフレームで倒れたときだけ起きるので、AllDrawは残り2人をまとめて倒す
+            size_t kills = 1;
+            if(g_t1_mode == T1Mode::AllDraw && seq_len - g_t1_kill_step == 2)
+                kills = 2;
+            for(; seq != nullptr && kills > 0 && g_t1_kill_step < seq_len; --kills) {
                 u32 id = seq[g_t1_kill_step++];
                 for(auto& participant : participants_) {
                     if(participant.id == id) {
@@ -373,9 +402,7 @@ void InGame::Update()
                     auto r2 = Scene::Object::Create<Rock>();
                     r2->SetTranslate(getPos(p2) + float3{ 0.0f, 30.0f, 0.0f });
                     pick1->SetThrowableObj(r1->GetComponent<ComponentThrowable>());
-                    pick1->SetCanPickUp(true);
                     pick2->SetThrowableObj(r2->GetComponent<ComponentThrowable>());
-                    pick2->SetCanPickUp(true);
                     pick1->ExecutePickUp();
                     pick2->ExecutePickUp();
                     t2_rock1_ = r1;
@@ -404,7 +431,7 @@ void InGame::Update()
                 if(r1 != nullptr && r2 != nullptr) {
                     auto p = r1->GetWorldMatrix().translate();
                     auto q = r2->GetWorldMatrix().translate();
-                    t2Log("rocks post-throw r1=(%.1f,%.1f,%.1f) r2=(%.1f,%.1f,%.1f)\n", p.x, p.y, p.z, q.x, q.y, q.z);
+                    t2Log("rocks post-throw r1=(%.1f,%.1f,%.1f) r2=(%.1f,%.1f,%.1f)\n", (float)p.x, (float)p.y, (float)p.z, (float)q.x, (float)q.y, (float)q.z);
                 }
             }
 
@@ -458,6 +485,7 @@ void InGame::RegisterParticipant(const CharacterPtr& character, const char* fall
     if(participant.name.empty())
         participant.name = fallback_name;
     participant.character_ = character;
+    participant.score_     = character->GetScore();
     participant.reported_  = false;
 
     participants_.push_back(participant);
@@ -467,6 +495,11 @@ void InGame::RegisterParticipant(const CharacterPtr& character, const char* fall
 //! @brief 参加者の死亡を検知して GameManager へ通知する(1回のみ)
 void InGame::CheckDeaths()
 {
+    // 同じフレームで倒れた人どうしは同じ順位にするため、先に人数を数えておく
+    const s32 already_dead = static_cast<s32>(std::count_if(participants_.begin(), participants_.end(), [](const Participant& p) { return p.reported_; }));
+
+    // 通知の途中で試合が終わっても全員の順位が決まっているよう、記録と通知を分ける
+    std::vector<u32> dead_ids;
     for(auto& participant : participants_) {
         if(participant.reported_)
             continue;
@@ -474,10 +507,55 @@ void InGame::CheckDeaths()
         auto character = participant.character_.lock();
         if(character == nullptr || !character->IsAlive()) {
             participant.reported_ = true;    // 二重通知防止
+            participant.survived_ = already_dead;
             t1Log("death reported id=%u name=%s\n", participant.id, participant.name.c_str());
-            game_manager_.OnPlayerDeath(participant.id);
+            dead_ids.push_back(participant.id);
         }
     }
+
+    // 残り2人が相打ちなら勝者なしにするため、勝敗判定は全員ぶんまとめて行う
+    game_manager_.OnPlayersDeath(dead_ids);
+}
+
+//! @brief 全参加者の成績を作る(合計点の高い順)
+std::vector<GameManager::Standing> InGame::MakeStandings() const
+{
+    auto hpOf = [](const Participant& p) {
+        auto character = p.character_.lock();
+        return character != nullptr ? character->GetHP() : 0.0f;
+    };
+
+    std::vector<GameManager::Standing> standings;
+    for(const auto& participant : participants_) {
+        // 生き残った順位の点: 自分より先に倒れた人数。生存者どうしは残りHPの多い方が上
+        s32 rank = participant.survived_;
+        if(!participant.reported_) {
+            rank = static_cast<s32>(std::count_if(participants_.begin(), participants_.end(), [&](const Participant& other) {
+                return other.reported_ || hpOf(other) < hpOf(participant);
+            }));
+        }
+        standings.push_back({participant.id, participant.name, participant.score_->direct_hits, participant.score_->lucky_points, rank * ROUND_POINT_RATE});
+    }
+    std::stable_sort(standings.begin(), standings.end(), [](const auto& a, const auto& b) { return a.Total() > b.Total(); });
+    return standings;
+}
+
+//! @brief 時間切れの勝者を決める(合計点が単独で最も高い生存者)
+u32 InGame::ResolveTimeUp() const
+{
+    u32  winner = GameManager::InvalidPlayerID;
+    s32  best   = -1;
+    for(const auto& standing : MakeStandings()) {
+        if(!game_manager_.IsAlive(standing.id))
+            continue;
+        if(standing.Total() == best)
+            return GameManager::InvalidPlayerID;
+        if(best >= 0)
+            break;    // 高い順に並んでいるので2人目が同点でなければ確定
+        best   = standing.Total();
+        winner = standing.id;
+    }
+    return winner;
 }
 
 //! @brief 試合終了時の処理(結果保存とGameOver遷移。多重遷移は無視)
@@ -492,6 +570,7 @@ void InGame::OnMatchFinished(u32 winner_id)
     result.valid     = true;
     result.winner_id = winner_id;
     result.time_up   = (game_manager_.GetRemainingTime() <= 0.0f);
+    result.standings = MakeStandings();
     if(winner_id != GameManager::InvalidPlayerID) {
         for(const auto& participant : participants_) {
             if(participant.id == winner_id) {

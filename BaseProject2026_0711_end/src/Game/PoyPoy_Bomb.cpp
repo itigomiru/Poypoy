@@ -9,10 +9,29 @@
 #include "Component/ComponentKnockback.h"
 #include "PoyPoy_Character.h"
 #include <System/Component/ComponentCollisionSphere.h>
-#include <System/Component/ComponentEffect.h>
 #include <System/Graphics/DebugDraw3D.h>
+#include <System/Graphics/NativeEffects.h>
 #include <System/Scene.h>
 #include <algorithm>
+#include <utility>
+
+namespace {
+constexpr float CORE_RATE             = 0.6f;     //!< 半径に対する、炎の中で光る芯の大きさ
+constexpr float GLASS_CORE_RATE       = 0.38f;    //!< 半径に対する、ガラス玉の中で光る芯の大きさ
+constexpr float HIGHLIGHT_MARGIN      = 1.5f;     //!< 目立たせる球を本体より大きくする量
+constexpr float HIGHLIGHT_RIM         = 4.0f;     //!< 目立たせる球の縁の濃さ
+constexpr float GROUND_HEIGHT         = 0.0f;     //!< 地面の高さ(爆風のドームと地面の境目を光らせる用)
+constexpr float TIME_BOMB_SCALE       = 5.0f;     //!< 時限爆弾の大きさ(半径)
+constexpr float TIME_BOMB_PULSE_SIZE  = 0.15f;    //!< 時限爆弾が膨らむ割合
+constexpr float TIME_BOMB_PULSE_SPEED = 20.0f;    //!< 時限爆弾が膨らむ速さ
+
+//! @brief ガラス玉の中で光る芯の大きさの倍率を取得
+//! @return 半径に対する倍率(エフェクト無効時はガラス玉が描かれないので、芯を本体の大きさにする)
+float GetGlassCoreRate()
+{
+    return NativeEffects::Enabled() ? GLASS_CORE_RATE : 1.0f;
+}
+}    // namespace
 
 namespace PoyPoy {
 //! @brief 初期化
@@ -25,6 +44,10 @@ bool Bomb::Init()
     Super::Init();
 
     SetName(BombName());
+
+    // カプセルコリジョンは原点が端にあるので、見た目の球を当たり判定の中心に合わせる
+    if(auto mdl = GetComponent<ComponentModel>())
+        mdl->SetTranslate({0.0f, GetHeight() * 0.5f, 0.0f});
 
     // 投げ物として実ヒット(オーバーラップ除く)したら爆発する
     if(auto throwable = GetComponent<ComponentThrowable>()) {
@@ -42,36 +65,136 @@ bool Bomb::Init()
     return true;
 }
 
-//! @brief 更新(誘爆予約の残りフレームを進める。予約が尽きたら継承リストで爆発する)
+//! @brief 更新(誘爆予約の残り時間を進める。予約が尽きたら継承リストで爆発する)
 void Bomb::Update()
 {
     Super::Update();
 
-    if(exploded_ || chain_frames_ < 0)
+    if(!exploded_ && !emerging_)
+        UpdateFlame();
+
+    if(exploded_ || chain_left_ < 0.0f)
         return;
 
-    if(--chain_frames_ > 0)
+    chain_left_ -= GetDeltaTime();
+    if(chain_left_ > 0.0f)
         return;
 
     // 予約時刻到来。元爆風の当たり済みリストを受け継いで爆発する
     Explode(pending_victims_);
 }
 
-//! @brief 誘爆の予約(爆風に当たったら chain_delay_frames_ ぶん待ってから爆発する。
+//! @brief 見た目の中心の取得(カプセルコリジョンの中心と同じ)
+float3 Bomb::GetBodyCenter() const
+{
+    const matrix world = GetWorldMatrix();
+    return world.translate() + normalize(float3(world._21, world._22, world._23)) * (GetHeight() * 0.5f);
+}
+
+//! @brief 爆弾を包む炎を、今の位置へ追従させる
+void Bomb::UpdateFlame()
+{
+    const float3            translate = GetBodyCenter();
+    const DirectX::XMFLOAT3 pos(translate.x, translate.y, translate.z);
+
+    // シーンが切り替わると再生中のエフェクトは全部消えるので、消えていたら出し直す
+    if(!NativeEffects::IsPlaying(flame_)) {
+        static const int orb   = NativeEffects::LoadPreset("fireorb");      // 全体が炎
+        static const int shell = NativeEffects::LoadPreset("fireshell");    // 本体の表面から立つ炎
+        flame_                 = NativeEffects::Play(has_body_ ? shell : orb, pos, GetRadius());
+    }
+    NativeEffects::SetPosition(flame_, pos);
+}
+
+//! @brief 描画(本体のガラス玉)
+void Bomb::Draw()
+{
+    Super::Draw();
+
+    const bool highlight = std::exchange(highlight_, false);
+    if(exploded_)
+        return;
+
+    const float3 pos = GetBodyCenter();
+    if(highlight) {
+        SphereLook ring;
+        ring.center = DirectX::XMFLOAT3(pos.x, pos.y, pos.z);
+        ring.radius = GetRadius() * body_scale_ + HIGHLIGHT_MARGIN;
+        ring.color  = DirectX::XMFLOAT3(highlight_color_.x, highlight_color_.y, highlight_color_.z);
+        ring.body   = 0.0f;
+        ring.rim    = HIGHLIGHT_RIM;
+        NativeEffects::DrawSphere(ring);
+    }
+
+    if(!has_body_ || (emerging_ && !emerge_visible_))
+        return;
+
+    SphereLook   glass;
+    glass.center    = DirectX::XMFLOAT3(pos.x, pos.y, pos.z);
+    glass.radius    = GetRadius() * body_scale_;
+    glass.color     = DirectX::XMFLOAT3(1.0f, 0.64f, 0.32f);    // 薄いオレンジ
+    glass.body      = 0.30f;
+    glass.rim       = 0.70f;
+    glass.highlight = 1.0f;
+    if(emerging_)
+        glass.clipAbove = emerge_height_;
+    NativeEffects::DrawSphere(glass);
+}
+
+//! @brief 拾えることが分かるように目立たせる(炎とガラス玉を包む球を光らせる)
+void Bomb::Highlight(const float3& color)
+{
+    // エフェクト無効時は球を描けないので、ほかの投げ物と同じ縁取りにする
+    if(!NativeEffects::Enabled()) {
+        Super::Highlight(color);
+        return;
+    }
+    highlight_color_ = color;
+    highlight_       = true;
+}
+
+//! @brief 魔法陣から抜け出してくる途中の見た目にする
+void Bomb::SetEmerging(float height, bool visible)
+{
+    Super::SetEmerging(height, visible);
+    emerging_       = true;
+    emerge_visible_ = visible;
+    emerge_height_  = height;
+}
+
+//! @brief 魔法陣から抜け出し終わって、いつもの見た目に戻す
+void Bomb::FinishEmerging()
+{
+    Super::FinishEmerging();
+    emerging_ = false;
+}
+
+//! @brief 終了(炎を消す)
+void Bomb::Exit()
+{
+    NativeEffects::Stop(flame_);
+    flame_ = -1;
+
+    Super::Exit();
+}
+
+//! @brief 誘爆の予約(爆風に当たったら chain_delay_ 秒待ってから爆発する。
 //!        爆風は数フレーム当たり続けるので、予約済みなら再予約しない)
 void Bomb::ChainDetonate(const std::shared_ptr<std::vector<void*>>& chain_victims)
 {
-    if(exploded_ || chain_frames_ >= 0)
+    if(exploded_ || chain_left_ >= 0.0f)
         return;
 
-    chain_frames_    = chain_delay_frames_;
+    chain_left_      = chain_delay_;
     pending_victims_ = chain_victims;
 }
 
 //! @brief 設計値の設定(重くて跳ねにくい。爆発するのでバウンドは抑える)
 void Bomb::InitSettings()
 {
-    SetModelPath("");    // ひとまずモデルなし(爆弾モデルが用意できたらパスを設定する)
+    // 見た目は薄いオレンジのガラス玉(Drawで描く)。中で芯が光り、UpdateFlameで表面から炎を出す
+    SetModelPath("data/Game/Models/Primitive/FireOrb.x");
+    SetModelScale(4.0f * GetGlassCoreRate());
     SetRadius(4.0f);
     SetHeight(12.0f);
     SetThrowSpeed(45.0f);
@@ -81,7 +204,7 @@ void Bomb::InitSettings()
     SetGravityAccel(98.0f);
     SetSpin(120.0f);
     SetDamage(30.0f);     // 爆風ダメージ(しゃがみ中は倍率軽減)
-    SetLiftTime(3.0f);    // 投げてすぐ着弾爆発するので短く持つ(上限値は ComponentPickUp 側が実装するまで未反映)
+    SetLiftTime(3.0f);    // 投げてすぐ着弾爆発するので短く持つ
 }
 
 //! @brief 設計値の設定(標準のボムから小さい分だけ上書き)
@@ -89,6 +212,9 @@ void SmallBomb::InitSettings()
 {
     Super::InitSettings();
 
+    // 小さい方は本体のない炎のオーブにして、大きい爆弾と見分けられるようにする
+    has_body_ = false;
+    SetModelScale(2.5f * CORE_RATE);
     SetRadius(2.5f);
     SetHeight(8.0f);
     SetThrowSpeed(55.0f);    // 軽いので標準より速めに飛ばす
@@ -96,6 +222,37 @@ void SmallBomb::InitSettings()
     SetDamage(15.0f);
     SetLiftTime(4.0f);
     SetBlastRadius(25.0f);
+}
+
+//! @brief 設計値の設定(標準のボムから爆風を大きくする)
+void TimeBomb::InitSettings()
+{
+    Super::InitSettings();
+
+    SetModelScale(TIME_BOMB_SCALE * GetGlassCoreRate());
+    SetRadius(TIME_BOMB_SCALE);
+    SetDamage(35.0f);
+    SetLiftTime(-1.0f);    // 導火線が保持時間の代わりになる
+    SetBlastRadius(60.0f);
+}
+
+//! @brief 更新(導火線の残り時間を進め、点滅させる)
+void TimeBomb::Update()
+{
+    Super::Update();
+
+    fuse_left_ -= GetDeltaTime();
+    if(fuse_left_ <= 0.0f) {
+        Explode();
+        return;
+    }
+
+    // 膨らんだり縮んだりして爆発が近いことを知らせる(残り時間が少ないほど速い)
+    if(auto mdl = GetComponent<ComponentModel>()) {
+        const float speed = TIME_BOMB_PULSE_SPEED / (fuse_left_ + 0.5f);
+        body_scale_       = 1.0f + TIME_BOMB_PULSE_SIZE * sinf(fuse_left_ * speed);
+        mdl->SetScaleAxisXYZ(TIME_BOMB_SCALE * GetGlassCoreRate() * body_scale_);
+    }
 }
 
 //! @brief 爆発処理(一瞬大きい球コリジョンの爆風を発生させて消える)
@@ -111,10 +268,6 @@ void Bomb::Explode(const std::shared_ptr<std::vector<void*>>& chain_victims)
     // 誘爆の爆風は元爆風の当たり済みリストを共有するので、同じキャラにダメージが二重にかからない
     auto throwable = GetComponent<ComponentThrowable>();
     Blast::Spawn(pos, blast_radius_, GetDamage(), throwable ? throwable->GetThrower() : std::weak_ptr<Object>{}, GetKnockbackScale(), chain_victims);
-
-    // 爆発エフェクト(再生終了で自動消滅)
-    float s = blast_radius_ / 6.0f;
-    ComponentEffect::Object::Create("data/Game/Models/Effect/hanabi.efkefc", pos, float3(0, 0, 0), float3(s, s, s));
 
     // 爆発した爆弾は消える
     Scene::Object::Release(SharedThis());
@@ -137,6 +290,14 @@ void Blast::Spawn(const float3& pos, float radius, float damage, const std::weak
         sphere->SetRadius(radius);
 
     blast->SetTranslate(pos);
+
+    // 当たる範囲いっぱいまで広がる炎と煙、範囲を示す半透明のドーム
+    static const int        smoke = NativeEffects::LoadPreset("blastsmoke");
+    static const int        fire  = NativeEffects::LoadPreset("fireblast");
+    const DirectX::XMFLOAT3 center(pos.x, pos.y, pos.z);
+    NativeEffects::Play(smoke, center, radius);
+    NativeEffects::Play(fire, center, radius);
+    NativeEffects::PlayDome(center, radius, GROUND_HEIGHT);
 }
 
 //! @brief 初期化(大きい球コリジョンを生成する)
@@ -165,13 +326,16 @@ void Blast::Update()
 {
     Super::Update();
 
-    if(--life_ <= 0)
+    life_left_ -= GetDeltaTime();
+    if(life_left_ <= 0.0f)
         Scene::Object::Release(SharedThis());
 }
 
-//! @brief 描画(爆風球を一瞬表示する)
+//! @brief 描画(炎のエフェクトが使えないときだけ、範囲を示す球を表示する)
 void Blast::Draw()
 {
+    if(NativeEffects::Enabled())
+        return;
     DebugDraw3D::WireSphere(cast(GetTranslate()), radius_, 16, GetColor(255, 150, 0), GetColor(255, 150, 0), TRUE);
 }
 
@@ -198,6 +362,11 @@ void Blast::OnHit(const ComponentCollision::HitInfo& hit_info)
     if(auto thrower = thrower_.lock(); thrower && thrower == owner)
         return;
 
+    // 無敵時間中・前転回避中の相手にはダメージも与えない(爆弾の直撃直後だけは爆風ダメージを通す)
+    auto knock = character->GetComponent<ComponentKnockback>();
+    if(knock && knock->IsBlastInvincible())
+        return;
+
     // 球は数フレーム重なり続けるので、同じ爆風連鎖で対象ごとに一回だけ適用する(誘爆先ともリスト共有)
     void* id = character.get();
     if(std::find(victims_->begin(), victims_->end(), id) != victims_->end())
@@ -210,10 +379,14 @@ void Blast::OnHit(const ComponentCollision::HitInfo& hit_info)
         damage *= crouch->GetDamageScale();
     character->ApplyDamage(damage);
 
+    // 当てた回数を投げ主の得点に加える
+    if(auto attacker = std::dynamic_pointer_cast<Character>(thrower_.lock()))
+        attacker->AddDirectHit();
+
     // 吹き飛ばし(しゃがみ・無敵時間の判定はComponentKnockback側で行う/爆弾由来の爆風は倍率2倍)
     if(!character->IsAlive())
         return;
-    if(auto knock = character->GetComponent<ComponentKnockback>())
+    if(knock)
         knock->KnockBack(character->GetWorldMatrix().translate() - GetWorldMatrix().translate(), knockback_scale_);
 }
 

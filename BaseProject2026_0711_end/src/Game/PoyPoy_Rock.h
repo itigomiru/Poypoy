@@ -10,7 +10,7 @@ USING_PTR(Rock);
 
 //! @brief 岩石(コリジョンがスフィアの投げ物)。
 //!        ほかの投げ物(ThrowableObject)はカプセルコリジョンだが、岩石は丸いスフィアコリジョンを持つ。
-//!        転がらない設定で、重くて積み重ねやすい。見た目は専用モデル未入手のためCube.xの暫定版。
+//!        転がらない設定で、重くて積み重ねやすい。見た目は専用モデル未入手のため自作の暫定版。
 class Rock : public Throwable
 {
 public:
@@ -25,6 +25,6 @@ public:
     float GetRadius() const { return radius_; }
 
 protected:
-    float radius_ = 4.0f;    //!< スフィアコリジョンの半径(Cube.xモデルの拡縮にも使う)
+    float radius_ = 4.0f;    //!< スフィアコリジョンの半径(モデルの拡縮にも使う)
 };
 }    // namespace PoyPoy

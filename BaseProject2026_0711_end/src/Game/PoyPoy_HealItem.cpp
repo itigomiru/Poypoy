@@ -11,6 +11,7 @@ void HealItem::InitSettings()
 {
     Super::InitSettings();
 
+    SetModelPath("data/Game/Models/Primitive/Heart.x");
     stat_      = BuffStat::HP;
     amount_    = 20.0f;       // 回復量(加算)
     is_add_    = true;        // HPは倍率ではなく加算

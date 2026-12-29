@@ -2,6 +2,7 @@
 //!	@file	PoyPoy_Ground.h
 //! @brief	PoyPoy_Ground
 //---------------------------------------------------------------------------
+#pragma once
 #include <System/Scene.h>
 
 namespace PoyPoy {

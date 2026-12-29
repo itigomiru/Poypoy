@@ -6,9 +6,45 @@
 #include <Game/Component/ComponentKnockback.h>
 #include <Game/Component/ComponentThrowable.h>
 #include <Game/Component/ComponentCrouch.h>
+#include <Game/Component/ComponentStateIdleWalk.h>
 #include <Game/PoyPoy_Character.h>
 #include <Game/PoyPoy_Throwable.h>
+#include <System/Graphics/NativeEffects.h>
+#include <algorithm>
 #include <cmath>
+
+namespace {
+constexpr float LAUNCH_RISE     = 26.0f;     //!< 飛び上がる速さ(倍率1のとき)
+constexpr float LAUNCH_FORWARD  = 0.7f;      //!< 飛んでいる間の水平の速さ(knock_speed_に対する割合)
+constexpr float KNOCK_GRAVITY   = 98.0f;     //!< 落ちる加速度
+constexpr float TILT_TIME       = 0.3f;      //!< 飛び始めてから体が横倒しになるまでの時間(秒)
+constexpr float BOUNCE_RATE     = 0.35f;     //!< 地面で弾んだあとに残る上向きの速さの割合
+constexpr float LAND_SLOW       = 0.5f;      //!< 地面に落ちたあとに残る水平の速さの割合
+constexpr float LIE_TIME        = 1.2f;      //!< ダウンして倒れている時間(秒。この間だけ掴んで持ち上げられる)
+constexpr float GET_UP_TIME     = 0.25f;     //!< 起き上がる時間(秒)
+constexpr float TILT_ANGLE      = 90.0f;     //!< 倒れきったときの傾き(度)
+constexpr float BODY_CENTER     = 10.0f;     //!< 直立しているときの体の中心の高さ(ここを軸に倒れる)
+constexpr float LIE_CENTER      = 3.5f;      //!< 横たわっているときの体の中心の高さ
+constexpr float LAND_DUST_SCALE = 7.0f;      //!< 土ぼこりの大きさ
+constexpr float LAND_DUST_RISE  = 1.5f;      //!< 土ぼこりを出す高さ(地面に埋もれないように少し浮かせる)
+
+constexpr float HELD_TIME_MAX   = 5.0f;     //!< 持たれてから自動で抜け出すまでの時間(秒)
+constexpr float HELD_TIME_MIN   = 1.0f;     //!< 連打しても、これより早くは抜け出せない時間(秒)
+constexpr float STRUGGLE_STEP   = 0.35f;    //!< 移動ボタンを1回押すごとに縮まる時間(秒)
+constexpr float SHAKE_TIME      = 0.2f;     //!< もがいて揺れている時間(秒)
+constexpr float SHAKE_ANGLE     = 12.0f;    //!< もがいて揺れる角度(度)
+constexpr float SHAKE_SPEED     = 45.0f;    //!< もがいて揺れる速さ(ラジアン/秒)
+constexpr float ESCAPE_FORWARD  = 18.0f;    //!< 抜け出して降りるときの水平の速さ
+constexpr float ESCAPE_TURN     = 0.25f;    //!< 抜け出してから体が直立に戻るまでの時間(秒)
+constexpr float THROWN_DAMAGE   = 5.0f;     //!< 投げられて地面に落ちたときのダメージ(小さいクリスタルの直撃と同じ)
+constexpr float STARS_SCALE     = 9.0f;     //!< しりもちの星が飛び散る大きさ
+constexpr float STARS_RISE      = 5.0f;     //!< しりもちの星を出す高さ
+
+constexpr float HIT_SCALE_MIN = 0.8f;    //!< 弱く投げた物が当たったときの強さの倍率
+constexpr float HIT_SCALE_MAX = 1.4f;    //!< 最大まで溜めた物が当たったときの強さの倍率
+constexpr float HIT_RATE_MIN  = 0.4f;    //!< HIT_SCALE_MIN になる、投げ物の速さの割合(基準の投げ速度に対して)
+constexpr float HIT_RATE_MAX  = 2.0f;    //!< HIT_SCALE_MAX になる、投げ物の速さの割合
+}    // namespace
 
 void ComponentKnockback::Init()
 {
@@ -45,37 +81,37 @@ void ComponentKnockback::Update()
     float dt = GetDeltaTime();
 
     if(knocking_) {
-        // ノックバック中は移動して、摩擦で減速して止まる
-        float damp       = 1.0f - knock_friction_ * dt;
-        knock_velocity_ *= damp > 0.0f ? damp : 0.0f;
-
-        if((float)dot(knock_velocity_, knock_velocity_) >= 0.01f) {
-            GetOwner()->SetTranslate(GetOwner()->GetWorldMatrix().translate() + knock_velocity_ * dt);
+        if(knock_phase_ == KnockPhase::Held)
+            UpdateHeld(dt);
+        else
+            UpdateKnock(dt);
+        if(knocking_)
             return;
-        }
 
         // ノックバック終了: ここから無敵時間をカウントする(当たり判定なしは継続)
-        knock_velocity_  = {0.0f, 0.0f, 0.0f};
-        knocking_        = false;
         invincible_left_ = invincible_time_;
         flash_on_        = true;
         flash_left_      = flash_interval_;
         return;
     }
 
+    // 前転回避の無敵時間: 点滅させずに当たり判定なしだけ続ける。
+    // ノックバック後の無敵時間とは独立して数える(片方の残り時間に依存させると減らずに無敵が続いてしまう)
+    if(dodge_invincible_left_ > 0.0f) {
+        dodge_invincible_left_ -= dt;
+        if(dodge_invincible_left_ <= 0.0f) {
+            dodge_invincible_left_ = 0.0f;
+
+            // 当たり判定だけ戻す(モデルの表示は触らない)
+            if(invincible_left_ <= 0.0f) {
+                if(auto col = target_.lock())
+                    col->SetCollisionStatus(ComponentCollision::CollisionBit::DisableHit, false);
+            }
+        }
+    }
+
     if(invincible_left_ > 0.0f) {
         invincible_left_ -= dt;
-        if(dodge_invincible_left_ > 0.0f) {
-            // 前転回避の無敵時間: 点滅させずに当たり判定なしだけ続ける
-            dodge_invincible_left_ -= dt;
-            if(dodge_invincible_left_ > 0.0f)
-                return;
-
-            // 前転回避の無敵時間終了: 当たり判定だけ戻す(モデルの表示は触らない)
-            dodge_invincible_left_ = 0.0f;
-            if(auto col = target_.lock())
-                col->SetCollisionStatus(ComponentCollision::CollisionBit::DisableHit, false);
-        }
 
         if(invincible_left_ > 0.0f) {
             // 無敵時間中: モデルを点滅させる
@@ -123,6 +159,11 @@ void ComponentKnockback::OnKnockHit(const ComponentCollision::HitInfo& hitInfo)
     auto       thrower  = dynamic_cast<PoyPoy::Throwable*>(hitInfo.hit_collision_->GetOwner());
     const bool explodes = thrower && thrower->ExplodesOnHit();
 
+    // 自分が投げた物には当たらない(離した直後に自分の体へ触れても自滅しないように)
+    auto thrower_obj = throwable->GetThrower().lock();
+    if(thrower_obj && thrower_obj == GetOwnerPtr())
+        return;
+
     // 投げ物の速度の水平方向へノックバックする
     float3 vel = throwable->GetVelocity();
     vel.y      = 0.0f;
@@ -143,13 +184,17 @@ void ComponentKnockback::OnKnockHit(const ComponentCollision::HitInfo& hitInfo)
     if(!explodes) {
         if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(GetOwnerPtr())) {
             if(auto throwable_type = dynamic_cast<PoyPoy::Throwable*>(hitInfo.hit_collision_->GetOwner())) {
-                float damage = throwable_type->GetDamage();
+                float damage = throwable_type->GetDamage() + throwable->GetBonusDamage();
                 if(crouching)
                     damage *= crouch->GetDamageScale();
                 character->ApplyDamage(damage);
             }
         }
     }
+
+    // 投げて当てた回数を投げ主の得点に加える
+    if(auto attacker = std::dynamic_pointer_cast<PoyPoy::Character>(thrower_obj))
+        attacker->AddDirectHit();
 
     // 当たった地点にヒットエフェクトを出す(再生終了で自動消滅/爆弾は爆発エフェクトがあるので重ねない)
     if(!explodes) {
@@ -168,15 +213,11 @@ void ComponentKnockback::OnKnockHit(const ComponentCollision::HitInfo& hitInfo)
     if(crouching)
         return;
 
-    // 投げ物の速度によらず常に同じ強さ(knock_speed_×倍率)でノックバックする
-    // 爆弾は投げ物側のGetKnockbackScale()で直撃ノックバックも2倍(爆風側も同倍率)
-    const float scale = thrower ? thrower->GetKnockbackScale() : 1.0f;
-    knock_velocity_ = vel * (knock_speed_ * scale / speed);
-
-    // ノックバック中は当たり判定なしにして、もう一度当たったり押されたりしないようにする
-    knocking_ = true;
-    if(auto col = target_.lock())
-        col->SetCollisionStatus(ComponentCollision::CollisionBit::DisableHit, true);
+    // 強く投げた物ほど強く飛ばす。爆弾は投げ物側のGetKnockbackScale()で直撃も2倍(爆風側も同倍率)
+    const float base  = (std::max)(throwable->GetThrowSpeed(), 1.0f);
+    const float rate  = std::clamp((speed / base - HIT_RATE_MIN) / (HIT_RATE_MAX - HIT_RATE_MIN), 0.0f, 1.0f);
+    const float power = HIT_SCALE_MIN + (HIT_SCALE_MAX - HIT_SCALE_MIN) * rate;
+    StartKnock(vel / speed, power * (thrower ? thrower->GetKnockbackScale() : 1.0f));
 }
 
 void ComponentKnockback::KnockBack(const float3& away_dir, float scale)
@@ -196,13 +237,262 @@ void ComponentKnockback::KnockBack(const float3& away_dir, float scale)
     if(len <= 0.01f)
         return;
 
-    // 爆風に吹っ飛ぶ。投げ物速度と無関係に一定の強さ(knock_speed_×scale)で押される
-    knock_velocity_ = dir * (knock_speed_ * scale / len);
+    StartKnock(dir / len, scale);
+}
+
+void ComponentKnockback::StartKnock(const float3& dir, float scale)
+{
+    knocking_      = true;
+    knock_elapsed_ = 0.0f;
+
+    // 高さと水平の速さの両方が伸びるので、倍率は平方根にして飛距離が倍率どおりに伸びるようにする
+    const float rate = sqrtf((std::max)(scale, 0.0f));
+    knock_phase_     = KnockPhase::Flying;
+    phase_time_      = 0.0f;
+    knock_dir_       = dir;
+    knock_velocity_  = dir * (knock_speed_ * LAUNCH_FORWARD * rate);
+    knock_rise_      = LAUNCH_RISE * rate;
+    knock_height_    = 0.0f;
+    knock_tilt_      = 0.0f;
+    bounced_         = false;
+    thrown_          = false;
+    holder_.reset();
+    if(auto mdl = mdl_.lock())
+        stand_matrix_ = mdl->GetMatrix();
 
     // ノックバック中は当たり判定なしにして、もう一度当たったり押されたりしないようにする
-    knocking_ = true;
     if(auto col = target_.lock())
         col->SetCollisionStatus(ComponentCollision::CollisionBit::DisableHit, true);
+}
+
+void ComponentKnockback::UpdateKnock(float dt)
+{
+    knock_elapsed_ += dt;
+    phase_time_    += dt;
+
+    switch(knock_phase_) {
+    case KnockPhase::Flying:
+        knock_rise_   -= KNOCK_GRAVITY * dt;
+        knock_height_ += knock_rise_ * dt;
+        knock_tilt_    = (std::min)(knock_elapsed_ / TILT_TIME, 1.0f);
+        if(knock_height_ > 0.0f || knock_rise_ > 0.0f)
+            break;
+
+        // 地面に落ちた。1回だけ小さく弾んで、次に落ちたら倒れたまま滑る
+        knock_height_    = 0.0f;
+        knock_velocity_ *= LAND_SLOW;
+        PlayLandingDust();
+        if(thrown_ && !bounced_)
+            LandThrown();
+        if(!bounced_) {
+            bounced_    = true;
+            knock_rise_ = -knock_rise_ * BOUNCE_RATE;
+        }
+        else {
+            knock_phase_ = KnockPhase::Lying;
+            phase_time_  = 0.0f;
+        }
+        break;
+    case KnockPhase::Lying:
+        knock_tilt_ = 1.0f;
+        if(phase_time_ >= LIE_TIME) {
+            knock_phase_ = KnockPhase::GettingUp;
+            phase_time_  = 0.0f;
+        }
+        break;
+    case KnockPhase::GettingUp: {
+        const float rate = (std::min)(phase_time_ / GET_UP_TIME, 1.0f);
+        knock_tilt_      = 1.0f - rate * rate * (3.0f - 2.0f * rate);
+        if(rate >= 1.0f)
+            knocking_ = false;
+        break;
+    }
+    case KnockPhase::Escaping:
+        knock_rise_   -= KNOCK_GRAVITY * dt;
+        knock_height_  = (std::max)(knock_height_ + knock_rise_ * dt, 0.0f);
+        knock_tilt_    = 1.0f - (std::min)(phase_time_ / ESCAPE_TURN, 1.0f);
+        if(knock_height_ <= 0.0f && knock_tilt_ <= 0.0f)
+            knocking_ = false;
+        break;
+    case KnockPhase::Held:
+        break;    // UpdateHeld() が進める
+    }
+
+    // 地面に着いている間は摩擦で減速する
+    if(knock_phase_ == KnockPhase::Lying || knock_phase_ == KnockPhase::GettingUp)
+        knock_velocity_ *= (std::max)(1.0f - knock_friction_ * dt, 0.0f);
+
+    if(knocking_)
+        GetOwner()->SetTranslate(GetOwner()->GetWorldMatrix().translate() + knock_velocity_ * dt);
+    else {
+        knock_velocity_ = {0.0f, 0.0f, 0.0f};
+        SetBodyHeld(false);
+    }
+
+    ApplyKnockPose();
+}
+
+bool ComponentKnockback::StartHeld(const ObjectPtr& holder)
+{
+    if(!IsDown() || !holder)
+        return false;
+
+    holder_         = holder;
+    knock_phase_    = KnockPhase::Held;
+    phase_time_     = 0.0f;
+    held_time_      = 0.0f;
+    struggle_       = 0.0f;
+    shake_          = 0.0f;
+    knock_tilt_     = 1.0f;
+    knock_velocity_ = {0.0f, 0.0f, 0.0f};
+    SetBodyHeld(true);
+
+    // うつ伏せや横向きに倒れていても、仰向けにそろえる(正面が頭と反対を向いていれば、倒したときに上を向く)
+    float3 face = -stand_matrix_.axisZ();
+    face.y      = 0.0f;
+    if((float)length(face) > 0.001f) {
+        const float3 head = knock_dir_;
+        knock_dir_        = -normalize(face);
+        TurnLying(head);
+    }
+    return true;
+}
+
+void ComponentKnockback::UpdateHeld(float dt)
+{
+    held_time_ += dt;
+    shake_      = (std::max)(shake_ - dt / SHAKE_TIME, 0.0f);
+
+    // 移動ボタンを押すたびに、抜け出すまでの時間が縮まる
+    if(auto walk = GetOwner()->GetComponent<ComponentStateIdleWalk>()) {
+        for(int key : {walk->GetKeyUp(), walk->GetKeyDown(), walk->GetKeyLeft(), walk->GetKeyRight()}) {
+            if(!Input::IsKeyDown(key))
+                continue;
+            struggle_ += STRUGGLE_STEP;
+            shake_     = 1.0f;
+        }
+    }
+
+    // 時間が来たか、持っていた相手がいなくなったら抜け出す
+    if(holder_.expired() || held_time_ >= (std::max)(HELD_TIME_MAX - struggle_, HELD_TIME_MIN))
+        EscapeHeld();
+}
+
+void ComponentKnockback::SetHeldPose(const float3& pos, float height, const float3& side, const float3& front)
+{
+    TurnLying(side);
+    escape_dir_   = front;
+    knock_height_ = (std::max)(height - LIE_CENTER, 0.0f);
+    GetOwner()->SetTranslate(pos);
+    ApplyKnockPose();
+}
+
+void ComponentKnockback::ThrowHeld(const float3& pos, float height, const float3& velocity)
+{
+    knock_phase_      = KnockPhase::Flying;
+    phase_time_       = 0.0f;
+    knock_height_     = (std::max)(height - LIE_CENTER, 0.0f);
+    knock_rise_       = velocity.y;
+    knock_velocity_   = velocity;
+    knock_velocity_.y = 0.0f;
+    bounced_          = false;
+    thrown_           = true;
+    shake_            = 0.0f;
+    knock_elapsed_    = (std::max)(knock_elapsed_, TILT_TIME);    // 横たわったまま飛ばす
+    GetOwner()->SetTranslate(pos);
+    ApplyKnockPose();
+}
+
+void ComponentKnockback::EscapeHeld()
+{
+    if(!knocking_ || knock_phase_ != KnockPhase::Held)
+        return;
+
+    knock_phase_    = KnockPhase::Escaping;
+    phase_time_     = 0.0f;
+    knock_rise_     = 0.0f;
+    knock_velocity_ = escape_dir_ * ESCAPE_FORWARD;
+    shake_          = 0.0f;
+    holder_.reset();
+}
+
+float ComponentKnockback::GetFallTime(float height)
+{
+    return sqrtf(2.0f * (std::max)(height - LIE_CENTER, 0.0f) / KNOCK_GRAVITY);
+}
+
+void ComponentKnockback::LandThrown()
+{
+    const float3 pos = GetOwner()->GetWorldMatrix().translate();
+    if(NativeEffects::Enabled()) {
+        static const int preset = NativeEffects::LoadPreset("hitstars");
+        NativeEffects::Play(preset, DirectX::XMFLOAT3(pos.x, (float)pos.y + STARS_RISE, pos.z), STARS_SCALE);
+    }
+
+    // 投げて当てた回数と同じ扱いで、投げた相手の得点に加える
+    if(auto attacker = std::dynamic_pointer_cast<PoyPoy::Character>(holder_.lock()))
+        attacker->AddDirectHit();
+    if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(GetOwnerPtr()))
+        character->ApplyDamage(THROWN_DAMAGE);
+}
+
+void ComponentKnockback::TurnLying(const float3& dir)
+{
+    const float angle = atan2f(cross(knock_dir_, dir).y, dot(knock_dir_, dir));
+    stand_matrix_     = mul(stand_matrix_, matrix::rotateAxis(float3(0.0f, 1.0f, 0.0f), angle));
+    knock_dir_        = dir;
+}
+
+void ComponentKnockback::SetBodyHeld(bool held)
+{
+    if(held == (body_hit_group_ != 0))
+        return;
+
+    // 受け用コリジョンはノックバック中ずっと当たりなしなので、重力を受ける体のほうだけ切り替える
+    for(auto& body : GetOwner()->GetComponents<ComponentCollisionCapsule>()) {
+        if(body == target_.lock())
+            continue;
+        if(held) {
+            body_hit_group_ = body->GetHitCollisionGroup();
+            body->SetHitCollisionGroup((u32)ComponentCollision::CollisionGroup::GROUND | (u32)ComponentCollision::CollisionGroup::WALL);
+        }
+        else {
+            body->SetHitCollisionGroup(body_hit_group_);
+        }
+    }
+    if(!held)
+        body_hit_group_ = 0;
+}
+
+void ComponentKnockback::ApplyKnockPose()
+{
+    auto mdl = mdl_.lock();
+    if(!mdl)
+        return;
+
+    // 終わったら、誤差を残さないように元の行列へ戻す
+    if(!knocking_) {
+        mdl->SetMatrix(stand_matrix_);
+        return;
+    }
+
+    // 体の中心を軸に、頭が飛んでいく方向へ来るように倒す
+    const float3 axis   = cross(float3(0.0f, 1.0f, 0.0f), knock_dir_);
+    const float  center = BODY_CENTER + (LIE_CENTER - BODY_CENTER) * knock_tilt_ + knock_height_;
+    matrix       pose   = mul(stand_matrix_, matrix::translate(0.0f, -BODY_CENTER, 0.0f));
+    pose                = mul(pose, matrix::rotateAxis(axis, knock_tilt_ * TILT_ANGLE * DegToRad));
+    if(shake_ > 0.0f)
+        pose = mul(pose, matrix::rotateAxis(float3(0.0f, 1.0f, 0.0f), sinf(held_time_ * SHAKE_SPEED) * shake_ * SHAKE_ANGLE * DegToRad));
+    mdl->SetMatrix(mul(pose, matrix::translate(0.0f, center, 0.0f)));
+}
+
+void ComponentKnockback::PlayLandingDust()
+{
+    if(!NativeEffects::Enabled())
+        return;
+    static const int preset = NativeEffects::LoadPreset("landdust");
+    const float3     pos    = GetOwner()->GetWorldMatrix().translate();
+    NativeEffects::Play(preset, DirectX::XMFLOAT3(pos.x, (float)pos.y + LAND_DUST_RISE, pos.z), LAND_DUST_SCALE);
 }
 
 CEREAL_REGISTER_TYPE(ComponentKnockback)

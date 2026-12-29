@@ -2,6 +2,7 @@
 //!	@file	PoyPoy_UI.h
 //! @brief	PoyPoy_UI
 //---------------------------------------------------------------------------
+#pragma once
 #include <System/Scene.h>
 #include <System/ImGui.h>    // Stage4 E1: ImGui background draw list UI
 #include "PoyPoy_Character.h"
@@ -70,6 +71,16 @@ private:
     float timer_ = 83.0f;    //!< 残り時間(秒) ※開始は01:23
 
     PlayerUI players_[UI_MAX_PLAYERS];    //!< プレイヤー情報
+
+    //! @brief 必殺技エネルギーと得点の表示(どちらの描画経路でも共通)
+    //! @param [in]    index       プレイヤー番号(0～)
+    void drawPanelExtra(int index);
+
+    //! @brief 操作キャラクターの頭上に 1P / 2P の目印を表示する
+    void drawPlayerMarks();
+
+    //! @brief 投げる力を溜めているプレイヤーの落下地点に目印を表示する
+    void drawAimMarks();
 
     std::vector<std::weak_ptr<Character>> characters_;    //!< HP表示対象のキャラクター(毎フレーム取得)
 };

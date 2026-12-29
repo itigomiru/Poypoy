@@ -12,6 +12,7 @@ void FlipInputItem::InitSettings()
 {
     Super::InitSettings();
 
+    SetModelPath("data/Game/Models/Primitive/BallBlue.x");
     SetWeight(12.0f);       // 少し軽くする
     SetLiftTime(3.0f);      // 持たれても早めに投げる
 

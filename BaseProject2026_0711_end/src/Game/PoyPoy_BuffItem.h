@@ -67,12 +67,20 @@ private:
     //! @brief 現在の値を設定値で書き換える(Modify)
     float Modify(float value) const;
 
+    //! @brief 書き換えた値を元へ戻す(Modifyの逆)
+    //! @details 控えた値で上書きせず逆算するので、別の効果と重なって先に切れても正しく戻る
+    float Unmodify(float value) const;
+
+    //! @brief 同じ効果が既に発動中なら、その残り時間を延ばす
+    //! @param character 効果を受けるキャラクター
+    //! @return 延長したならtrue(このアイテムは効果を重ねずに消費される)
+    bool ExtendSameEffect(const CharacterPtr& character);
+
     //! @brief 効果発動時にアイテムを invisible な運搬体にする(モデル除去・コリジョンと投げ物挙動を無効化)
     void HideAsCarrier();
 
     bool                   applied_       = false;    //!< 効果発動済みか
     float                  buff_end_time_ = 0.0f;     //!< 効果の消滅時刻(シーン時間。秒)
     std::weak_ptr<Character> target_;                 //!< 能力値を変更した相手(時間切れで戻す)
-    float                  restore_value_ = 0.0f;     //!< 時間切れ時に戻す能力値
 };
 }    // namespace PoyPoy

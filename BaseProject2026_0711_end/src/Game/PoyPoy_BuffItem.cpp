@@ -28,9 +28,9 @@ bool BuffItem::Init()
 //! @brief 設計値の設定(基底クラス既定は移動速度1.5倍を10秒。派生クラスで上書きする)
 void BuffItem::InitSettings()
 {
-    // 見た目の暫定版(専用モデルが用意できたら差し替える)
-    SetModelPath("data/Game/Models/Object/Crystal.mv1");
-    SetModelScale(0.2f);
+    // 見た目の暫定版(専用モデルが用意できたら差し替える)。効果が見分けられるよう派生クラスで色違いにする
+    SetModelPath("data/Game/Models/Primitive/BallRed.x");
+    SetModelScale(4.0f);
     SetRadius(4.0f);
     SetHeight(14.0f);
     SetThrowSpeed(45.0f);
@@ -64,6 +64,14 @@ void BuffItem::OnHit(const ComponentCollision::HitInfo& hitInfo)
     if(!player)
         return;
 
+    // 同じ効果の二重がけは効果を重ねず、残り時間の延長にする
+    if(ExtendSameEffect(player)) {
+        applied_ = true;
+        HideAsCarrier();
+        Scene::Object::Release(SharedThis());
+        return;
+    }
+
     if(!ApplyTo(player))
         return;
 
@@ -77,19 +85,15 @@ bool BuffItem::ApplyTo(const CharacterPtr& character)
     if(!character || !character->IsAlive())
         return false;
 
-    // 変更前の値を控えておき、時間切れで元へ戻す
     switch(stat_) {
     case BuffStat::HP:
-        restore_value_ = character->GetHP();
-        character->SetHP(Modify(restore_value_));
+        character->SetHP(Modify(character->GetHP()));
         break;
     case BuffStat::POWER:
-        restore_value_ = character->GetPower();
-        character->SetPower(Modify(restore_value_));
+        character->SetPower(Modify(character->GetPower()));
         break;
     case BuffStat::MOVE_SPEED:
-        restore_value_ = character->GetMoveSpeed();
-        character->SetMoveSpeed(Modify(restore_value_));
+        character->SetMoveSpeed(Modify(character->GetMoveSpeed()));
         break;
     }
     StartDuration(character);
@@ -109,6 +113,32 @@ float BuffItem::Modify(float value) const
     if(is_add_)
         return value + (is_debuff_ ? -amount_ : amount_);    // 加算(デバフは減算)
     return value * amount_;                                  // 倍率(バフ1.5倍/デバフ0.5倍など)
+}
+
+//! @brief 書き換えた値を元へ戻す
+float BuffItem::Unmodify(float value) const
+{
+    if(is_add_)
+        return value - (is_debuff_ ? -amount_ : amount_);
+    return amount_ != 0.0f ? value / amount_ : value;
+}
+
+//! @brief 同じ効果が既に発動中なら、その残り時間を延ばす
+bool BuffItem::ExtendSameEffect(const CharacterPtr& character)
+{
+    if(duration_ <= 0.0f)
+        return false;
+
+    for(auto& item : Scene::Object::GetArray<BuffItem>()) {
+        if(item.get() == this || !item->applied_ || !item->GetStatus(Object::StatusBit::Alive))
+            continue;
+        if(item->target_.lock() != character || std::string_view(item->EffectName()) != EffectName())
+            continue;
+
+        item->buff_end_time_ = Scene::GetTime() + duration_;
+        return true;
+    }
+    return false;
 }
 
 //! @brief 効果発動時にアイテムを invisible な運搬体にする(モデル除去・コリジョンと投げ物挙動を無効化)
@@ -150,13 +180,13 @@ void BuffItem::Restore(const CharacterPtr& target)
 {
     switch(stat_) {
     case BuffStat::HP:
-        target->SetHP(restore_value_);
+        target->SetHP(Unmodify(target->GetHP()));
         break;
     case BuffStat::POWER:
-        target->SetPower(restore_value_);
+        target->SetPower(Unmodify(target->GetPower()));
         break;
     case BuffStat::MOVE_SPEED:
-        target->SetMoveSpeed(restore_value_);
+        target->SetMoveSpeed(Unmodify(target->GetMoveSpeed()));
         break;
     }
 }

@@ -26,6 +26,11 @@ public:
     //! @brief ノックバック中かを取得(ノックバック中の操作不可の判定に使う)
     bool IsKnockingBack() const { return knocking_; }
 
+    //! @brief 爆風ダメージを受けない状態かを取得
+    //! @details 爆弾の直撃は「ノックバック開始→数フレーム後に爆風ダメージ」の順で処理されるため、
+    //!          ノックバック開始直後(BLAST_ACCEPT_TIME)だけは爆風ダメージを受け付ける
+    bool IsBlastInvincible() const { return IsInvincible() && !(knocking_ && knock_elapsed_ < BLAST_ACCEPT_TIME); }
+
     //! @brief ノックバック中または無敵時間中かを取得(当たり判定なしの判定に使う)
     bool IsInvincible() const { return knocking_ || invincible_left_ > 0.0f || dodge_invincible_left_ > 0.0f; }
 
@@ -57,6 +62,46 @@ public:
     //! @param scale    強さの倍率(爆弾の爆風は2倍)
     void KnockBack(const float3& away_dir, float scale = 1.0f);
 
+    //! @brief ダウンしていて掴める状態か(投げられて倒れたときは、続けて掴めないように除く)
+    bool IsDown() const { return knocking_ && knock_phase_ == KnockPhase::Lying && !thrown_; }
+
+    //! @brief 相手に持たれているか
+    bool IsHeld() const { return knocking_ && knock_phase_ == KnockPhase::Held; }
+
+    //! @brief 指定した相手に持たれているか
+    //! @param holder 持っている相手
+    bool IsHeldBy(const Object* holder) const { return knocking_ && knock_phase_ == KnockPhase::Held && holder_.lock().get() == holder; }
+
+    //! @brief 倒れているときに頭が向いている方向の取得
+    //! @return 水平の単位ベクトル
+    const float3& GetKnockDirection() const { return knock_dir_; }
+
+    //! @brief 持たれている状態にする(ダウン中だけ)
+    //! @param holder 持つ相手
+    //! @return 持てたならtrue
+    bool StartHeld(const ObjectPtr& holder);
+
+    //! @brief 持たれている間の位置を決める(持つ側が毎フレーム呼ぶ)
+    //! @param pos    足元の位置
+    //! @param height 体の中心の高さ
+    //! @param side   横たわる向き(水平の単位ベクトル)
+    //! @param front  抜け出したときに降りる方向(水平の単位ベクトル)
+    void SetHeldPose(const float3& pos, float height, const float3& side, const float3& front);
+
+    //! @brief 持たれている状態から投げられる
+    //! @param pos    手を離す足元の位置
+    //! @param height 手を離す高さ(体の中心)
+    //! @param velocity 初速度
+    void ThrowHeld(const float3& pos, float height, const float3& velocity);
+
+    //! @brief 持たれている状態から抜け出して降りる(ダメージなし。降りたあとは無敵)
+    void EscapeHeld();
+
+    //! @brief 投げられたときに、体の中心がこの高さから地面に着くまでの時間
+    //! @param height 体の中心の高さ
+    //! @return 時間(秒)
+    static float GetFallTime(float height);
+
     //! @brief ノックバック終了後の無敵時間の設定
     //! @param time 無敵時間(秒)
     void SetInvincibleTime(float time) { invincible_time_ = time; }
@@ -80,13 +125,71 @@ public:
     void OnKnockHit(const ComponentCollision::HitInfo& hitInfo);
 
 private:
+    static constexpr float BLAST_ACCEPT_TIME = 0.1f;    //!< ノックバック開始から爆風ダメージを受け付ける時間(秒)
+
+    //! @brief 吹き飛びの段階
+    enum class KnockPhase
+    {
+        Flying,       // 弧を描いて飛んでいる
+        Lying,        // 倒れて滑っている
+        GettingUp,    // 起き上がっている
+        Held,         // 相手に持たれている
+        Escaping,     // 抜け出して降りている
+    };
+
+    //! @brief ノックバックを開始する
+    //! @param dir   飛ばす方向(水平の単位ベクトル)
+    //! @param scale 強さの倍率
+    void StartKnock(const float3& dir, float scale);
+
+    //! @brief 吹き飛び中の移動と段階を進める
+    //! @param dt 経過時間(秒)
+    void UpdateKnock(float dt);
+
+    //! @brief 持たれている残り時間を進める(移動ボタンの連打で早く抜け出せる)
+    //! @param dt 経過時間(秒)
+    void UpdateHeld(float dt);
+
+    //! @brief 投げられて地面に落ちたときのダメージと演出
+    void LandThrown();
+
+    //! @brief 横たわる向きを変える(仰向けのまま水平に回す)
+    //! @param dir 頭が向く方向(水平の単位ベクトル)
+    void TurnLying(const float3& dir);
+
+    //! @brief 持たれている間、ほかのキャラや投げ物と押し合わないようにする
+    //! @param held 持たれているか(falseで元に戻す)
+    void SetBodyHeld(bool held);
+
+    //! @brief 吹き飛びの高さと倒れ具合をモデルに反映する
+    void ApplyKnockPose();
+
+    //! @brief 地面に落ちた場所に土ぼこりを出す
+    void PlayLandingDust();
+
     ComponentCollisionCapsuleWeakPtr target_{};    //!< 自分が追加した受け用コリジョン(循環参照回避のためweak)
     ComponentModelWeakPtr            mdl_{};       //!< 無敵中の点滅制御用モデル(循環参照回避のためweak)
 
     bool   knocking_              = false;                 //!< ノックバック中か
+    float  knock_elapsed_         = 0.0f;                  //!< ノックバック開始からの経過時間(秒)
     float  invincible_left_       = 0.0f;                  //!< ノックバック終了後の無敵時間の残り(秒)
     float  dodge_invincible_left_ = 0.0f;                  //!< 前転回避による点滅なしの無敵時間の残り(秒)
-    float3 knock_velocity_        = {0.0f, 0.0f, 0.0f};    //!< ノックバックの速度
+    float3 knock_velocity_        = {0.0f, 0.0f, 0.0f};    //!< ノックバックの速度(水平)
+    KnockPhase knock_phase_       = KnockPhase::Flying;    //!< 吹き飛びの段階
+    float  phase_time_            = 0.0f;                  //!< 今の段階に入ってからの経過時間(秒)
+    float3 knock_dir_             = {0.0f, 0.0f, 1.0f};    //!< 飛んでいる方向(水平の単位ベクトル)
+    float  knock_rise_            = 0.0f;                  //!< 上向きの速度
+    float  knock_height_          = 0.0f;                  //!< 見た目の高さ(体の移動は地面に沿ったまま)
+    float  knock_tilt_            = 0.0f;                  //!< 倒れ具合(0.0で直立～1.0で横たわる)
+    bool   bounced_               = false;                 //!< 地面で弾んだか
+    ObjectWeakPtr holder_{};                               //!< 自分を持っている(投げた)相手
+    bool   thrown_                = false;                 //!< 持ち上げて投げられたか
+    float  held_time_             = 0.0f;                  //!< 持たれている時間(秒)
+    float  struggle_              = 0.0f;                  //!< 移動ボタンの連打で縮めた時間(秒)
+    float  shake_                 = 0.0f;                  //!< もがいて体が揺れている度合い(0.0～1.0)
+    float3 escape_dir_            = {0.0f, 0.0f, 1.0f};    //!< 抜け出したときに降りる方向
+    u32    body_hit_group_        = 0;                     //!< 持たれる前の、体のコリジョンが当たる相手(0は持たれていない)
+    matrix stand_matrix_          = matrix::identity();    //!< 吹き飛ぶ前のモデルの行列
     float  knock_speed_           = 40.0f;                 //!< ノックバックの速度(一律の強さ)
     float  knock_friction_        = 6.0f;                  //!< ノックバックの摩擦(毎秒の減速率)
     float  invincible_time_       = 2.0f;                  //!< ノックバック終了後の無敵時間(秒)

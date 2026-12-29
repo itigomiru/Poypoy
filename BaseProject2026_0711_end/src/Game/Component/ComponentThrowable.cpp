@@ -7,6 +7,26 @@
 #include <fstream>
 #include <cmath>
 
+namespace {
+constexpr float MAX_STEP_TIME = 1.0f / 20.0f;    //!< 1回の更新で進める最大時間(秒。処理落ち時に地面をすり抜けるのを防ぐ)
+
+//! 投げ物の状態をCSVに書き出すか(調査用。既定OFF)
+const bool g_throwable_log = [] {
+    const wchar_t* cl = GetCommandLineW();
+    return cl != nullptr && wcsstr(cl, L"--throwable-log") != nullptr;
+}();
+
+//! @brief 更新に使う経過時間を求める
+//! @param delta 実際の経過時間(秒)
+//! @return 上限を超えない経過時間(秒)
+float StepTime(float delta)
+{
+    if(delta <= 0.0f)
+        return 1.0f / 60.0f;
+    return delta < MAX_STEP_TIME ? delta : MAX_STEP_TIME;
+}
+}    // namespace
+
 void ComponentThrowable::Init()
 {
     __super::Init();
@@ -49,22 +69,24 @@ void ComponentThrowable::Update()
 
     // 攻撃判定は当たったフレームのノックバック処理より先に消えないよう、Updateのこの時点(当たり処理の前)で消す
     if(disarm_pending_) {
-        armed_          = false;
+        armed_          = keep_armed_;
         disarm_pending_ = false;
     }
 
     // 持ち上げ中は重力も移動も行わない(位置はComponentPickUpが制御する)
     if(held_) {
-        velocity_ = {0.0f, 0.0f, 0.0f};
-        grounded_ = false;
+        velocity_     = {0.0f, 0.0f, 0.0f};
+        grounded_     = false;
+        was_grounded_ = false;
         return;
     }
 
     // 前フレームの当たり結果を使う(今フレームの当たり結果はPrePhysicsで更新される)
     bool was_grounded = grounded_;
+    was_grounded_     = was_grounded;
     grounded_         = false;
 
-    float dt = update_delta_time_ > 0.0f ? update_delta_time_ : 1.0f / 60.0f;
+    float dt = StepTime(update_delta_time_);
 
     // 接地しているときは地面へ向かう速度を取り消す
     if(was_grounded && velocity_.y < 0.0f)
@@ -113,21 +135,16 @@ void ComponentThrowable::Update()
         }
     }
 
-    // デバッグログ(throwable_debug.csv)に1フレーム分の状態を書き出す
-    {
-        static std::ofstream dbg;
+    // デバッグログ(--throwable-log 指定時だけ throwable_debug.csv に1フレーム分の状態を書き出す)
+    if(g_throwable_log) {
+        static std::ofstream dbg("throwable_debug.csv", std::ios::trunc);
         static int           dbg_frame = 0;
-        if(!dbg.is_open()) {
-            dbg.open("F:/SatoKoki/teamProject/PPP/BaseProject2026_0711_end/throwable_debug.csv", std::ios::trunc);
+        if(dbg_frame == 0)
             dbg << "frame,name,held,grounded,px,py,pz,vx,vy,vz,pen,nx,ny,nz,contacts,friction,dt\n";
-        }
-        if(dbg.is_open()) {
-            auto mat = owner_->GetWorldMatrix().translate();
-            dbg << dbg_frame++ << ',' << owner_->GetName().data() << ",0," << (was_grounded ? 1 : 0) << ',' << mat.x << ',' << mat.y << ',' << mat.z << ','
-                << velocity_.x << ',' << velocity_.y << ',' << velocity_.z << ',' << contact_pen_ << ',' << contact_normal_.x << ',' << contact_normal_.y << ','
-                << contact_normal_.z << ',' << dbg_contacts_ << ',' << friction_ << ',' << dt << '\n';
-            dbg.flush();
-        }
+        auto mat = owner_->GetWorldMatrix().translate();
+        dbg << dbg_frame++ << ',' << owner_->GetName().data() << ",0," << (was_grounded ? 1 : 0) << ',' << mat.x << ',' << mat.y << ',' << mat.z << ','
+            << velocity_.x << ',' << velocity_.y << ',' << velocity_.z << ',' << contact_pen_ << ',' << contact_normal_.x << ',' << contact_normal_.y << ','
+            << contact_normal_.z << ',' << dbg_contacts_ << ',' << friction_ << ',' << dt << '\n';
         dbg_contacts_ = 0;
     }
 }
@@ -136,6 +153,13 @@ void ComponentThrowable::OnContact(const ComponentCollision::HitInfo& hitInfo)
 {
     if(held_ || !hitInfo.hit_ || !hitInfo.collision_ || !hitInfo.hit_collision_)
         return;
+
+    // 投げた直後に投げ主の体へ触れても着弾扱いにしない(足元で爆発・破損するのを防ぐ)
+    if(armed_) {
+        auto thrower = thrower_.lock();
+        if(thrower && thrower == hitInfo.hit_collision_->GetOwnerPtr())
+            return;
+    }
 
     dbg_contacts_++;
 
@@ -190,7 +214,7 @@ void ComponentThrowable::OnContact(const ComponentCollision::HitInfo& hitInfo)
             owner_->SetTranslate(owner_->GetWorldMatrix().translate() + normal * push_len);
     }
 
-    float dt = update_delta_time_ > 0.0f ? update_delta_time_ : 1.0f / 60.0f;
+    float dt = StepTime(update_delta_time_);
 
     float vn = dot(velocity_, normal);
     if(vn < 0.0f) {
@@ -278,18 +302,29 @@ void ComponentThrowable::GUI()
 
 void ComponentThrowable::PickUp()
 {
-    held_     = true;
+    SetHeld(true);
     grounded_ = false;
     velocity_ = {0.0f, 0.0f, 0.0f};
 
-    // 持っている間は攻撃判定なし
+    // 持っている間は攻撃判定なし。前回の必殺技の効果も残さない
     armed_          = false;
     disarm_pending_ = false;
+    keep_armed_     = false;
+    bonus_damage_   = 0.0f;
 }
 
-void ComponentThrowable::Throw(const float3& dir)
+void ComponentThrowable::Drop()
 {
-    held_     = false;
+    SetHeld(false);
+    grounded_       = false;
+    armed_          = false;
+    disarm_pending_ = false;
+    velocity_       = {0.0f, 0.0f, 0.0f};
+}
+
+void ComponentThrowable::Throw(const float3& dir, float speed_rate)
+{
+    SetHeld(false);
     grounded_ = false;
 
     // 投げた瞬間から攻撃判定ON(当たって消えるか拾い直されるまで)
@@ -300,7 +335,7 @@ void ComponentThrowable::Throw(const float3& dir)
     float3 direction = dir;
     direction.y      = 0.0f;
     float len        = sqrtf(dot(direction, direction));
-    velocity_        = len > 0.0f ? direction * (throw_speed_ / len) : float3(0.0f, 0.0f, 0.0f);
+    velocity_        = len > 0.0f ? direction * (throw_speed_ * speed_rate / len) : float3(0.0f, 0.0f, 0.0f);
 
     // 投げた瞬間の姿态を捕捉し、長い軸(ローカルY軸)回りの回転をそこからの相対で掛ける
     spin_axis_   = owner_->GetVectorAxisY();
@@ -310,6 +345,13 @@ void ComponentThrowable::Throw(const float3& dir)
     float3 roll_dir = cross(spin_axis_, {0.0f, 1.0f, 0.0f});
     spin_rate_      = spin_ * (3.14159265f / 180.0f) * ((float)dot(velocity_, roll_dir) >= 0.0f ? 1.0f : -1.0f);
     spin_angle_     = 0.0f;
+}
+
+void ComponentThrowable::SetHeld(bool held)
+{
+    held_ = held;
+    if(auto collision = owner_->GetComponent<ComponentCollision>())
+        collision->SetCollisionStatus(ComponentCollision::CollisionBit::DisableHit, held);
 }
 
 void ComponentThrowable::ApplySettings()

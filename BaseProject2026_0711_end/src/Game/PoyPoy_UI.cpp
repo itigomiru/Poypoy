@@ -5,6 +5,10 @@
 #include "PoyPoy_UI.h"
 #include "InGame.h"
 #include "PoyPoy_Player.h"
+#include "PoyPoy_UIDraw.h"
+#include "Component/ComponentPickUp.h"
+#include "Component/ComponentKnockback.h"
+#include "Component/ComponentPsycho.h"
 
 #include <System/Scene.h>
 #include <System/SystemMain.h>
@@ -51,6 +55,18 @@ const u32 COLOR_LABEL      = GetColor(255, 200, 40);
 const u32 COLOR_RETIRE     = GetColor(220, 80, 255);
 const u32 COLOR_WHITE      = GetColor(255, 255, 255);
 
+const u32 COLOR_PSY_READY  = GetColor(80, 220, 255);
+const u32 COLOR_PSY_LOW    = GetColor(50, 100, 150);
+const u32 COLOR_PSY_BACK   = GetColor(40, 48, 90);
+
+constexpr float PSY_BAR_H   = 10.0f;    //!< 必殺技エネルギーのゲージの高さ
+constexpr float MARK_SHADOW = 2.0f;     //!< 目印の影のずれ
+constexpr float AIM_RADIUS  = 7.0f;     //!< 落下地点の目印の半径(ワールド座標)
+constexpr int   AIM_PATH_POINTS = 24;  //!< 飛ぶ道筋の矢印を作る点の数
+constexpr float AIM_NUMBER_GAP  = 4.0f;    //!< 落下地点の目印と番号のすき間
+constexpr float MARK_HEIGHT = 34.0f;    //!< 1P/2Pの目印を出す高さ(足元から。頭上に持った物より上)
+constexpr float HELD_MARK_RISE = 12.0f;    //!< 持たれている間、番号を上へずらす高さ
+
 //! プレイヤーカラー
 const u32 PLAYER_COLORS[UI_MAX_PLAYERS] = {
     GetColor(200, 60, 60),     //!< 1P
@@ -58,6 +74,17 @@ const u32 PLAYER_COLORS[UI_MAX_PLAYERS] = {
     GetColor(80, 180, 90),     //!< 3P
     GetColor(230, 160, 40),    //!< 4P
 };
+
+//! @brief 「1P」などの番号をプレイヤーの色で描く(地面の色に埋もれないよう影を付ける)
+//! @param x,y   文字の中央上
+//! @param index 枠の番号(0から)
+void drawPlayerNumber(float x, float y, size_t index)
+{
+    const auto  text = std::format("{}P", index + 1);
+    const float size = static_cast<float>(FONT_HP);
+    UIDraw::TextCenter(x + MARK_SHADOW, y + MARK_SHADOW, size, GetColor(0, 0, 0), text);
+    UIDraw::TextCenter(x, y, size, PLAYER_COLORS[index], text);
+}
 
 // Stage4 E1 imgui UI helpers (IMGUI backend path)
 std::unordered_map<int, ID3D11ShaderResourceView*> g_faceSrvCache;
@@ -133,6 +160,16 @@ void PoyPoy_UI::Update()
     // GameManager 側で0以下にはならないため、ここで負数クランプする必要はない。
     if(auto* ingame = Scene::GetCurrentScene<InGame>()) {
         timer_ = ingame->GetGameManager().GetRemainingTime();
+
+        // 枠は参加者の登録順で固定する(誰かが倒れて消えても、ほかの人の枠がずれないように)
+        const int count = static_cast<int>((std::min)(ingame->GetParticipantCount(), static_cast<size_t>(UI_MAX_PLAYERS)));
+        characters_.assign(count, {});
+        for(int i = 0; i < count; ++i) {
+            auto character      = ingame->GetParticipant(i);
+            characters_[i]      = character;
+            players_[i].retire_ = !character || !character->IsAlive();
+        }
+        return;
     }
     else {
         // タイトルなど非試合シーン: 従来どおりローカルカウント(表示のみ)
@@ -169,6 +206,9 @@ void PoyPoy_UI::LateDraw()
         ImDrawList* dl = ImGui::GetBackgroundDrawList();
         for(int i = 0; i < UI_MAX_PLAYERS; ++i) drawPlayerPanelImGui(dl, i, ADJUST_X, ADJUST_Y);
         drawTimerImGui(dl, ADJUST_X, ADJUST_Y);
+        for(int i = 0; i < UI_MAX_PLAYERS; ++i) drawPanelExtra(i);
+        drawAimMarks();
+        drawPlayerMarks();
         return;
     }
 
@@ -178,8 +218,81 @@ void PoyPoy_UI::LateDraw()
     // プレイヤーパネル
     for(int i = 0; i < UI_MAX_PLAYERS; ++i) drawPlayerPanel(i, ADJUST_X, ADJUST_Y);
 
+    for(int i = 0; i < UI_MAX_PLAYERS; ++i) drawPanelExtra(i);
+    drawAimMarks();
+    drawPlayerMarks();
+
     // フォントサイズを元に戻す
     SetFontSize(16);
+}
+
+void PoyPoy_UI::drawPanelExtra(int index)
+{
+    auto* ingame = Scene::GetCurrentScene<InGame>();
+    if(!ingame || index >= static_cast<int>(ingame->GetParticipantCount()))
+        return;
+
+    // パネル位置は drawPlayerPanel と同じ計算(1280x720基準)
+    const float panel_w = (DESIGN_W - PANEL_MARGIN * 2 - PANEL_GAP * (UI_MAX_PLAYERS - 1)) / static_cast<float>(UI_MAX_PLAYERS);
+    const float px      = PANEL_MARGIN + index * (panel_w + PANEL_GAP);
+    const float py      = static_cast<float>(DESIGN_H - PANEL_MARGIN - PANEL_H);
+
+    // 当てた回数とラッキーポイント(倒れた後も表示する)
+    const auto& score = ingame->GetParticipantScore(index);
+    UIDraw::Text(px + panel_w - 92.0f, py + 8.0f, static_cast<float>(FONT_LABEL), COLOR_WHITE,
+                 std::format("{} PT", score.direct_hits + score.lucky_points));
+
+    // 必殺技エネルギー(1回ぶん溜まっていれば明るい色にする)
+    auto character = characters_.size() > static_cast<size_t>(index) ? characters_[index].lock() : nullptr;
+    auto psycho    = character ? character->GetComponent<ComponentPsycho>() : nullptr;
+    if(!psycho)
+        return;
+
+    const float bar_x = px + PANEL_PADDING + FACE_SIZE + 14.0f;
+    const bool  ready = psycho->GetEnergy() >= psycho->GetCost();
+    UIDraw::Bar(bar_x, py + PANEL_H - 22.0f, px + panel_w - PANEL_PADDING - bar_x, PSY_BAR_H, psycho->GetEnergy() / psycho->GetMaxEnergy(),
+                ready ? COLOR_PSY_READY : COLOR_PSY_LOW, COLOR_PSY_BACK);
+}
+
+void PoyPoy_UI::drawPlayerMarks()
+{
+    for(size_t i = 0; i < characters_.size(); ++i) {
+        auto player = std::dynamic_pointer_cast<Player>(characters_[i].lock());
+        if(!player || !player->IsAlive())
+            continue;
+
+        float  x = 0.0f, y = 0.0f;
+        float3 head = player->GetWorldMatrix().translate();
+        head.y      = head.y + MARK_HEIGHT;
+        // 持たれている間は持っている人と同じ場所にいるので、番号が重ならないよう上へずらす
+        if(auto knock = player->GetComponent<ComponentKnockback>(); knock && knock->IsHeld())
+            head.y = head.y + HELD_MARK_RISE;
+        if(UIDraw::WorldToScreen(head, &x, &y)) {
+            drawPlayerNumber(x, y - FONT_HP, i);
+        }
+    }
+}
+
+void PoyPoy_UI::drawAimMarks()
+{
+    for(size_t i = 0; i < characters_.size(); ++i) {
+        auto character = characters_[i].lock();
+        auto pick_up   = character ? character->GetComponent<ComponentPickUp>() : nullptr;
+
+        float3 point{0.0f, 0.0f, 0.0f};
+        if(!pick_up || !pick_up->GetAimPoint(&point))
+            continue;
+        UIDraw::GroundMark(point, AIM_RADIUS, PLAYER_COLORS[i]);
+
+        // 誰のカーソルか分かるよう、投げる人から飛ぶ道筋どおりの矢印を伸ばし、手前に番号を付ける
+        std::vector<float3> path(AIM_PATH_POINTS);
+        for(int k = 0; k < AIM_PATH_POINTS; ++k) pick_up->GetAimPoint(&path[k], k / static_cast<float>(AIM_PATH_POINTS - 1));
+        UIDraw::ArrowPath(path, PLAYER_COLORS[i]);
+
+        float x = 0.0f, y = 0.0f;
+        if(UIDraw::WorldToScreen(point + float3(0.0f, 0.0f, AIM_RADIUS), &x, &y))
+            drawPlayerNumber(x, y + AIM_NUMBER_GAP, i);
+    }
 }
 
 void PoyPoy_UI::drawTimer(float adjust_x, float adjust_y)

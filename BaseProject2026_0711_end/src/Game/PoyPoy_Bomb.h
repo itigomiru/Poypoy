@@ -8,6 +8,8 @@
 namespace PoyPoy {
 USING_PTR(Bomb);
 USING_PTR(SmallBomb);
+USING_PTR(TimeBomb);
+USING_PTR(Blast);
 class Bomb : public ThrowableObject
 {
 public:
@@ -17,8 +19,23 @@ public:
     //! @return 初期化終了
     bool Init() override;
 
-    //! @brief 更新(誘爆予約の残りフレームを進める)
+    //! @brief 更新(誘爆予約の残り時間を進める)
     void Update() override;
+
+    //! @brief 描画(本体のガラス玉)
+    void Draw() override;
+
+    //! @brief 拾えることが分かるように目立たせる(炎とガラス玉を包む球を光らせる)
+    void Highlight(const float3& color) override;
+
+    //! @brief 魔法陣から抜け出してくる途中の見た目にする(ガラス玉も切り取り、炎は抜け出すまで出さない)
+    void SetEmerging(float height, bool visible) override;
+
+    //! @brief 魔法陣から抜け出し終わって、いつもの見た目に戻す
+    void FinishEmerging() override;
+
+    //! @brief 終了(炎を消す)
+    void Exit() override;
 
     //! @brief 誘爆の予約(爆風に当たったら即爆発せず、少し待ってから爆発する)
     //! @param chain_victims この爆発連鎖で当たり済みの対象(元爆風から受け継いだ shared)
@@ -48,13 +65,28 @@ protected:
     //! @brief オブジェクト名(派生クラスでオーバーライド)
     virtual const char* BombName() const { return "Bomb"; }
 
+    float body_scale_   = 1.0f;     //!< 本体のガラス玉の大きさの倍率(膨らむ演出用)
     float blast_radius_ = 45.0f;    //!< 爆風が当たる半径
+    bool  has_body_     = true;     //!< ガラス玉の本体を持つか(falseなら炎だけのオーブ)
 
 private:
+    //! @brief 見た目の中心の取得(カプセルコリジョンの中心と同じ)
+    float3 GetBodyCenter() const;
+
+    //! @brief 爆弾を包む炎を、今の位置へ追従させる
+    void UpdateFlame();
+
+    float3 highlight_color_ = {0.0f, 0.0f, 0.0f};    //!< 目立たせる色
+    bool   emerging_        = false;                 //!< 魔法陣から抜け出している途中か
+    bool   emerge_visible_  = true;                  //!< 抜け出している途中の点滅で、見えているか
+    float  emerge_height_   = 0.0f;                  //!< 抜け出している魔法陣の高さ
+    bool   highlight_       = false;                 //!< 次に描くときに目立たせるか
+
+    int  flame_    = -1;       //!< 炎エフェクトの再生番号(-1は未再生)
     bool exploded_ = false;    //!< 爆発済みか
 
-    int chain_frames_       = -1;    //!< 誘爆予約の残りフレーム(-1=予約なし)
-    int chain_delay_frames_ = 10;    //!< 誘爆の遅延フレーム数(爆風に当たってから爆発までの待ち)
+    float chain_left_  = -1.0f;    //!< 誘爆予約の残り時間(秒。負なら予約なし)
+    float chain_delay_ = 0.17f;    //!< 誘爆の遅延時間(秒。爆風に当たってから爆発までの待ち)
 
     std::shared_ptr<std::vector<void*>> pending_victims_;    //!< 誘爆予約時に元爆風から受け継いだ当たり済みリスト
 };
@@ -73,7 +105,28 @@ protected:
     const char* BombName() const override { return "SmallBomb"; }
 };
 
-//! @brief 爆風(爆発地点に一瞬だけ出る大きい球コリジョン。当たったキャラへダメージとノックバック)
+//! @brief 時限爆弾。木箱から出てきて、拾わなくても一定時間後に大爆発する。
+//!        しゃがんでやり過ごすか、拾って相手へ投げつける。
+class TimeBomb : public Bomb
+{
+public:
+    BP_OBJECT_DECL(TimeBomb, "PoyPoy::TimeBomb");
+
+    //! @brief 更新(導火線の残り時間を進め、点滅させる)
+    void Update() override;
+
+protected:
+    //! @brief 設計値の設定(標準のボムから爆風を大きくする)
+    void InitSettings() override;
+
+    //! @brief オブジェクト名
+    const char* BombName() const override { return "TimeBomb"; }
+
+private:
+    float fuse_left_ = 3.5f;    //!< 爆発までの残り時間(秒)
+};
+
+//! @brief 爆風(爆発地点に一瞬だけ出る大きい球コリジョンと、広がる炎。当たったキャラへダメージとノックバック)
 class Blast : public Object
 {
 public:
@@ -96,7 +149,7 @@ public:
     //! @brief 更新(短時間後に消える)
     void Update() override;
 
-    //! @brief 描画(爆風球を一瞬表示する)
+    //! @brief 描画(炎のエフェクトが使えないときだけ、範囲を示す球を表示する)
     void Draw() override;
 
     //! @brief 当たり処理(当たったCharacterへダメージとノックバックを適用、当たったBombは誘爆)
@@ -108,7 +161,7 @@ private:
     float                 damage_          = 0.0f;     //!< 爆風ダメージ(Spawnで設定)
     float                 knockback_scale_ = 1.0f;     //!< ノックバック倍率(Spawnで設定、爆弾は2倍)
     std::weak_ptr<Object> thrower_;                    //!< 投げ主(爆風除外用、Spawnで設定)
-    int                   life_            = 6;                //!< 残存活命フレーム数
+    float                 life_left_       = 0.1f;     //!< 消えるまでの残り時間(秒)
     std::shared_ptr<std::vector<void*>> victims_ = std::make_shared<std::vector<void*>>();    //!< 処理済みの対象ID(対象ごとに一回だけ適用。誘爆した爆風とは同一のリストを共有し二重ダメージを防ぐ)
 };
 }    // namespace PoyPoy

@@ -6,6 +6,7 @@
 #include <Game/Component/ComponentDodge.h>
 #include <Game/Component/ComponentKnockback.h>
 #include <Game/Component/ComponentCrouch.h>
+#include <Game/Component/ComponentPickUp.h>
 #include <System/Input/InputKey.h>
 
 void ComponentDodge::Init()
@@ -93,6 +94,12 @@ void ComponentDodge::TryStartDodge()
     // しゃがみ中は開始できない
     if(auto crouch = GetOwner()->GetComponent<ComponentCrouch>()) {
         if(crouch->IsCrouching())
+            return;
+    }
+
+    // 物を持ち上げている途中は開始できない
+    if(auto pick_up = GetOwner()->GetComponent<ComponentPickUp>()) {
+        if(pick_up->GetState() == ComponentPickUp::PickUpState::PickingUp)
             return;
     }
 

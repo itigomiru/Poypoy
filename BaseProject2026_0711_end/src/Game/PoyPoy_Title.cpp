@@ -3,7 +3,7 @@
 //! @brief	PoyPoy_Title
 //---------------------------------------------------------------------------
 #include "PoyPoy_Title.h"
-#include "InGame.h"
+#include "PoyPoy_CharacterSelect.h"
 #include "PoyPoy_UI.h"
 
 #include <System/Scene.h>
@@ -37,9 +37,9 @@ bool PoyPoy_Title::Init()
 
 void PoyPoy_Title::Update()
 {
-    // Spaceキーでゲーム開始
+    // Spaceキーでキャラクターセレクトへ
     if(Input::IsKeyDown(KEY_INPUT_SPACE))
-        Scene::Change(Scene::GetScene<InGame>());
+        Scene::Change(Scene::GetScene<PoyPoy_CharacterSelect>());
 }
 
 void PoyPoy_Title::LateDraw()

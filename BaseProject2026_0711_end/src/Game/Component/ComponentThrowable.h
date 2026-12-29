@@ -30,8 +30,9 @@ public:
     void PickUp();
 
     //! @brief 投げる。指定方向に初速度を設定する
-    //! @param dir 投げる方向
-    void Throw(const float3& dir);
+    //! @param dir        投げる方向
+    //! @param speed_rate 初速度に掛ける倍率
+    void Throw(const float3& dir, float speed_rate = 1.0f);
 
     //! @brief 投げたときの初速度の設定
     //! @param speed 初速度
@@ -88,6 +89,24 @@ public:
     //! @return 誰かに所持されているならtrue
     bool IsHeld() const { return held_; }
 
+    //! @brief 接地しているかを取得(直前の更新時点)
+    //! @return 地面に触れていればtrue
+    bool IsGrounded() const { return was_grounded_; }
+
+    //! @brief 投げずに手放す(持ち主が吹き飛んだ・倒れたとき用。攻撃判定は付かずその場に落ちる)
+    void Drop();
+
+    //! @brief 着弾しても攻撃判定を残すかの設定(跳ね続ける必殺技用。拾い直すと解除される)
+    //! @param keep 残すならtrue
+    void SetKeepArmed(bool keep) { keep_armed_ = keep; }
+
+    //! @brief 直撃ダメージへの加算量の設定(必殺技用。拾い直すと0に戻る)
+    //! @param damage 加算ダメージ
+    void SetBonusDamage(float damage) { bonus_damage_ = damage; }
+    //! @brief 直撃ダメージへの加算量の取得
+    //! @return 加算ダメージ
+    float GetBonusDamage() const { return bonus_damage_; }
+
     //! @brief 投げた者の設定(爆風で投げ主を攻撃しないための識別用)
     //! @param thrower 投げた者
     void SetThrower(const std::weak_ptr<Object>& thrower) { thrower_ = thrower; }
@@ -116,7 +135,10 @@ private:
 
     float3 velocity_ = {0.0f, 0.0f, 0.0f};    //!< 現在の速度
     bool   held_     = false;                 //!< 持ち上げ状態か
-    bool   grounded_ = false;                 //!< 前フレームに接地していたか
+    bool   grounded_ = false;                 //!< 今フレームの当たりで接地したか
+    bool   was_grounded_ = false;             //!< 直前の更新時点で接地していたか
+    bool   keep_armed_   = false;             //!< 着弾しても攻撃判定を残すか
+    float  bonus_damage_ = 0.0f;              //!< 直撃ダメージへの加算量
 
     bool armed_          = false;    //!< 攻撃判定が有効か(投げてから当たって消えるまで)
     bool disarm_pending_ = false;    //!< 今フレームの当たりで攻撃判定を消す予定か
@@ -129,6 +151,10 @@ private:
     int    dbg_contacts_   = 0;                     //!< デバッグ用:フレーム中の当たり呼び出し回数
 
     std::function<void()> contact_func_;    //!< オーバーラップでない実ヒット時のコールバック(爆発トリガー用)
+
+    //! @brief 持たれているかを切り替える。持っている間は当たり判定も切り、持ち主の体を押さないようにする
+    //! @param held 持たれているならtrue
+    void SetHeld(bool held);
 
     //! @brief 設定した値をオーナーのコリジョンに適用します
     void ApplySettings();

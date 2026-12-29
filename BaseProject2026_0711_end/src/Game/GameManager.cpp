@@ -3,6 +3,7 @@
 //! @brief	対戦ゲームの試合進行管理
 //---------------------------------------------------------------------------
 #include "GameManager.h"
+#include <algorithm>
 
 namespace PoyPoy {
 
@@ -96,15 +97,19 @@ void GameManager::EndGame()
 
 void GameManager::OnPlayerDeath(u32 id)
 {
+    OnPlayersDeath({id});
+}
+
+void GameManager::OnPlayersDeath(const std::vector<u32>& ids)
+{
     if(state_ != GameState::Playing)
         return;
 
     bool found = false;
     for(auto& player : players_) {
-        if(player.id == id && player.alive) {
+        if(player.alive && std::find(ids.begin(), ids.end(), player.id) != ids.end()) {
             player.alive = false;
             found        = true;
-            break;
         }
     }
     if(!found)

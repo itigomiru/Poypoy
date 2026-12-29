@@ -11,6 +11,7 @@ void SpeedUpItem::InitSettings()
 {
     Super::InitSettings();
 
+    SetModelPath("data/Game/Models/Primitive/BallRed.x");
     stat_      = BuffStat::MOVE_SPEED;
     amount_    = 1.8f;        // 倍率(元値×1.8)
     is_add_    = false;

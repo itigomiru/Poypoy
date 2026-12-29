@@ -1,15 +1,70 @@
-﻿#pragma once
+﻿//---------------------------------------------------------------------------
+//! @file   ComponentPickUp.cpp
+//! @brief  投げ物を拾う・持つ・投げるコンポーネント
+//---------------------------------------------------------------------------
 #include "ComponentPickUp.h"
+#include "ComponentDodge.h"
+#include "ComponentKnockback.h"
+#include "ComponentPsycho.h"
 #include <Game/PoyPoy_Throwable.h>
 #include <Game/PoyPoy_Character.h>
+#include <Game/PoyPoy_Ring.h>
 #include <System/Component/ComponentModel.h>
 #include <System/Component/ComponentCollisionCapsule.h>
 #include <System/Component/ComponentCollisionSphere.h>
 #include <System/Component/ComponentCollisionBox.h>
+#include <System/Graphics/NativeEffects.h>
 #include <System/VectorMath.h>
 
 namespace {
-//! @brief 投げ物コリジョンをPLAYERとオーバーラップ設定にする(所持中は押し合い跳过し。カプセル・ボックス両対応)
+constexpr float BASE_POWER = 10.0f;    //!< 保持時間・持ち上げ時間の基準になるパワー
+
+constexpr float HOLD_HEIGHT       = 30.0f;    //!< 頭上に持つ高さ
+constexpr float LIFT_START_HEIGHT = 8.0f;     //!< 持ち上げ始めの高さ
+constexpr float LIFT_FRONT        = 14.0f;    //!< 持ち上げ始めの前方距離
+constexpr float LIFT_TIME_RATE    = 0.01f;    //!< 重さ1あたりの持ち上げ時間(秒。基準パワー時)
+
+constexpr float RELEASE_FRONT = 5.0f;     //!< 投げるときに離す位置の前方距離
+constexpr float SLAM_FRONT    = 12.0f;    //!< 叩きつけるときに離す位置の前方距離
+constexpr float SLAM_HEIGHT   = 20.0f;    //!< 叩きつけるときに離す高さ
+constexpr float SLAM_FORWARD  = 45.0f;    //!< 叩きつけの前方速度
+constexpr float SLAM_DOWN     = 60.0f;    //!< 叩きつけの下方向速度
+constexpr float SLAM_BONUS    = 5.0f;     //!< 叩きつけの加算ダメージ
+
+constexpr float CHARGE_TIME     = 1.0f;    //!< 溜めきるまでの時間(秒)
+constexpr float CHARGE_KEEP     = 1.0f;    //!< 溜めきってから自動で投げるまでの猶予(秒)
+constexpr float CHARGE_RATE_MIN = 0.4f;    //!< すぐ離したときの初速度の倍率
+constexpr float CHARGE_RATE_MAX = 2.0f;    //!< 溜めきったときの初速度の倍率
+
+constexpr float THROW_ANIM_TIME = 0.25f;    //!< 投げアニメーションを見せる時間(秒)
+
+constexpr float ARMS_POSE_TIME = 1.46f;   //!< 持ち上げアニメーションの中で、両腕が一番高く挙がる時刻(秒)
+constexpr float ARMS_FADE_TIME = 0.1f;    //!< 腕を挙げる・下ろすときに姿勢をつなぐ時間(秒)
+
+//! 持っている間、持ち上げアニメーションの姿勢で固定する関節(腰から上すべて。腕だけでは肩の高さまでしか挙がらない)
+const std::vector<std::string> ARMS_POSE_JOINTS = {"mixamorig:Spine"};
+
+constexpr float CIRCLE_RADIUS    = 9.0f;     //!< 魔法陣の半径
+constexpr float CIRCLE_BELOW     = 8.0f;     //!< 頂点での、持っている物の中心から魔法陣までの距離(両手の少し上に来る)
+constexpr float CIRCLE_NEAR      = 5.0f;     //!< 持ち上げ始めの、持っている物の中心から魔法陣までの距離
+constexpr float CIRCLE_FADE_TIME = 0.08f;    //!< 魔法陣が現れる・消える時間(秒)
+constexpr float CIRCLE_SPIN      = 1.8f;     //!< 持っている間の、魔法陣の回る速さ(ラジアン/秒)
+constexpr float CIRCLE_SPIN_RISE = 16.0f;    //!< 上がっている間の、魔法陣の回る速さ(ラジアン/秒)
+constexpr float CIRCLE_SPIN_LIMIT  = 40.0f;  //!< 自動で投げる直前の、魔法陣の回る速さ(ラジアン/秒)
+constexpr float CIRCLE_RISE_ALPHA = 0.3f;    //!< 上がっている間の、魔法陣の濃さ
+constexpr float CIRCLE_SOLID_TIME = 0.35f;   //!< 頂点に着いてから不透明になるまでの時間(秒)
+constexpr float CIRCLE_ANGLE_LOOP = 20.0f * 3.14159265f;    //!< 角度を0へ戻す値(逆回転する星は0.7倍で回るので、模様が飛ばない10回転ごと)
+constexpr float CIRCLE_WHITE     = 0.15f;    //!< 魔法陣の色を、プレイヤーの色から白へ寄せる割合
+
+constexpr float GRAB_RANGE     = 16.0f;    //!< ダウン中の相手キャラクターを掴める距離(体の中心まで)
+constexpr float GRAB_FRONT_DOT = 0.5f;     //!< 正面とみなす範囲(内積)
+constexpr float GRAB_LIFT_TIME = 0.3f;     //!< 相手キャラクターを持ち上げる時間(秒)
+constexpr float GRAB_SPEED     = 35.0f;    //!< 相手キャラクターを投げる初速度(倍率1のとき。岩などと同じ)
+
+constexpr float TARGET_CIRCLE_RADIUS = 12.0f;    //!< 掴める相手の足元に出す魔法陣の半径
+constexpr float TARGET_CIRCLE_RISE   = 0.6f;     //!< 掴める相手の足元に出す魔法陣の高さ(地面に埋もれないように浮かせる)
+
+//! @brief 投げ物コリジョンをPLAYERとオーバーラップ設定にする(所持中は押し合いを省く。カプセル・スフィア・ボックス対応)
 void SetThrowableOverlapPlayer(Object* owner)
 {
     const u32 player = (u32)ComponentCollision::CollisionGroup::PLAYER;
@@ -26,129 +81,530 @@ float ThrowableHalfSpread(Object* owner)
 {
     if(auto capsule = owner->GetComponent<ComponentCollisionCapsule>())
         return capsule->GetHeight() * 0.5f;
-    if(auto sphere = owner->GetComponent<ComponentCollisionSphere>())
+    if(owner->GetComponent<ComponentCollisionSphere>())
         return 0.0f;
     if(auto box = owner->GetComponent<ComponentCollisionBox>())
         return box->GetSize().x;
     return 0.0f;
 }
+
+//! @brief 横向きに持った投げ物の、中心から下面までの距離(地面に着く高さを求める用)
+float ThrowableBottom(Object* owner)
+{
+    if(auto capsule = owner->GetComponent<ComponentCollisionCapsule>())
+        return capsule->GetRadius();
+    if(auto sphere = owner->GetComponent<ComponentCollisionSphere>())
+        return sphere->GetRadius() * owner->GetScaleAxisXYZ().y;
+    if(auto box = owner->GetComponent<ComponentCollisionBox>())
+        return box->GetSize().z * owner->GetScaleAxisXYZ().z;    // 持っている間はZ軸が上下を向く
+    return 0.0f;
+}
+
+//! @brief 投げ物の胴体までの距離(カプセルは原点が端にあるので、両端の丸みを除いた軸の上で一番近い点までを測る)
+float DistanceToThrowable(Object* owner, const float3& pos)
+{
+    const matrix world  = owner->GetWorldMatrix();
+    float3       center = world.translate();
+    if(auto capsule = owner->GetComponent<ComponentCollisionCapsule>()) {
+        const float3 axis  = normalize(float3(world._21, world._22, world._23));
+        const float  start = (std::min)(capsule->GetRadius(), capsule->GetHeight() * 0.5f);
+        const float  along = std::clamp((float)dot(pos - center, axis), start, capsule->GetHeight() - start);
+        center += axis * along;
+    }
+    return (float)length(center - pos);
+}
+
+//! @brief まだ場に存在している投げ物か
+bool IsExisting(const ComponentThrowablePtr& throwable)
+{
+    if(!throwable || throwable->GetStatus(Component::StatusBit::Exited))
+        return false;
+    auto owner = throwable->GetOwnerPtr();
+    return owner && owner->GetStatus(Object::StatusBit::Alive);
+}
 }    // namespace
+
+void ComponentPickUp::SetThrowableObj(const ComponentThrowablePtr& throwable_obj)
+{
+    if(!IsExisting(throwable_obj) || throwable_obj->IsHeld())
+        return;
+
+    // 複数に触れているときは近い方を候補にする
+    if(auto current = candidate_.lock(); IsExisting(current) && current != throwable_obj) {
+        const float3 pos = GetOwner()->GetWorldMatrix().translate();
+        if(DistanceToThrowable(current->GetOwner(), pos) <= DistanceToThrowable(throwable_obj->GetOwner(), pos))
+            return;
+    }
+    candidate_ = throwable_obj;
+}
+
+ComponentThrowablePtr ComponentPickUp::GetHeld() const
+{
+    auto throwable = held_.lock();
+    return IsExisting(throwable) && throwable->IsHeld() ? throwable : nullptr;
+}
+
+ComponentKnockbackPtr ComponentPickUp::GetHeldCharacter() const
+{
+    auto character = held_character_.lock();
+    return character && character->IsHeldBy(GetOwner()) ? character : nullptr;
+}
+
+ComponentKnockbackPtr ComponentPickUp::FindDownCharacter() const
+{
+    const float3 pos     = GetOwner()->GetWorldMatrix().translate();
+    const float3 forward = GetForward();
+
+    ComponentKnockbackPtr nearest;
+    float                 range = GRAB_RANGE;
+    if(auto throwable = candidate_.lock(); IsExisting(throwable) && !throwable->IsHeld())
+        range = (std::min)(range, DistanceToThrowable(throwable->GetOwner(), pos));
+
+    for(auto& target : Scene::Object::GetArray<PoyPoy::Character>()) {
+        if(target.get() == GetOwner() || !target->IsAlive())
+            continue;
+
+        float3 to = target->GetWorldMatrix().translate() - pos;
+        to.y      = 0.0f;
+        float len = (float)length(to);
+        if(len > range || (float)dot(to, forward) < len * GRAB_FRONT_DOT)
+            continue;
+
+        auto knock = target->GetComponent<ComponentKnockback>();
+        if(!knock || !knock->IsDown())
+            continue;
+        nearest = knock;
+        range   = len;
+    }
+    return nearest;
+}
+
+bool ComponentPickUp::IsCarrying() const
+{
+    return state_ == PickUpState::PickingUp || state_ == PickUpState::Holding || state_ == PickUpState::Charging;
+}
+
+float ComponentPickUp::GetChargeRate() const
+{
+    return std::clamp(charge_time_ / CHARGE_TIME, 0.0f, 1.0f);
+}
+
+float ComponentPickUp::GetChargeSpeedRate() const
+{
+    return CHARGE_RATE_MIN + (CHARGE_RATE_MAX - CHARGE_RATE_MIN) * GetChargeRate();
+}
+
+bool ComponentPickUp::GetAimPoint(float3* point, float rate) const
+{
+    auto throwable = GetHeld();
+    if(state_ != PickUpState::Charging || (!throwable && !GetHeldCharacter()))
+        return false;
+
+    // 水平に投げるので、離す高さから下面が地面に着くまでの時間ぶん進んだ所に落ちる
+    float time  = ComponentKnockback::GetFallTime(HOLD_HEIGHT);
+    float speed = GRAB_SPEED;
+    if(throwable) {
+        const float drop    = (std::max)(HOLD_HEIGHT - ThrowableBottom(throwable->GetOwner()), 0.0f);
+        const float gravity = throwable->GetGravityAccel();
+        time                = gravity > 0.0f ? sqrtf(2.0f * drop / gravity) : 0.0f;
+        speed               = throwable->GetThrowSpeed();
+    }
+    const float range   = RELEASE_FRONT + speed * GetChargeSpeedRate() * time * rate;
+    const float height  = HOLD_HEIGHT * (1.0f - rate * rate);    // 落ちる距離は時間の2乗に比例する
+    const float3 start  = GetOwner()->GetWorldMatrix().translate();
+    const float3 end    = start + GetForward() * range;
+
+    // 外周の壁に届くときは、投げ物は跳ね返ったあと、相手キャラクターは壁に沿って滑ったあとの場所にする
+    *point = (throwable ? PoyPoy::Ring::PredictBounce(throwable->GetOwner(), start, end) : PoyPoy::Ring::PredictSlide(start, end)) + float3(0.0f, height, 0.0f);
+    return true;
+}
+
+float3 ComponentPickUp::GetForward() const
+{
+    float3 dir{0.0f, 0.0f, 0.0f};
+    if(auto mdl = GetOwner()->GetComponent<ComponentModel>()) {
+        dir   = -mdl->GetWorldVectorAxisZ();
+        dir.y = 0.0f;
+    }
+    if((float)length(dir) <= 0.001f)
+        return {0.0f, 0.0f, -1.0f};
+    return normalize(dir);
+}
+
+void ComponentPickUp::RecoverPsycho()
+{
+    if(auto psycho = GetOwner()->GetComponent<ComponentPsycho>())
+        psycho->RecoverByAction();
+}
+
+bool ComponentPickUp::TakeCandidate()
+{
+    auto throwable = candidate_.lock();
+    if(!IsExisting(throwable) || throwable->IsHeld())
+        return false;
+
+    held_ = throwable;
+    SetThrowableOverlapPlayer(throwable->GetOwner());
+
+    float power = BASE_POWER;
+    if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(GetOwnerPtr()))
+        power = character->GetPower();
+    if(power <= 0.0f)
+        power = BASE_POWER;
+
+    // 保持時間上限を初期化する(投げ物側の lift_time。-1は無制限。パワーが高いほど長く持てる)
+    // 持ち上げにかかる時間は重いほど長く、パワーが高いほど短い
+    hold_time_ = -1.0f;
+    lift_time_ = 0.0f;
+    if(auto object = std::dynamic_pointer_cast<PoyPoy::Throwable>(throwable->GetOwnerPtr())) {
+        if(object->GetLiftTime() >= 0.0f)
+            hold_time_ = object->GetLiftTime() * power / BASE_POWER;
+        lift_time_ = object->GetWeight() * LIFT_TIME_RATE * BASE_POWER / power;
+    }
+    lift_left_ = lift_time_;
+
+    throwable->PickUp();
+    RecoverPsycho();
+    return true;
+}
+
+void ComponentPickUp::UpdateTarget(bool can_pick_up)
+{
+    target_.reset();
+
+    // ダウン中の相手のほうが近ければ、投げ物ではなく相手の足元に魔法陣を出して知らせる
+    if(auto down = can_pick_up ? FindDownCharacter() : nullptr) {
+        target_angle_ = fmodf(target_angle_ + CIRCLE_SPIN * GetDeltaTime(), CIRCLE_ANGLE_LOOP);
+
+        const float3 pos = down->GetOwner()->GetWorldMatrix().translate();
+        CircleLook   circle;
+        circle.center = DirectX::XMFLOAT3(pos.x, (float)pos.y + TARGET_CIRCLE_RISE, pos.z);
+        circle.radius = TARGET_CIRCLE_RADIUS;
+        circle.color  = DirectX::XMFLOAT3(highlight_color_.x, highlight_color_.y, highlight_color_.z);
+        circle.angle  = target_angle_;
+        NativeEffects::DrawCircle(circle);
+        return;
+    }
+
+    auto throwable = candidate_.lock();
+    if(!can_pick_up || !IsExisting(throwable) || throwable->IsHeld())
+        return;
+
+    target_ = throwable;
+    if(auto object = std::dynamic_pointer_cast<PoyPoy::Throwable>(throwable->GetOwnerPtr()))
+        object->Highlight(highlight_color_);
+}
+
+void ComponentPickUp::UpdateArms()
+{
+    const bool carrying = IsCarrying();
+    auto       mdl      = GetOwner()->GetComponent<ComponentModel>();
+    if(carrying == arms_raised_ || !mdl)
+        return;
+
+    arms_raised_ = carrying;
+    if(carrying)
+        mdl->HoldPose("PickUp", ARMS_POSE_TIME, ARMS_POSE_JOINTS, (std::max)(lift_left_, ARMS_FADE_TIME));
+    else
+        mdl->ReleasePose(ARMS_FADE_TIME);
+}
+
+void ComponentPickUp::UpdateMagic(bool carrying)
+{
+    const float dt   = GetDeltaTime();
+    const float step = dt / CIRCLE_FADE_TIME;
+    circle_rate_     = std::clamp(circle_rate_ + (carrying ? step : -step), 0.0f, 1.0f);
+
+    // 上がっている間は半透明で速く回り、頂点に着いたら回転を落ち着かせながら不透明にする
+    if(state_ == PickUpState::PickingUp || circle_rate_ <= 0.0f)
+        circle_solid_ = 0.0f;
+    else if(carrying)
+        circle_solid_ = (std::min)(circle_solid_ + dt / CIRCLE_SOLID_TIME, 1.0f);
+    float spin = CIRCLE_SPIN_RISE + (CIRCLE_SPIN - CIRCLE_SPIN_RISE) * circle_solid_;
+    // 溜め始めから自動で投げるまで、指数関数で速くする(同じ時間ごとに同じ倍率で上がる)
+    if(state_ == PickUpState::Charging) {
+        const float rate = std::clamp(charge_time_ / (CHARGE_TIME + CHARGE_KEEP), 0.0f, 1.0f);
+        spin *= powf(CIRCLE_SPIN_LIMIT / spin, rate);
+    }
+    circle_angle_    = fmodf(circle_angle_ + spin * dt, CIRCLE_ANGLE_LOOP);
+
+    const DirectX::XMFLOAT3 pos(circle_pos_.x, circle_pos_.y, circle_pos_.z);
+    const DirectX::XMFLOAT3 normal(circle_normal_.x, circle_normal_.y, circle_normal_.z);
+    if(!carrying) {
+        NativeEffects::Stop(dust_);
+        dust_ = -1;
+    }
+    else {
+        // シーンが切り替わると再生中のエフェクトは全部消えるので、消えていたら出し直す
+        if(!NativeEffects::IsPlaying(dust_)) {
+            static const int preset = NativeEffects::LoadPreset("magicdust");
+            dust_                   = NativeEffects::Play(preset, pos, CIRCLE_RADIUS);
+        }
+        NativeEffects::SetPosition(dust_, pos);
+        NativeEffects::SetAxis(dust_, normal);    // 粉は魔法陣から物のほうへ飛ばす
+    }
+
+    if(circle_rate_ <= 0.0f)
+        return;
+    const float3 color = highlight_color_ + (float3(1.0f, 1.0f, 1.0f) - highlight_color_) * CIRCLE_WHITE;
+    CircleLook   circle;
+    circle.center  = pos;
+    circle.radius  = CIRCLE_RADIUS * circle_rate_;
+    circle.color   = DirectX::XMFLOAT3(color.x, color.y, color.z);
+    circle.opacity = circle_rate_ * (CIRCLE_RISE_ALPHA + (1.0f - CIRCLE_RISE_ALPHA) * circle_solid_);
+    circle.angle   = circle_angle_;
+    circle.normal  = normal;
+    circle.side    = DirectX::XMFLOAT3(circle_side_.x, circle_side_.y, circle_side_.z);
+    NativeEffects::DrawCircle(circle);
+}
 
 void ComponentPickUp::ExecutePickUp()
 {
-    if(!throwable_obj_)
+    if(!TakeCandidate())
         return;
-    SetThrowableOverlapPlayer(throwable_obj_->GetOwner());
-
-    // 保持時間上限を初期化する(投げ物側の lift_time。-1は無制限。
-    // パワーが高いほど長く持てるので、パワーアップアイテムは重い物の短い保持時間の不利を和らげる)
-    float limit = -1.0f;
-    if(auto throwable = std::dynamic_pointer_cast<PoyPoy::Throwable>(throwable_obj_->GetOwnerPtr()))
-        limit = throwable->GetLiftTime();
-    if(limit >= 0.0f) {
-        if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(GetOwnerPtr()))
-            limit *= character->GetPower() / 10.0f;    // 基準パワー10で倍率化する
-    }
-    hold_time_ = limit;
-
-    throwable_obj_->PickUp();
+    lift_left_ = 0.0f;
+    state_     = PickUpState::Holding;
 }
 
-void ComponentPickUp::ExecuteThrow()
+void ComponentPickUp::ExecuteThrow(ThrowKind kind, float speed_rate)
 {
-    if(!throwable_obj_)
+    if(GetHeldCharacter()) {
+        ThrowCharacter(kind, speed_rate);
         return;
-    auto throwable_owner = throwable_obj_->GetOwner();
+    }
+
+    auto throwable = GetHeld();
+    if(!throwable)
+        return;
+    auto throwable_owner = throwable->GetOwner();
     // プレイヤーカプセルは見えないため、投げ物と物理的に押し合うと何も無いところで跳ねる。
     // 接触しても押し合わないようにPLAYERとはオーバーラップのままにする(当たり検出はプレイヤーの球側が担当)
     SetThrowableOverlapPlayer(throwable_owner);
 
-    // プレイヤーモデルの向いている方向へ投げる
-    float3 dir{0, 0, 0};
-    if(auto mdl = GetOwner()->GetComponent<ComponentModel>()) {
-        matrix m = mdl->GetWorldMatrix();
-        dir      = {-m._31, m._32, -m._33};
-        dir.y    = 0.0f;
-        if((float)length(dir) > 0.001f)
-            dir = normalize(dir);
+    float3 dir = GetForward();
+    if(kind == ThrowKind::Behind)
+        dir = -dir;
+
+    // 離脱直後に自分のカプセル顶部へめり込まないよう、投げる方向へずらして解き放つ
+    const bool  slam   = kind == ThrowKind::Slam;
+    const float height = slam ? SLAM_HEIGHT : HOLD_HEIGHT;
+    const float front  = slam ? SLAM_FRONT : RELEASE_FRONT;
+    float3      side   = cross(float3(0.0f, 1.0f, 0.0f), dir);
+    throwable_owner->SetTranslate(GetOwner()->GetWorldMatrix().translate() + float3(0.0f, height, 0.0f) + dir * front -
+                                  side * ThrowableHalfSpread(throwable_owner));
+
+    // 誰が投げたか覚えておく(着弾効果で投げ主を攻撃しない・得点を投げ主に付けるための識別用)
+    throwable->SetThrower(GetOwnerPtr());
+    throwable->Throw(dir, speed_rate);
+
+    if(slam) {
+        throwable->SetVelocity(dir * SLAM_FORWARD + float3(0.0f, -SLAM_DOWN, 0.0f));
+        throwable->SetBonusDamage(SLAM_BONUS);
     }
-    if((float)length(dir) < 0.001f)
-        dir = -GetOwner()->GetWorldMatrix().axisZ();
 
-    // 離脱直後に自分のカプセル顶部へめり込まないよう、前方ぶんずらして解き放つ
-    float3 side = cross(float3(0, 1.0f, 0.0f), dir);
-    throwable_owner->SetTranslate(GetOwner()->GetWorldMatrix().translate() + float3(0, 30.0f, 0) + dir * 5.0f - side * ThrowableHalfSpread(throwable_owner));
+    FinishThrow();
+}
 
-    // 誰が投げたか覚えておく(爆弾など着弾効果で投げ主を攻撃しないための識別用)
-    throwable_obj_->SetThrower(GetOwnerPtr());
-    throwable_obj_->Throw(dir);
+void ComponentPickUp::FinishThrow()
+{
+    held_.reset();
+    held_character_.reset();
+    state_      = PickUpState::Throwing;
+    throw_left_ = THROW_ANIM_TIME;
+    RecoverPsycho();
+}
+
+void ComponentPickUp::DropHeld()
+{
+    if(auto throwable = GetHeld())
+        throwable->Drop();
+    if(auto character = GetHeldCharacter())
+        character->EscapeHeld();
+    held_.reset();
+    held_character_.reset();
+    state_ = PickUpState::None;
+}
+
+bool ComponentPickUp::TakeCharacter()
+{
+    auto character = FindDownCharacter();
+    if(!character || !character->StartHeld(GetOwnerPtr()))
+        return false;
+
+    held_character_ = character;
+    hold_time_      = -1.0f;    // 持っていられる時間は、持たれている側が決める
+    lift_time_      = GRAB_LIFT_TIME;
+    lift_left_      = lift_time_;
+
+    grab_offset_   = character->GetOwner()->GetWorldMatrix().translate() - GetOwner()->GetWorldMatrix().translate();
+    grab_offset_.y = 0.0f;
+    grab_side_     = (float)dot(character->GetKnockDirection(), cross(float3(0.0f, 1.0f, 0.0f), GetForward())) >= 0.0f ? 1.0f : -1.0f;
+    RecoverPsycho();
+    return true;
+}
+
+void ComponentPickUp::ThrowCharacter(ThrowKind kind, float speed_rate)
+{
+    auto character = GetHeldCharacter();
+    if(!character)
+        return;
+
+    const bool  slam = kind == ThrowKind::Slam;
+    float3      dir  = GetForward();
+    if(kind == ThrowKind::Behind)
+        dir = -dir;
+
+    const float3 pos      = GetOwner()->GetWorldMatrix().translate() + dir * (slam ? SLAM_FRONT : RELEASE_FRONT);
+    const float3 velocity = slam ? dir * SLAM_FORWARD + float3(0.0f, -SLAM_DOWN, 0.0f) : dir * (GRAB_SPEED * speed_rate);
+    character->ThrowHeld(pos, slam ? SLAM_HEIGHT : HOLD_HEIGHT, velocity);
+    FinishThrow();
 }
 
 void ComponentPickUp::Update()
 {
     __super::Update();
 
+    const float dt = GetDeltaTime();
+
+    // 吹き飛ばされたら持っている物を落とす
+    auto       knock    = GetOwner()->GetComponent<ComponentKnockback>();
+    const bool knocking = knock && knock->IsKnockingBack();
+
+    if(IsCarrying()) {
+        // 手の中で壊れた・爆発した物や、抜け出した相手は持っていない扱いに戻す
+        if(knocking || (!GetHeld() && !GetHeldCharacter()))
+            DropHeld();
+    }
+
     switch(state_) {
+    case PickUpState::Throwing:
+        throw_left_ -= dt;
+        if(throw_left_ <= 0.0f)
+            state_ = PickUpState::None;
+        [[fallthrough]];
     case PickUpState::None:
-        if(Input::IsKeyDown(key_action_) && throwable_obj_ && can_pickUp_) {
-            ExecutePickUp();
-            state_ = PickUpState::Holding;
+        if(!knocking && Input::IsKeyDown(key_action_)) {
+            if(TakeCharacter() || TakeCandidate())
+                state_ = PickUpState::PickingUp;
         }
+        break;
+    case PickUpState::PickingUp:
+        lift_left_ -= dt;
+        if(lift_left_ <= 0.0f)
+            state_ = PickUpState::Holding;
         break;
     case PickUpState::Holding:
-        // 保持時間上限を反映する(重い物は lift_time が短く、時間が来たら自動で投げる。
-        // パワーアップ中(パワー大)なら上限が伸びて長く持てる)
-        if(hold_time_ >= 0.0f) {
-            hold_time_ -= update_delta_time_ > 0.0f ? update_delta_time_ : 1.0f / 60.0f;
-            if(hold_time_ <= 0.0f) {
+        if(Input::IsKeyDown(key_action_)) {
+            charge_time_ = 0.0f;
+            state_       = PickUpState::Charging;
+        }
+        else if(Input::IsKeyDown(key_slam_)) {
+            ExecuteThrow(ThrowKind::Slam);
+        }
+        else if(Input::IsKeyDown(key_behind_)) {
+            ExecuteThrow(ThrowKind::Behind);
+        }
+        else if(Input::IsKeyDown(key_psycho_)) {
+            // エネルギーが足りないときは何も起きない(持ったまま)。必殺技は投げ物だけで、相手キャラクターには使えない
+            auto psycho = GetHeld() ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
+            if(psycho && psycho->Consume()) {
+                auto throwable = GetHeld();
                 ExecuteThrow();
-                state_ = PickUpState::None;
-                break;
+                psycho->Launch(throwable);
             }
         }
-        if(Input::IsKeyDown(key_action_)) {
-            ExecuteThrow();
-            state_ = PickUpState::None;
+        else if(hold_time_ >= 0.0f) {
+            // 重い物は保持時間上限が短く、時間が来たら自動で投げる
+            hold_time_ -= dt;
+            if(hold_time_ <= 0.0f)
+                ExecuteThrow();
         }
         break;
-    default:
+    case PickUpState::Charging: {
+        // 前転したら溜めをやめて持ち直す(溜めている途中でも攻撃を避けられるように)
+        auto dodge = GetOwner()->GetComponent<ComponentDodge>();
+        if(dodge && dodge->IsDodging()) {
+            state_ = PickUpState::Holding;
+            break;
+        }
+
+        charge_time_ += dt;
+        if(hold_time_ >= 0.0f)
+            hold_time_ = (std::max)(hold_time_ - dt, 0.0f);
+
+        // キーを離すか、溜めきって猶予が過ぎるか、保持時間の上限が来たら、溜めたぶんの強さで投げる
+        if(!Input::IsKey(key_action_) || charge_time_ >= CHARGE_TIME + CHARGE_KEEP || hold_time_ == 0.0f)
+            ExecuteThrow(ThrowKind::Normal, GetChargeSpeedRate());
         break;
     }
+    }
+
+    UpdateTarget(!knocking && (state_ == PickUpState::None || state_ == PickUpState::Throwing));
+
+    UpdateArms();
+
+    // 候補は当たっている間だけ毎フレーム届く。離れた物を遠くから拾えないように毎回捨てる
+    candidate_.reset();
 }
 
 void ComponentPickUp::LateUpdate()
 {
     __super::LateUpdate();
 
-    // 持ち上げ中はプレイヤーの頭上を追従させる
-    if(state_ == PickUpState::Holding) {
-        if(throwable_obj_) {
-            auto throwable_owner = throwable_obj_->GetOwner();
-
-            // カプセルの長い軸(オーナーのY軸)を正面に対して左右横向きに向き合わせる
-            float3 side{0, 0, 0};
-            if(auto mdl = GetOwner()->GetComponent<ComponentModel>()) {
-                matrix m       = mdl->GetWorldMatrix();
-                float3 forward = {-m._31, m._32, -m._33};
-                side           = cross(float3(0, 1.0f, 0.0f), forward);
-                if((float)length(forward) > 0.001f && (float)length(side) > 0.001f) {
-                    forward = normalize(forward);
-                    side    = normalize(side);
-                    throwable_owner->SetVectorAxisX(forward);
-                    throwable_owner->SetVectorAxisY(side);
-                    throwable_owner->SetVectorAxisZ(cross(forward, side));
-                }
-                else {
-                    side = {0, 0, 0};
-                }
-            }
-
-            // コリジョンの中心が頭上に来るよう、原点を形状の半幅ぶん逆方向へ寄せる(カプセル・ボックス両対応)
-            float3 offset{0, 30.0f, 0};
-            offset -= side * ThrowableHalfSpread(throwable_owner);
-            throwable_owner->SetTranslate(GetOwner()->GetWorldMatrix().translate() + offset);
-        }
+    auto throwable = IsCarrying() ? GetHeld() : nullptr;
+    auto character = IsCarrying() ? GetHeldCharacter() : nullptr;
+    if(!throwable && !character) {
+        UpdateMagic(false);
+        return;
     }
+
+    // 投げ物の長い軸(オーナーのY軸)を正面に対して左右横向きに向き合わせる
+    float3 forward = GetForward();
+    float3 side    = normalize(cross(float3(0.0f, 1.0f, 0.0f), forward));
+
+    // 体の前から頭上へ、弧を描いて持ち上げる(持ち上げ終われば頭上のまま)
+    float rate = 1.0f;
+    if(state_ == PickUpState::PickingUp && lift_time_ > 0.0f)
+        rate = 1.0f - std::clamp(lift_left_ / lift_time_, 0.0f, 1.0f);
+    rate              = rate * rate;                           // 出だしをゆっくりにして、立った魔法陣を見せる
+    const float angle = rate * 90.0f * DegToRad;               // 正面が0度、真上が90度
+    const float rise  = sinf(angle);
+    const float front = rate < 1.0f ? cosf(angle) : 0.0f;
+    float3 offset     = forward * (LIFT_FRONT * front);
+    offset.y          = LIFT_START_HEIGHT + (HOLD_HEIGHT - LIFT_START_HEIGHT) * rise;
+
+    // 魔法陣は手と物の間で物のほうを向く。出だしは地面に垂直に立ち、物が頭上へ来ると水平になる
+    circle_normal_ = forward * front + float3(0.0f, rise, 0.0f);
+    circle_side_   = side;
+    circle_pos_    = GetOwner()->GetWorldMatrix().translate() + offset -
+                  circle_normal_ * (CIRCLE_NEAR + (CIRCLE_BELOW - CIRCLE_NEAR) * rate);
+    UpdateMagic(true);
+
+    // 相手キャラクターは倒れていた場所から滑らかに引き寄せ、横向きに寝かせて持つ
+    if(character) {
+        float3 pos = offset + (grab_offset_ - forward * LIFT_FRONT) * (1.0f - rate);
+        pos.y      = 0.0f;
+        character->SetHeldPose(GetOwner()->GetWorldMatrix().translate() + pos, offset.y, side * grab_side_, forward);
+        return;
+    }
+
+    // コリジョンの中心が持つ位置に来るよう、原点を形状の半幅ぶん逆方向へ寄せる
+    auto throwable_owner = throwable->GetOwner();
+    throwable_owner->SetVectorAxisX(forward);
+    throwable_owner->SetVectorAxisY(side);
+    throwable_owner->SetVectorAxisZ(cross(forward, side));
+    offset -= side * ThrowableHalfSpread(throwable_owner);
+    throwable_owner->SetTranslate(GetOwner()->GetWorldMatrix().translate() + offset);
+}
+
+void ComponentPickUp::Exit()
+{
+    // 持ち主が倒れたら持っていた物を空中に残さず落とす
+    DropHeld();
+    NativeEffects::Stop(dust_);
+    dust_ = -1;
+
+    __super::Exit();
 }
 
 void ComponentPickUp::GUI()

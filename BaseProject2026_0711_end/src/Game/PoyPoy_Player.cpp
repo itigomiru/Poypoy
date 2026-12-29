@@ -14,6 +14,7 @@
 #include "Component/ComponentKnockback.h"
 #include "Component/ComponentCrouch.h"
 #include "Component/ComponentDodge.h"
+#include "Component/ComponentPsycho.h"
 #include <System/Component/ComponentModel.h>
 #include <System/VectorMath.h>
 
@@ -33,14 +34,33 @@ bool Player::IsInputReversed() const
     return false;
 }
 
-//! @brief 移動キーと拾得・投擲キーをプレイヤー単位で設定する(ローカル2P対応用。コンポーネント生成後に呼ぶ)
-void Player::ConfigureControls(int up, int down, int left, int right, int action)
+//! @brief 操作キーをプレイヤー単位で設定する(ローカル2P対応用。コンポーネント生成後に呼ぶ)
+void Player::ConfigureControls(const PlayerKeys& keys)
 {
     if(auto walk = GetComponent<ComponentStateIdleWalk>())
-        walk->SetKeys(up, down, left, right);
-    if(auto pick = GetComponent<ComponentPickUp>())
-        pick->SetActionKey(action);
+        walk->SetKeys(keys.up, keys.down, keys.left, keys.right);
+    if(auto pick = GetComponent<ComponentPickUp>()) {
+        pick->SetActionKey(keys.action);
+        pick->SetSubKeys(keys.slam, keys.behind, keys.psycho);
+    }
+    if(auto dodge = GetComponent<ComponentDodge>())
+        dodge->SetDodgeKey(keys.dodge);
+    if(auto crouch = GetComponent<ComponentCrouch>())
+        crouch->SetCrouchKey(keys.crouch);
 }
+
+//! @brief 選んだキャラクターの性能と必殺技を反映する
+void Player::ApplySpec(const CharacterSpec& spec, PsychoType psycho)
+{
+    SetMaxHP(spec.MaxHP());
+    SetHP(spec.MaxHP());
+    SetPower(spec.Power());
+    SetMoveSpeed(spec.MoveSpeed());
+
+    if(auto component = GetComponent<ComponentPsycho>())
+        component->SetType(psycho)->SetMaxEnergy(spec.PsychoMax())->SetRecover(spec.PsychoRecover());
+}
+
 //! @brief 初期化
 //! @return 初期化終了
 bool Player::Init()
@@ -59,7 +79,7 @@ bool Player::Init()
         ->SetAnimation({
             { "idle", "data/Game/Models/Player/Anims/Idle.mv1", 1, 1.0f}, // Idle
             { "walk", "data/Game/Models/Player/Anims/Walk.mv1", 1, 1.0f}, // Walk
-            {"throw", "data/Game/Models/Player/Anims/Lift.mv1", 1, 1.0f}, // Lift
+            {"throw", "data/Game/Models/Player/Anims/Throw.mv1", 1, 1.0f}, // Throw
             {"PickUp", "data/Game/Models/Player/Anims/Lift.mv1", 1, 1.0f}, // Lift (StatePickUp plays this name)
     })
         ->SetScaleAxisXYZ({0.1f, 0.1f, 0.1f});
@@ -83,6 +103,9 @@ bool Player::Init()
         ->SetCollisionGroup(ComponentCollision::CollisionGroup::PLAYER);
 
     AddComponent<ComponentPickUp>();
+
+    // 持っている物を必殺技として放つ(種類とエネルギー量は ApplySpec で決まる)
+    AddComponent<ComponentPsycho>();
 
     // Cキー長押しでしゃがみ(しゃがみ中はノックバック無効・ダメージ軽減)
     AddComponent<ComponentCrouch>();
@@ -123,24 +146,12 @@ void Player::OnHit(const ComponentCollision::HitInfo& hitInfo)
 {
     Super::OnHit(hitInfo);
 
-    // 保持中は保持対象を維持する(地面との衝突でクリアしない)
-    if(auto pickUp = GetComponent<ComponentPickUp>()) {
-        if(pickUp->GetState() == ComponentPickUp::PickUpState::Holding)
-            return;
-    }
+    if(!hitInfo.hit_collision_ || hitInfo.hit_collision_->GetCollisionGroup() != ComponentCollision::CollisionGroup::THROWABLE)
+        return;
 
-    if(hitInfo.hit_collision_->GetCollisionGroup() == ComponentCollision::CollisionGroup::THROWABLE) {
-        if(auto pickUp = GetComponent<ComponentPickUp>()) {
-            pickUp->SetCanPickUp(true);
-            pickUp->SetThrowableObj(hitInfo.hit_collision_->GetOwner()->GetComponent<ComponentThrowable>());
-        }
-    }
-    else {
-        if(auto pickUp = GetComponent<ComponentPickUp>()) {
-            pickUp->SetCanPickUp(false);
-            pickUp->SetThrowableObj(nullptr);
-        }
-    }
+    // 触れている投げ物を拾える候補として渡す(離れれば候補は自動で消える)
+    if(auto pickUp = GetComponent<ComponentPickUp>())
+        pickUp->SetThrowableObj(hitInfo.hit_collision_->GetOwner()->GetComponent<ComponentThrowable>());
 }
 
 }    // namespace PoyPoy

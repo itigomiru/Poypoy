@@ -1,6 +1,6 @@
 ﻿//---------------------------------------------------------------------------
-//!	@file	PoyPoy_Player.cpp
-//! @brief	PoyPoy_Player
+//!	@file	PoyPoy_Ground.cpp
+//! @brief	PoyPoy_Ground
 //---------------------------------------------------------------------------
 
 #include "PoyPoy_Ground.h"
@@ -16,7 +16,7 @@ bool Ground::Init()
     SetName("Ground");
 
     //auto ground = Scene::Object::Create<Object>("Ground");
-    AddComponent<ComponentModel>("data/Game/Models/Terrain/moon.mv1")->SetScaleAxisXYZ(0.005);
+    AddComponent<ComponentModel>("data/Game/Models/Terrain/moon.mv1")->SetScaleAxisXYZ(0.005f);
     AddComponent<ComponentCollisionModel>()->AttachToModel();
     AddComponent<ComponentPhysics>()->CreateMesh(GetComponent<ComponentModel>(), 1.0f);
 

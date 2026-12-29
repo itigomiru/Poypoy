@@ -3,7 +3,13 @@
 #include <Game/Component/ComponentKnockback.h>
 #include <Game/Component/ComponentCrouch.h>
 #include <Game/Component/ComponentDodge.h>
+#include <Game/Component/ComponentPickUp.h>
 #include <Game/PoyPoy_Character.h>
+
+namespace {
+constexpr float AIM_TURN_SPEED = 150.0f;    //!< 溜めている間に向きを変える速さ(度/秒)
+constexpr float AIM_SNAP_LIMIT = 1.0e6f;    //!< 計算した向きへすぐ合わせるための、実質制限なしの回転上限
+}    // namespace
 
 void ComponentStateIdleWalk::Init()
 {
@@ -36,6 +42,21 @@ void ComponentStateIdleWalk::Update()
         }
     }
 
+    // 持ち上げている途中は動けない。投げた直後は動けるが、投げのアニメーションを優先する
+    bool play_move_anim = true;
+    bool aiming         = false;    // 投げる力を溜めている途中か
+    if(auto pick_up = owner->GetComponent<ComponentPickUp>()) {
+        const auto state = pick_up->GetState();
+        if(state == ComponentPickUp::PickUpState::PickingUp || state == ComponentPickUp::PickUpState::Throwing) {
+            play_move_anim = false;
+            if(auto mdl = owner->GetComponent<ComponentModel>())
+                mdl->PlayAnimationNoSame(state == ComponentPickUp::PickUpState::PickingUp ? "PickUp" : "throw", false);
+        }
+        if(state == ComponentPickUp::PickUpState::PickingUp)
+            return;
+        aiming = state == ComponentPickUp::PickUpState::Charging;
+    }
+
     // 移動方向
     float3 dir{0, 0, 0};
     if(IsKey(key_up_))
@@ -60,6 +81,24 @@ void ComponentStateIdleWalk::Update()
         if(flip_dir_)
             dir = -dir;
 
+        // 溜めている間は足を止め、押した方向へゆっくり向きだけ変える(離した所で止まるので細かく狙える)
+        if(aiming) {
+            if(auto mdl = owner->GetComponent<ComponentModel>()) {
+                // 体が傾かないよう水平角だけで今の向きから少しずつ回す
+                const float3 front = -mdl->GetWorldVectorAxisZ();
+                const float  now   = atan2f(front.x, front.z);
+                const float  want  = atan2f(dir.x, dir.z);
+                const float  diff  = atan2f(sinf(want - now), cosf(want - now));    // -π～πに丸めた差
+                const float  limit = AIM_TURN_SPEED * DegToRad * GetDeltaTime();
+                const float  angle = now + std::clamp(diff, -limit, limit);
+
+                auto rot = quaternion::rotation_axis({0, 1, 0}, front_rot_ * DegToRad);
+                mdl->SetRotationToVectorWithLimit(mul(float3(sinf(angle), 0.0f, cosf(angle)), rot), AIM_SNAP_LIMIT);
+                mdl->PlayAnimationNoSame("idle", true);
+            }
+            return;
+        }
+
         // 移動速度はキャラクターの「素早さ」ステータスに追随させる(足速バフアイテムがステータスへ効くため)
         float speed = move_speed_;
         if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(GetOwnerPtr()))
@@ -79,11 +118,11 @@ void ComponentStateIdleWalk::Update()
             auto rot = quaternion::rotation_axis({0, 1, 0}, front_rot_ * DegToRad);    //< Y軸1度回転
 
             mdl->SetRotationToVectorWithLimit(mul(dir, rot), rot_speed_);
-            mdl->PlayAnimationNoSame("walk", true);
+            if(play_move_anim)
+                mdl->PlayAnimationNoSame("walk", true);
         }
     }
-    else {
-        // モデルを移動の方向に向けます
+    else if(play_move_anim) {
         if(auto mdl = owner->GetComponent<ComponentModel>()) {
             mdl->PlayAnimationNoSame("idle", true);
         }
