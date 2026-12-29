@@ -6,10 +6,16 @@
 #include "InputBackend.h"
 #include <System/Scene.h>
 
+// DxLib にも XINPUT_STATE があり名前がぶつかるので、SDK側の名前を変えて読み込む(InputPad.cpp と同じ)
+#define XINPUT_STATE KeyXInputState
+#include <xinput.h>
+#undef XINPUT_STATE
+#pragma comment(lib, "xinput.lib")
+
 namespace Input {
 
 namespace {
-constexpr int MAX_KEY_NUM = 256;
+constexpr int MAX_KEY_NUM = PadKey(PAD_MAX, PadButton::Up);    //!< キーボードとパッドを合わせたキーIDの数
 
 enum face
 {
@@ -33,6 +39,58 @@ int key_old()
 }
 
 std::array<unsigned char, MAX_KEY_NUM> key_count;
+
+constexpr SHORT PAD_STICK_ON   = 12000;    //!< スティックを倒したとみなす量(最大32767。斜めも両方向が入る大きさ)
+constexpr DWORD PAD_RETRY_TIME = 1000;     //!< つながっていないパッドを調べ直す間隔(ミリ秒。毎フレーム調べると重い)
+
+std::array<bool, PAD_MAX>  pad_connected{};     //!< パッドがつながっているか
+std::array<DWORD, PAD_MAX> pad_check_time{};    //!< つながっていないと分かった時刻
+
+//! 自分のウィンドウが前面にあるか(ほかのアプリの操作中に反応しないようにする)
+bool IsForeground()
+{
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &process_id);
+    return process_id == GetCurrentProcessId();
+}
+
+//! パッドの状態をキーの配列に書き込む
+void FillPads(std::array<char, MAX_KEY_NUM>& dst)
+{
+    std::fill(dst.begin() + KEYBOARD_KEY_NUM, dst.end(), 0);
+
+    const bool  foreground = IsForeground();
+    const DWORD now        = GetTickCount();
+    for(int pad = 0; pad < PAD_MAX; ++pad) {
+        if(!pad_connected[pad] && pad_check_time[pad] != 0 && now - pad_check_time[pad] < PAD_RETRY_TIME)
+            continue;
+
+        KeyXInputState state{};
+        pad_connected[pad] = XInputGetState(pad, &state) == ERROR_SUCCESS;
+        if(!pad_connected[pad]) {
+            pad_check_time[pad] = now;
+            continue;
+        }
+        if(!foreground)
+            continue;
+
+        const auto& g      = state.Gamepad;
+        const auto  set    = [&](PadButton button, bool on) { dst[PadKey(pad, button)] = on ? 1 : 0; };
+        const auto  button = [&](WORD mask) { return (g.wButtons & mask) != 0; };
+        set(PadButton::Up, g.sThumbLY > PAD_STICK_ON || button(XINPUT_GAMEPAD_DPAD_UP));
+        set(PadButton::Down, g.sThumbLY < -PAD_STICK_ON || button(XINPUT_GAMEPAD_DPAD_DOWN));
+        set(PadButton::Left, g.sThumbLX < -PAD_STICK_ON || button(XINPUT_GAMEPAD_DPAD_LEFT));
+        set(PadButton::Right, g.sThumbLX > PAD_STICK_ON || button(XINPUT_GAMEPAD_DPAD_RIGHT));
+        set(PadButton::A, button(XINPUT_GAMEPAD_A));
+        set(PadButton::B, button(XINPUT_GAMEPAD_B));
+        set(PadButton::X, button(XINPUT_GAMEPAD_X));
+        set(PadButton::Y, button(XINPUT_GAMEPAD_Y));
+        set(PadButton::LB, button(XINPUT_GAMEPAD_LEFT_SHOULDER));
+        set(PadButton::RB, button(XINPUT_GAMEPAD_RIGHT_SHOULDER));
+        set(PadButton::Start, button(XINPUT_GAMEPAD_START));
+        set(PadButton::Back, button(XINPUT_GAMEPAD_BACK));
+    }
+}
 
 //! E5-A: DxLib KEY_INPUT_* codes are DirectInput DIK scan codes (DxLib.h:
 //! KEY_INPUT_SPACE=0x39, KEY_INPUT_W=0x11, KEY_INPUT_UP=0xC8...), NOT virtual
@@ -82,15 +140,13 @@ const unsigned char* dik_to_vk()
 void FillKeysNative(std::array<char, MAX_KEY_NUM>& dst)
 {
     // GetAsyncKeyState はほかのアプリへの入力も拾うので、自分のウィンドウが前面のときだけ読む
-    DWORD process_id = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &process_id);
-    if(process_id != GetCurrentProcessId()) {
+    if(!IsForeground()) {
         dst.fill(0);
         return;
     }
 
     const unsigned char* map = dik_to_vk();
-    for(int i = 0; i < MAX_KEY_NUM; ++i) {
+    for(int i = 0; i < KEYBOARD_KEY_NUM; ++i) {
         const unsigned char vk = map[i];
         dst[i] = (vk != 0 && (GetAsyncKeyState(vk) & 0x8000)) ? 1 : 0;
     }
@@ -106,6 +162,14 @@ bool IsOverKeyNum(u32 keyID)
     return (keyID >= MAX_KEY_NUM);
 }
 };    // namespace
+
+//---------------------------------------------------------------------------
+// パッドがつながっているか
+//---------------------------------------------------------------------------
+bool IsPadConnected(int pad)
+{
+    return pad >= 0 && pad < PAD_MAX && pad_connected[pad];
+}
 
 //---------------------------------------------------------------------------
 // 初期化
@@ -137,6 +201,7 @@ int InputKeyUpdate()
         FillKeysNative(keys[key_now()]);
     else
         GetHitKeyStateAll(keys[key_now()].data());
+    FillPads(keys[key_now()]);
 
     // ポーズの時はF1,F2しか効かないようにしておく
     if(Scene::IsPause()) {

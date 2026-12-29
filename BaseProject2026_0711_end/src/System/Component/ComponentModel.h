@@ -158,6 +158,15 @@ public:
     //! @retval true : ポーズ中
     bool IsPaused();
 
+    //! @brief 模様の青い部分(キャラクターの服)だけを別の色に塗り替える
+    //! @param color    色(リニア)
+    //! @param strength 強さ(0で元のまま、1で全部)
+    void SetRecolor(const float3& color, float strength)
+    {
+        recolor_          = color;
+        recolor_strength_ = strength;
+    }
+
     //! @brief 利用可能かどうか
     //! @retval true : 利用可能
     bool IsAnimationValid();
@@ -371,6 +380,8 @@ private:
     // E4: native(GameRender) mesh handle (0 = DxLib path). Native pass is default.
     unsigned native_mesh_ = 0;
 
+    float3 recolor_          = {0.0f, 0.0f, 0.0f};    //!< 青い部分を塗り替える色(リニア)
+    float  recolor_strength_ = 0.0f;                  //!< 塗り替える強さ(0で元のまま)
     float3 outline_color_ = {0.0f, 0.0f, 0.0f};    //!< 縁取りの色
     bool   outline_       = false;                 //!< 次に描くときに縁取るか
     float  clip_above_    = 0.0f;                  //!< これより上を描かない高さ

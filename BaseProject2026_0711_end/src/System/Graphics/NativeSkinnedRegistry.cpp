@@ -172,6 +172,7 @@ std::map<std::string, std::unique_ptr<Asset>> g_assets;    // mv1 path -> asset 
 struct Instance {
     Asset* asset = nullptr;            // nullptr = free slot
     AnimationController ctl;
+    XMFLOAT4 recolor{ 0.0f, 0.0f, 0.0f, 0.0f };    // see SetRecolor()
     unsigned gen = 0;                  // bumped on release/reuse (E4-E lifetime)
 };
 std::vector<Instance> g_insts;         // slots; id = (gen<<16)|(slot+1), 1-origin
@@ -232,7 +233,7 @@ const float g_skLight = PbrShading::FlagFloat(PbrShading::kFlagLight, PbrShading
 //! @brief single draw dispatch (PBR if available, else E4-C Lambert), with
 //!        explicit alpha (baseColor.a feeds PS output alpha for SRC_ALPHA
 //!        blending) and depth-write choice (night28 transparent pass).
-void drawInstance(Asset& asset, const std::vector<XMFLOAT4X4>& palette,
+void drawInstance(Asset& asset, const XMFLOAT4& recolor, const std::vector<XMFLOAT4X4>& palette,
                   const XMMATRIX& world, float alpha,
                   const XMMATRIX& view, const XMMATRIX& proj,
                   const XMFLOAT3& eye, bool depthWrite)
@@ -243,6 +244,7 @@ void drawInstance(Asset& asset, const std::vector<XMFLOAT4X4>& palette,
         // E4 night30: shadow lookup args ride the PBR path; with the SHADOW CB
         // flag at 0 (no BeginPass ran) the skinned math is unchanged.
         ShadowRenderer& sh = ShadowRenderer::Get();
+        SkinnedRenderer::Get().SetRecolor(recolor);
         SkinnedRenderer::Get().DrawPbr(asset.skinHandle, palette, model, tint, eye, view, proj,
                                        asset.baseTex, asset.emisTex, asset.roughTex,
                                        asset.metalTex, g_pbrNormal ? asset.normalTex : nullptr,
@@ -490,6 +492,7 @@ unsigned TryRegister(const std::string& mv1_path, int mv1_handle,
     }
     Instance& inst = g_insts[slot];
     inst.asset = asset;
+    inst.recolor = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
     inst.ctl.SetMesh(&asset->mesh);
     unsigned id = (inst.gen << 16) | (slot + 1);    // packed generation+slot
     slog("instance %u -> %s (live=%u slots=%u free=%u)\n", id, mv1_path.c_str(),
@@ -593,6 +596,13 @@ bool IsPaused(unsigned id)
     return inst != nullptr && !inst->ctl.IsPlaying();
 }
 
+void SetRecolor(unsigned id, const float3& color, float strength)
+{
+    Instance* inst = lookup(id);
+    if(inst != nullptr)
+        inst->recolor = XMFLOAT4(color.x, color.y, color.z, strength);
+}
+
 void Add(unsigned id, const matrix& world)
 {
     if(!g_flag || lookup(id) == nullptr)
@@ -626,7 +636,7 @@ void DrawInto(const XMMATRIX& view, const XMMATRIX& proj, const XMFLOAT3& eye,
             const std::vector<XMFLOAT4X4>& pal = inst->ctl.Palette();
             if(pal.empty())
                 continue;
-            drawInstance(asset, pal, d.world, 1.0f, view, proj, eye, true);
+            drawInstance(asset, inst->recolor, pal, d.world, 1.0f, view, proj, eye, true);
             continue;
         }
         XMFLOAT4X4 wm;
@@ -650,7 +660,7 @@ void DrawTransEntry(unsigned id, const XMMATRIX& world, const XMMATRIX& view,
     Asset& asset = *inst->asset;
     if(asset.opacity <= 0.001f)
         return;
-    drawInstance(asset, pal, world, asset.opacity, view, proj, eye, false);
+    drawInstance(asset, inst->recolor, pal, world, asset.opacity, view, proj, eye, false);
 }
 
 void DrawDepthPass(const XMMATRIX& lightViewProj)

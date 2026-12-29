@@ -31,6 +31,19 @@ public:
     //! @brief 焦点からのカメラ高さの取得
     float GetHeight() const { return height_; }
 
+    //! @brief 水平からの見下ろし角度の取得[度]
+    float GetPitch() const { return pitch_; }
+
+    //! @brief 画面の上になる世界方向の取得[度]
+    float GetScreenYaw() const { return screen_yaw_; }
+
+    //! @brief なめらかに追わずに、今の注視点へすぐ合わせる(試合の最初用)
+    void SnapToFocus() { focus_ = focus_center_; }
+
+    //! @brief 画面の揺れの設定(注視点とカメラを同じだけ、画面に沿ってずらす)
+    //! @param offset 右と上へのずれ(カメラまでの距離に対する割合)
+    void SetShake(const float2& offset) { shake_ = offset; }
+
     //! @brief 水平からの見下ろし角度の設定[度](20..88、88でほぼ真上)
     ComponentCameraTopDownPtr SetPitch(float pitch);
 
@@ -54,6 +67,8 @@ private:
     float pitch_      = 40.0f;    //!< 水平からの見下ろし角度[度]
     float screen_yaw_ = 0.0f;     //!< 画面上が向く世界方向[度]
     float smooth_     = 6.0f;     //!< 注視点の追従速度
+
+    float2 shake_ = {0.0f, 0.0f};    //!< 画面の揺れ(右と上。カメラまでの距離に対する割合)
 
     //--------------------------------------------------------------------
     //! @name Cereal処理

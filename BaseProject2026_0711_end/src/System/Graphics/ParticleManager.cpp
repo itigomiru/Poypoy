@@ -41,7 +41,82 @@ ParticleConfig NativePresetFor(const std::string& path)
     std::string l = path;
     for(char& ch : l) { ch = (char)std::tolower((unsigned char)ch); }
 
-    if(l.find("fireorb") != std::string::npos) {
+    if(l.find("psythunder") != std::string::npos) {
+        // crackling yellow sparks left behind by a fast straight shot
+        // (unit: item radius, like the other psy* trails). Runs until stopped.
+        c.speedMin = 0.6f;  c.speedMax = 2.6f;
+        c.drag     = 3.0f;
+        c.lifetimeMin = 0.15f; c.lifetimeMax = 0.45f;
+        c.size = 0.60f;
+        c.endSize = 0.10f;
+        c.color    = DirectX::XMFLOAT3(1.80f, 1.50f, 0.35f);
+        c.colorEnd = DirectX::XMFLOAT3(1.20f, 0.70f, 0.05f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.cover      = 0.70f;
+        c.spread       = 0.60f;
+        c.gravity      = DirectX::XMFLOAT3(0.0f, 0.0f, 0.0f);
+        c.rate         = 420.0f;
+        c.initialBurst = 40;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("psybomber") != std::string::npos) {
+        // heavy flames that cool down to dark smoke
+        c.speedMin = 0.2f;  c.speedMax = 1.0f;
+        c.lifetimeMin = 0.45f; c.lifetimeMax = 1.00f;
+        c.size = 1.30f;
+        c.endSize = 1.50f;
+        c.color    = DirectX::XMFLOAT3(1.70f, 0.60f, 0.12f);
+        c.colorEnd = DirectX::XMFLOAT3(0.12f, 0.09f, 0.09f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.colorVary  = 0.30f;
+        c.cover      = 0.85f;
+        c.spread       = 0.50f;
+        c.rise         = 1.2f;
+        c.gravity      = DirectX::XMFLOAT3(0.0f, 0.0f, 0.0f);
+        c.rate         = 170.0f;
+        c.initialBurst = 20;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("psychaser") != std::string::npos) {
+        // smooth magenta ribbon that shows the curve of a homing shot
+        c.speedMin = 0.0f;  c.speedMax = 0.25f;
+        c.lifetimeMin = 0.70f; c.lifetimeMax = 0.90f;
+        c.size = 0.95f;
+        c.endSize = 0.15f;
+        c.color    = DirectX::XMFLOAT3(1.60f, 0.25f, 1.40f);
+        c.colorEnd = DirectX::XMFLOAT3(0.45f, 0.05f, 1.10f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.cover      = 0.75f;
+        c.spread       = 0.10f;
+        c.gravity      = DirectX::XMFLOAT3(0.0f, 0.0f, 0.0f);
+        c.rate         = 260.0f;
+        c.initialBurst = 0;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("psyhopper") != std::string::npos) {
+        // green stars scattered by a bouncing shot
+        c.speedMin = 0.8f;  c.speedMax = 2.2f;
+        c.drag     = 1.5f;
+        c.lifetimeMin = 0.50f; c.lifetimeMax = 0.90f;
+        c.size = 0.90f;
+        c.endSize = 0.50f;
+        c.color    = DirectX::XMFLOAT3(0.25f, 1.40f, 0.30f);
+        c.star       = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.spread       = 0.50f;
+        c.gravity      = DirectX::XMFLOAT3(0.0f, -6.0f, 0.0f);
+        c.rate         = 60.0f;
+        c.initialBurst = 10;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("fireorb") != std::string::npos) {
         // looping flame wrapped around an orb (sizes are for an orb of radius 1;
         // Play() scale = orb radius). Runs until stopped.
         c.speedMin = 0.2f;  c.speedMax = 0.9f;

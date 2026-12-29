@@ -12,7 +12,7 @@ USING_PTR(ComponentKnockback);
 
 //! @brief 投げ物を拾って頭上に持ち、投げるコンポーネント。
 //!        拾うキーを長押しすると力を溜め、離すと溜めたぶん遠くへ投げる(溜めている間は落下地点が分かる)。
-//!        投げ方は「通常」「背後投げ」「叩きつけ」の3種類で、必殺技は ComponentPsycho があるときに使える。
+//!        投げ方は「通常」「叩きつけ」の2種類で、必殺技は ComponentPsycho があるときに使える。
 //!        目の前でダウンしている相手キャラクターも、同じように持ち上げて投げられる。
 class ComponentPickUp : public Component
 {
@@ -27,7 +27,6 @@ public:
     //! @brief 投げ方
     enum class ThrowKind {
         Normal,    //!< 向いている方向へ遠くに投げる
-        Behind,    //!< 振り向かずに背後へ投げる
         Slam,      //!< 目の前の地面へ叩きつける(射程は短いが威力が上がる)
     };
 
@@ -36,6 +35,7 @@ public:
         PickingUp,   // 持ち上げている途中(動けない)
         Holding,     // 持ち上げている
         Charging,    // 投げる力を溜めている(動けない。移動キーで向きだけ変えられる)
+        PsychoAim,   // 必殺技の向きを決めている(動けない。移動キーで向きだけ変えられる)
         Throwing,    // 投げた直後(投げアニメーション再生中。操作はできる)
     };
 
@@ -50,14 +50,12 @@ public:
     //! @brief 拾得・投擲キーの取得
     int GetActionKey() const { return key_action_; }
 
-    //! @brief 叩きつけ・背後投げ・必殺技キーの設定
+    //! @brief 叩きつけ・必殺技キーの設定
     //! @param [in] slam   叩きつけキー
-    //! @param [in] behind 背後投げキー
     //! @param [in] psycho 必殺技キー
-    void SetSubKeys(int slam, int behind, int psycho)
+    void SetSubKeys(int slam, int psycho)
     {
         key_slam_   = slam;
-        key_behind_ = behind;
         key_psycho_ = psycho;
     }
 
@@ -69,11 +67,17 @@ public:
     //! @param [in] speed_rate 初速度に掛ける倍率(叩きつけには影響しない)
     void ExecuteThrow(ThrowKind kind = ThrowKind::Normal, float speed_rate = 1.0f);
 
-    //! @brief 溜めている投げが飛ぶ道筋の取得
+    //! @brief 溜めている投げ、または狙っている必殺技が飛ぶ道筋の取得
     //! @param [out] point 道筋の上の位置(1.0なら落下地点。足元と同じ高さの地面)
     //! @param [in]  rate  道筋のどこか(0.0で手を離す位置、1.0で落下地点)
-    //! @return 溜めている途中ならtrue
+    //! @return 溜めているか、必殺技を狙っている途中ならtrue
     bool GetAimPoint(float3* point, float rate = 1.0f) const;
+
+    //! @brief 道筋の先が落下地点か(まっすぐ飛ぶ必殺技を狙っている間は、飛んでいく方向だけを示すのでfalse)
+    bool IsAimLanding() const;
+
+    //! @brief 必殺技の向きを決めている途中か
+    bool IsPsychoAiming() const { return state_ == PickUpState::PsychoAim; }
 
     //! @brief 溜め具合の取得
     //! @return 0.0～1.0
@@ -132,6 +136,9 @@ private:
     //! @param speed_rate 初速度に掛ける倍率
     void ThrowCharacter(ThrowKind kind, float speed_rate);
 
+    //! @brief 持っている投げ物を必殺技として放つ
+    void FirePsycho();
+
     //! @brief 投げ終わった状態にする
     void FinishThrow();
 
@@ -166,11 +173,12 @@ private:
     float lift_left_  = 0.0f;     //!< 持ち上げ終わるまでの残り(秒)
     float throw_left_ = 0.0f;     //!< 投げアニメーションの残り(秒)
     float charge_time_ = 0.0f;    //!< 溜めている時間(秒)
-    float hold_time_  = -1.0f;    //!< 保持時間上限の残り(秒。-1は無制限。0で自動で投げる)
+    float psycho_time_ = 0.0f;    //!< 必殺技の向きを決めている時間(秒)
+    float hold_limit_ = -1.0f;    //!< 溜めていられる時間の上限(秒。-1は無制限)
+    float hold_time_  = -1.0f;    //!< 溜めていられる残り(秒。-1は無制限。0で自動で投げる)
 
     int key_action_ = KEY_INPUT_SPACE;    //!< 拾得・投擲キー(インスタンス単位。ランタイム設定のみでセーブ対象外)
     int key_slam_   = KEY_INPUT_Q;        //!< 叩きつけキー(同上)
-    int key_behind_ = KEY_INPUT_F;        //!< 背後投げキー(同上)
     int key_psycho_ = KEY_INPUT_E;        //!< 必殺技キー(同上)
 
     //--------------------------------------------------------------------

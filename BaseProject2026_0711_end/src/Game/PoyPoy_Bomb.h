@@ -50,6 +50,10 @@ public:
     //! @brief 爆風の半径の設定
     //! @param radius 半径
     void SetBlastRadius(float radius) { blast_radius_ = radius; }
+
+    //! @brief Params.ini の値の読み込み(爆風の半径も読む)
+    //! @param section セクション名
+    void LoadBombParams(const char* section);
     //! @brief 爆風の半径の取得
     //! @return 半径
     float GetBlastRadius() const { return blast_radius_; }

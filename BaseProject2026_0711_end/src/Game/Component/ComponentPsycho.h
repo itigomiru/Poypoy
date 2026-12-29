@@ -61,12 +61,22 @@ public:
     //! @param type 種類
     static const char* GetTypeName(PsychoType type);
 
+    //! @brief 種類ごとの色の取得(弾の光と、構えている間の魔法陣に使う)
+    //! @param type 種類
+    static const float3& GetTypeColor(PsychoType type);
+
     //! @brief エネルギーを回復する(最大値まで)
     //! @param amount 回復量
     void Recover(float amount);
 
     //! @brief 行動1回ぶんのエネルギーを回復する
     void RecoverByAction() { Recover(recover_); }
+
+    //! @brief 必殺技を放てるだけのエネルギーがあるか
+    bool CanUse() const { return energy_ >= GetCost(); }
+
+    //! @brief 放つと、下へ落ちずにまっすぐ飛んでいく種類か(falseなら通常の投げと同じ放物線)
+    bool IsStraight() const { return type_ != PsychoType::Bomber; }
 
     //! @brief 必殺技1回ぶんのエネルギーを消費する
     //! @return 足りて消費できたならtrue(足りなければ何もしない)
@@ -105,6 +115,10 @@ public:
     BP_COMPONENT_DECL(ComponentPsychoShot, u8"必殺技の弾");
 
     void Update() override;
+    void Exit() override;
+
+    //! @brief 必殺技として飛んでいるか
+    bool IsActive() const { return active_; }
 
     //! @brief 必殺技の動きを開始する
     //! @param type 種類
@@ -125,6 +139,13 @@ private:
     //! @param dt        経過時間(秒)
     void TurnToTarget(const ComponentThrowablePtr& throwable, float turn_rate, float dt);
 
+    //! @brief 種類ごとの色の光と軌跡を出す
+    //! @param dt 経過時間(秒)
+    void UpdateLook(float dt);
+
+    //! @brief 飛んでいない状態にして、軌跡を止める
+    void EndFlight();
+
     //! @brief 着弾地点で爆発する(ボンバー用)
     //! @param throwable 自分の投げ物
     void Explode(const ComponentThrowablePtr& throwable);
@@ -133,7 +154,8 @@ private:
     PsychoType type_       = PsychoType::Thunder;    //!< 種類
     float3     dir_        = {0.0f, 0.0f, -1.0f};    //!< 進む水平方向
     float      time_       = 0.0f;                   //!< 開始からの経過時間(秒)
-    float      trail_left_ = 0.0f;                   //!< 次の軌跡エフェクトまでの残り(秒)
+    float      trail_left_ = 0.0f;                   //!< 次の軌跡エフェクトまでの残り(秒。自前のエフェクトが無効のときだけ使う)
+    int        trail_      = -1;                     //!< 軌跡の再生番号(-1は未再生)
 
     //--------------------------------------------------------------------
     //! @name Cereal処理

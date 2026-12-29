@@ -35,7 +35,7 @@ public:
     //! @brief 現在HP取得
     inline float GetHP() const { return hp_; }
 
-    //! @brief 現在HP設定(0以上・最大HP以内に収める)
+    //! @brief 現在HP設定(0以上・最大HP以内に収める。倒れたあとは0のまま)
     CharacterPtr SetHP(float hp);
 
     //! @brief 生存しているか
@@ -53,12 +53,19 @@ public:
     //! @brief 素早さ(移動速度)設定
     CharacterPtr SetMoveSpeed(float speed);
 
-    //! @brief ダメージ適用(HPが減って0以下になったら消滅処理へ進む)
+    //! @brief ダメージ適用(HPが減って0以下になったら倒れる)
     //! @param damage ダメージ量(0以下は無視)
     void ApplyDamage(float damage);
 
-    //! @brief 消滅処理に入ったか取得
+    //! @brief HP0で倒れたか取得
     inline bool IsDying() const { return dying_; }
+
+    //! @brief 服の色の設定(モデルの青い部分を塗り替える)
+    //! @param color 色(リニアの値)
+    void SetBodyColor(const float3& color);
+
+    //! @brief 服の色の取得(リニアの値)
+    inline const float3& GetBodyColor() const { return body_color_; }
 
     //! @brief 相手に当てた回数を1増やす
     inline void AddDirectHit() { score_->direct_hits++; }
@@ -72,14 +79,15 @@ public:
     inline const std::shared_ptr<MatchScore>& GetScore() const { return score_; }
 
 protected:
-    //! @brief HP0での死亡処理(既定ではシーンからオブジェクトを消す)
+    //! @brief HP0での死亡処理(起き上がらないダウン体になって残る。倒れる仕組みを持たないものは消える)
     virtual void OnDeath();
 
     float max_hp_     = 100.0f;    //!< 最大HP
     float hp_         = 100.0f;    //!< 現在HP
     float power_      = 10.0f;     //!< パワー(攻撃力)
     float move_speed_ = 0.3f;      //!< 素早さ(移動速度)
-    bool  dying_      = false;     //!< HP0で消滅処理に入ったか
+    bool  dying_      = false;     //!< HP0で倒れたか
+    float3 body_color_ = {1.0f, 1.0f, 1.0f};    //!< 服の色(リニアの値)
 
     std::shared_ptr<MatchScore> score_ = std::make_shared<MatchScore>();    //!< 得点の内訳
 };

@@ -2,6 +2,7 @@
 //! @file   ComponentPickUp.cpp
 //! @brief  投げ物を拾う・持つ・投げるコンポーネント
 //---------------------------------------------------------------------------
+#include <Game/PoyPoy_Params.h>
 #include "ComponentPickUp.h"
 #include "ComponentDodge.h"
 #include "ComponentKnockback.h"
@@ -9,6 +10,7 @@
 #include <Game/PoyPoy_Throwable.h>
 #include <Game/PoyPoy_Character.h>
 #include <Game/PoyPoy_Ring.h>
+#include <Game/PoyPoy_Sound.h>
 #include <System/Component/ComponentModel.h>
 #include <System/Component/ComponentCollisionCapsule.h>
 #include <System/Component/ComponentCollisionSphere.h>
@@ -17,24 +19,29 @@
 #include <System/VectorMath.h>
 
 namespace {
-constexpr float BASE_POWER = 10.0f;    //!< 保持時間・持ち上げ時間の基準になるパワー
+constexpr float BASE_POWER = 10.0f;    //!< 溜めていられる時間・持ち上げ時間の基準になるパワー
 
 constexpr float HOLD_HEIGHT       = 30.0f;    //!< 頭上に持つ高さ
 constexpr float LIFT_START_HEIGHT = 8.0f;     //!< 持ち上げ始めの高さ
 constexpr float LIFT_FRONT        = 14.0f;    //!< 持ち上げ始めの前方距離
-constexpr float LIFT_TIME_RATE    = 0.01f;    //!< 重さ1あたりの持ち上げ時間(秒。基準パワー時)
+const PoyPoy::Param LIFT_TIME_RATE("PickUp", "LiftTimeRate", 0.01f);    //!< 重さ1あたりの持ち上げ時間(秒。基準パワー時)
 
 constexpr float RELEASE_FRONT = 5.0f;     //!< 投げるときに離す位置の前方距離
 constexpr float SLAM_FRONT    = 12.0f;    //!< 叩きつけるときに離す位置の前方距離
 constexpr float SLAM_HEIGHT   = 20.0f;    //!< 叩きつけるときに離す高さ
-constexpr float SLAM_FORWARD  = 45.0f;    //!< 叩きつけの前方速度
-constexpr float SLAM_DOWN     = 60.0f;    //!< 叩きつけの下方向速度
-constexpr float SLAM_BONUS    = 5.0f;     //!< 叩きつけの加算ダメージ
+const PoyPoy::Param SLAM_FORWARD("PickUp", "SlamForward", 45.0f);    //!< 叩きつけの前方速度
+const PoyPoy::Param SLAM_DOWN("PickUp", "SlamDown", 60.0f);    //!< 叩きつけの下方向速度
+const PoyPoy::Param SLAM_BONUS("PickUp", "SlamBonusDamage", 5.0f);    //!< 叩きつけの加算ダメージ
 
-constexpr float CHARGE_TIME     = 1.0f;    //!< 溜めきるまでの時間(秒)
-constexpr float CHARGE_KEEP     = 1.0f;    //!< 溜めきってから自動で投げるまでの猶予(秒)
-constexpr float CHARGE_RATE_MIN = 0.4f;    //!< すぐ離したときの初速度の倍率
-constexpr float CHARGE_RATE_MAX = 2.0f;    //!< 溜めきったときの初速度の倍率
+const PoyPoy::Param CHARGE_TIME("PickUp", "ChargeTime", 1.0f, 0.05f);    //!< 溜めきるまでの時間(秒)
+const PoyPoy::Param CHARGE_KEEP("PickUp", "ChargeKeep", 1.0f);    //!< 溜めきってから自動で投げるまでの猶予(秒)
+const PoyPoy::Param CHARGE_RATE_MIN("PickUp", "ChargeRateMin", 0.4f, 0.01f);    //!< すぐ離したときの初速度の倍率
+const PoyPoy::Param CHARGE_RATE_MAX("PickUp", "ChargeRateMax", 2.0f, 0.01f);    //!< 溜めきったときの初速度の倍率
+
+const PoyPoy::Param PSYCHO_AIM_TIME("PickUp", "PsychoAimTime", 3.0f, 0.1f);    //!< 必殺技の向きを決められる時間(秒。過ぎたら自動で放つ)
+constexpr float PSYCHO_AIM_LENGTH = 80.0f;    //!< まっすぐ飛ぶ必殺技を狙うときに、道筋を見せる長さ
+constexpr float PSYCHO_AIM_HEIGHT = 12.0f;    //!< まっすぐ飛ぶ必殺技の道筋を見せる高さ(飛ぶ高さと同じ)
+constexpr float PSYCHO_AIM_DROP   = 4.0f;     //!< 頭上から道筋の高さへ下ろす速さ(4なら最初の1/4で下りる)
 
 constexpr float THROW_ANIM_TIME = 0.25f;    //!< 投げアニメーションを見せる時間(秒)
 
@@ -56,10 +63,10 @@ constexpr float CIRCLE_SOLID_TIME = 0.35f;   //!< 頂点に着いてから不透
 constexpr float CIRCLE_ANGLE_LOOP = 20.0f * 3.14159265f;    //!< 角度を0へ戻す値(逆回転する星は0.7倍で回るので、模様が飛ばない10回転ごと)
 constexpr float CIRCLE_WHITE     = 0.15f;    //!< 魔法陣の色を、プレイヤーの色から白へ寄せる割合
 
-constexpr float GRAB_RANGE     = 16.0f;    //!< ダウン中の相手キャラクターを掴める距離(体の中心まで)
+const PoyPoy::Param GRAB_RANGE("PickUp", "GrabRange", 16.0f);    //!< ダウン中の相手キャラクターを掴める距離(横たわった体の一番近い所まで)
 constexpr float GRAB_FRONT_DOT = 0.5f;     //!< 正面とみなす範囲(内積)
-constexpr float GRAB_LIFT_TIME = 0.3f;     //!< 相手キャラクターを持ち上げる時間(秒)
-constexpr float GRAB_SPEED     = 35.0f;    //!< 相手キャラクターを投げる初速度(倍率1のとき。岩などと同じ)
+const PoyPoy::Param GRAB_LIFT_TIME("PickUp", "GrabLiftTime", 0.3f, 0.01f);    //!< 相手キャラクターを持ち上げる時間(秒)
+const PoyPoy::Param GRAB_SPEED("PickUp", "GrabThrowSpeed", 35.0f, 0.1f);    //!< 相手キャラクターを投げる初速度(倍率1のとき。岩などと同じ)
 
 constexpr float TARGET_CIRCLE_RADIUS = 12.0f;    //!< 掴める相手の足元に出す魔法陣の半径
 constexpr float TARGET_CIRCLE_RISE   = 0.6f;     //!< 掴める相手の足元に出す魔法陣の高さ(地面に埋もれないように浮かせる)
@@ -161,17 +168,18 @@ ComponentKnockbackPtr ComponentPickUp::FindDownCharacter() const
         range = (std::min)(range, DistanceToThrowable(throwable->GetOwner(), pos));
 
     for(auto& target : Scene::Object::GetArray<PoyPoy::Character>()) {
-        if(target.get() == GetOwner() || !target->IsAlive())
-            continue;
-
-        float3 to = target->GetWorldMatrix().translate() - pos;
-        to.y      = 0.0f;
-        float len = (float)length(to);
-        if(len > range || (float)dot(to, forward) < len * GRAB_FRONT_DOT)
+        if(target.get() == GetOwner())
             continue;
 
         auto knock = target->GetComponent<ComponentKnockback>();
         if(!knock || !knock->IsDown())
+            continue;
+
+        // 横たわっているので、頭や足のほうからでも掴めるように、体の一番近い所までの距離で調べる
+        float3 to = knock->GetClosestPoint(pos) - pos;
+        to.y      = 0.0f;
+        float len = (float)length(to);
+        if(len > range || (float)dot(to, forward) < len * GRAB_FRONT_DOT)
             continue;
         nearest = knock;
         range   = len;
@@ -181,7 +189,8 @@ ComponentKnockbackPtr ComponentPickUp::FindDownCharacter() const
 
 bool ComponentPickUp::IsCarrying() const
 {
-    return state_ == PickUpState::PickingUp || state_ == PickUpState::Holding || state_ == PickUpState::Charging;
+    return state_ == PickUpState::PickingUp || state_ == PickUpState::Holding || state_ == PickUpState::Charging ||
+           state_ == PickUpState::PsychoAim;
 }
 
 float ComponentPickUp::GetChargeRate() const
@@ -194,11 +203,27 @@ float ComponentPickUp::GetChargeSpeedRate() const
     return CHARGE_RATE_MIN + (CHARGE_RATE_MAX - CHARGE_RATE_MIN) * GetChargeRate();
 }
 
+bool ComponentPickUp::IsAimLanding() const
+{
+    auto psycho = state_ == PickUpState::PsychoAim ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
+    return !psycho || !psycho->IsStraight();
+}
+
 bool ComponentPickUp::GetAimPoint(float3* point, float rate) const
 {
     auto throwable = GetHeld();
-    if(state_ != PickUpState::Charging || (!throwable && !GetHeldCharacter()))
+    if((state_ != PickUpState::Charging && state_ != PickUpState::PsychoAim) || (!throwable && !GetHeldCharacter()))
         return false;
+
+    // まっすぐ飛ぶ必殺技は落下地点が無いので、飛んでいく方向を決まった長さで見せる(壁では同じ速さで跳ね返る)
+    if(throwable && !IsAimLanding()) {
+        const float3 from = GetOwner()->GetWorldMatrix().translate();
+        const float3 to   = from + GetForward() * (RELEASE_FRONT + PSYCHO_AIM_LENGTH * rate);
+        const float  drop = (std::min)(rate * PSYCHO_AIM_DROP, 1.0f);
+        *point = PoyPoy::Ring::PredictBounce(throwable->GetOwner(), from, to, true) +
+                 float3(0.0f, HOLD_HEIGHT + (PSYCHO_AIM_HEIGHT - HOLD_HEIGHT) * drop, 0.0f);
+        return true;
+    }
 
     // 水平に投げるので、離す高さから下面が地面に着くまでの時間ぶん進んだ所に落ちる
     float time  = ComponentKnockback::GetFallTime(HOLD_HEIGHT);
@@ -209,7 +234,7 @@ bool ComponentPickUp::GetAimPoint(float3* point, float rate) const
         time                = gravity > 0.0f ? sqrtf(2.0f * drop / gravity) : 0.0f;
         speed               = throwable->GetThrowSpeed();
     }
-    const float range   = RELEASE_FRONT + speed * GetChargeSpeedRate() * time * rate;
+    const float range   = RELEASE_FRONT + speed * (state_ == PickUpState::Charging ? GetChargeSpeedRate() : 1.0f) * time * rate;
     const float height  = HOLD_HEIGHT * (1.0f - rate * rate);    // 落ちる距離は時間の2乗に比例する
     const float3 start  = GetOwner()->GetWorldMatrix().translate();
     const float3 end    = start + GetForward() * range;
@@ -252,19 +277,20 @@ bool ComponentPickUp::TakeCandidate()
     if(power <= 0.0f)
         power = BASE_POWER;
 
-    // 保持時間上限を初期化する(投げ物側の lift_time。-1は無制限。パワーが高いほど長く持てる)
+    // 溜めていられる時間の上限を決める(投げ物側の lift_time。-1は無制限。パワーが高いほど長い)。溜めるまでは、いつまでも持っていられる
     // 持ち上げにかかる時間は重いほど長く、パワーが高いほど短い
-    hold_time_ = -1.0f;
-    lift_time_ = 0.0f;
+    hold_limit_ = -1.0f;
+    lift_time_  = 0.0f;
     if(auto object = std::dynamic_pointer_cast<PoyPoy::Throwable>(throwable->GetOwnerPtr())) {
         if(object->GetLiftTime() >= 0.0f)
-            hold_time_ = object->GetLiftTime() * power / BASE_POWER;
+            hold_limit_ = object->GetLiftTime() * power / BASE_POWER;
         lift_time_ = object->GetWeight() * LIFT_TIME_RATE * BASE_POWER / power;
     }
     lift_left_ = lift_time_;
 
     throwable->PickUp();
     RecoverPsycho();
+    PoyPoy::Sound::Play(PoyPoy::Sound::SE::PickUp);
     return true;
 }
 
@@ -326,6 +352,9 @@ void ComponentPickUp::UpdateMagic(bool carrying)
         const float rate = std::clamp(charge_time_ / (CHARGE_TIME + CHARGE_KEEP), 0.0f, 1.0f);
         spin *= powf(CIRCLE_SPIN_LIMIT / spin, rate);
     }
+    else if(state_ == PickUpState::PsychoAim) {
+        spin = CIRCLE_SPIN_RISE;
+    }
     circle_angle_    = fmodf(circle_angle_ + spin * dt, CIRCLE_ANGLE_LOOP);
 
     const DirectX::XMFLOAT3 pos(circle_pos_.x, circle_pos_.y, circle_pos_.z);
@@ -346,7 +375,10 @@ void ComponentPickUp::UpdateMagic(bool carrying)
 
     if(circle_rate_ <= 0.0f)
         return;
-    const float3 color = highlight_color_ + (float3(1.0f, 1.0f, 1.0f) - highlight_color_) * CIRCLE_WHITE;
+    // 必殺技を構えている間は、出る技が分かるように技の色にする
+    auto         psycho = state_ == PickUpState::PsychoAim ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
+    const float3 base   = psycho ? ComponentPsycho::GetTypeColor(psycho->GetType()) : highlight_color_;
+    const float3 color  = base + (float3(1.0f, 1.0f, 1.0f) - base) * CIRCLE_WHITE;
     CircleLook   circle;
     circle.center  = pos;
     circle.radius  = CIRCLE_RADIUS * circle_rate_;
@@ -381,9 +413,7 @@ void ComponentPickUp::ExecuteThrow(ThrowKind kind, float speed_rate)
     // 接触しても押し合わないようにPLAYERとはオーバーラップのままにする(当たり検出はプレイヤーの球側が担当)
     SetThrowableOverlapPlayer(throwable_owner);
 
-    float3 dir = GetForward();
-    if(kind == ThrowKind::Behind)
-        dir = -dir;
+    const float3 dir = GetForward();
 
     // 離脱直後に自分のカプセル顶部へめり込まないよう、投げる方向へずらして解き放つ
     const bool  slam   = kind == ThrowKind::Slam;
@@ -398,11 +428,24 @@ void ComponentPickUp::ExecuteThrow(ThrowKind kind, float speed_rate)
     throwable->Throw(dir, speed_rate);
 
     if(slam) {
-        throwable->SetVelocity(dir * SLAM_FORWARD + float3(0.0f, -SLAM_DOWN, 0.0f));
+        throwable->SetVelocity(dir * SLAM_FORWARD.Get() + float3(0.0f, -SLAM_DOWN, 0.0f));
         throwable->SetBonusDamage(SLAM_BONUS);
     }
 
     FinishThrow();
+}
+
+void ComponentPickUp::FirePsycho()
+{
+    auto throwable = GetHeld();
+    auto psycho    = GetOwner()->GetComponent<ComponentPsycho>();
+    if(!throwable || !psycho || !psycho->Consume()) {
+        state_ = PickUpState::Holding;
+        return;
+    }
+    ExecuteThrow();
+    psycho->Launch(throwable);
+    PoyPoy::Sound::Play(PoyPoy::Sound::SE::Psycho);
 }
 
 void ComponentPickUp::FinishThrow()
@@ -412,6 +455,7 @@ void ComponentPickUp::FinishThrow()
     state_      = PickUpState::Throwing;
     throw_left_ = THROW_ANIM_TIME;
     RecoverPsycho();
+    PoyPoy::Sound::Play(PoyPoy::Sound::SE::Throw);
 }
 
 void ComponentPickUp::DropHeld()
@@ -432,7 +476,7 @@ bool ComponentPickUp::TakeCharacter()
         return false;
 
     held_character_ = character;
-    hold_time_      = -1.0f;    // 持っていられる時間は、持たれている側が決める
+    hold_limit_     = -1.0f;    // 持っていられる時間は、持たれている側が決める
     lift_time_      = GRAB_LIFT_TIME;
     lift_left_      = lift_time_;
 
@@ -440,6 +484,7 @@ bool ComponentPickUp::TakeCharacter()
     grab_offset_.y = 0.0f;
     grab_side_     = (float)dot(character->GetKnockDirection(), cross(float3(0.0f, 1.0f, 0.0f), GetForward())) >= 0.0f ? 1.0f : -1.0f;
     RecoverPsycho();
+    PoyPoy::Sound::Play(PoyPoy::Sound::SE::PickUp);
     return true;
 }
 
@@ -449,13 +494,11 @@ void ComponentPickUp::ThrowCharacter(ThrowKind kind, float speed_rate)
     if(!character)
         return;
 
-    const bool  slam = kind == ThrowKind::Slam;
-    float3      dir  = GetForward();
-    if(kind == ThrowKind::Behind)
-        dir = -dir;
+    const bool   slam = kind == ThrowKind::Slam;
+    const float3 dir  = GetForward();
 
     const float3 pos      = GetOwner()->GetWorldMatrix().translate() + dir * (slam ? SLAM_FRONT : RELEASE_FRONT);
-    const float3 velocity = slam ? dir * SLAM_FORWARD + float3(0.0f, -SLAM_DOWN, 0.0f) : dir * (GRAB_SPEED * speed_rate);
+    const float3 velocity = slam ? dir * SLAM_FORWARD.Get() + float3(0.0f, -SLAM_DOWN, 0.0f) : dir * (GRAB_SPEED * speed_rate);
     character->ThrowHeld(pos, slam ? SLAM_HEIGHT : HOLD_HEIGHT, velocity);
     FinishThrow();
 }
@@ -496,28 +539,19 @@ void ComponentPickUp::Update()
     case PickUpState::Holding:
         if(Input::IsKeyDown(key_action_)) {
             charge_time_ = 0.0f;
+            hold_time_   = hold_limit_;
             state_       = PickUpState::Charging;
         }
         else if(Input::IsKeyDown(key_slam_)) {
             ExecuteThrow(ThrowKind::Slam);
         }
-        else if(Input::IsKeyDown(key_behind_)) {
-            ExecuteThrow(ThrowKind::Behind);
-        }
         else if(Input::IsKeyDown(key_psycho_)) {
             // エネルギーが足りないときは何も起きない(持ったまま)。必殺技は投げ物だけで、相手キャラクターには使えない
             auto psycho = GetHeld() ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
-            if(psycho && psycho->Consume()) {
-                auto throwable = GetHeld();
-                ExecuteThrow();
-                psycho->Launch(throwable);
+            if(psycho && psycho->CanUse()) {
+                psycho_time_ = 0.0f;
+                state_       = PickUpState::PsychoAim;
             }
-        }
-        else if(hold_time_ >= 0.0f) {
-            // 重い物は保持時間上限が短く、時間が来たら自動で投げる
-            hold_time_ -= dt;
-            if(hold_time_ <= 0.0f)
-                ExecuteThrow();
         }
         break;
     case PickUpState::Charging: {
@@ -532,9 +566,24 @@ void ComponentPickUp::Update()
         if(hold_time_ >= 0.0f)
             hold_time_ = (std::max)(hold_time_ - dt, 0.0f);
 
-        // キーを離すか、溜めきって猶予が過ぎるか、保持時間の上限が来たら、溜めたぶんの強さで投げる
+        // キーを離すか、溜めきって猶予が過ぎるか、溜めていられる時間の上限が来たら、溜めたぶんの強さで投げる
         if(!Input::IsKey(key_action_) || charge_time_ >= CHARGE_TIME + CHARGE_KEEP || hold_time_ == 0.0f)
             ExecuteThrow(ThrowKind::Normal, GetChargeSpeedRate());
+        break;
+    }
+    case PickUpState::PsychoAim: {
+        // 前転したら狙うのをやめて持ち直す(溜めと同じ。エネルギーは減らない)
+        auto dodge = GetOwner()->GetComponent<ComponentDodge>();
+        if(dodge && dodge->IsDodging()) {
+            state_ = PickUpState::Holding;
+            break;
+        }
+
+        psycho_time_ += dt;
+
+        // もう一度押すか、時間が来たら、向いている方向へ放つ
+        if(Input::IsKeyDown(key_psycho_) || Input::IsKeyDown(key_action_) || psycho_time_ >= PSYCHO_AIM_TIME)
+            FirePsycho();
         break;
     }
     }
@@ -622,7 +671,7 @@ void ComponentPickUp::GUI()
                 SetStatus(StatusBit::Enable, enable);
 
             ImGui::Text("State: %d", (int)state_);
-            if(hold_time_ >= 0.0f)
+            if(state_ == PickUpState::Charging && hold_time_ >= 0.0f)
                 ImGui::Text("HoldLeft: %.1f", hold_time_);
 
             // GUI上でオーナーから自分を削除します

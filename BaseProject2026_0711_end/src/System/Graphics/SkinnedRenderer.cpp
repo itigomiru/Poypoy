@@ -26,6 +26,7 @@ struct CBData {
                           // Phase3 PBR: z = rough/metal maps, w = normal map
     XMFLOAT4 eyePos;      // Phase3 PBR: camera position (unused by Lambert PS)
     XMFLOAT4 material;    // Phase3 PBR: (rough, metal, ambient, lightI) (unused by Lambert PS)
+    XMFLOAT4 recolor;     // color that replaces the blue parts, w = strength (unused by Lambert PS)
 };
 
 //! Bind-pose vertex, uploaded once. The vertex shader does the skinning.
@@ -77,7 +78,7 @@ const char* kPsCode =
 //! added after shading, matching the skinned Lambert look.
 const std::string kPsPbrCode =
     std::string(
-    "cbuffer CB : register(b0) { float4 lightDir; float4 baseColor; float4 texFlags; float4 eyePos; float4 material; };\n"
+    "cbuffer CB : register(b0) { float4 lightDir; float4 baseColor; float4 texFlags; float4 eyePos; float4 material; float4 recolor; };\n"
     "Texture2D tBase : register(t0);\n"
     "Texture2D tEmissive : register(t1);\n"
     "Texture2D tRough : register(t2);\n"
@@ -105,6 +106,8 @@ const std::string kPsPbrCode =
     "  }\n"
     "  float4 tint = baseColor;\n"
     "  if(texFlags.x > 0.5) tint *= tBase.Sample(ss, uv);\n"
+    "  float blue = saturate((tint.b - max(tint.r, tint.g)) / max(tint.b, 0.001) * 3.0) * recolor.w;    // 0 on skin, gold and leather\n"
+    "  tint.rgb = lerp(tint.rgb, recolor.rgb * tint.b, blue);\n"
     "  float3 baseCol = tint.rgb * col.rgb;\n"
     "  float rough = material.x; float metal = material.y;\n"
     "  if(fmod(texFlags.z, 2.0) > 0.5) rough = tRough.Sample(ss, uv).r;    // 1 = rough, 2 = metal, 3 = both\n"
@@ -395,6 +398,7 @@ void SkinnedRenderer::DrawPbr(unsigned handle, const std::vector<XMFLOAT4X4>& pa
                             (normalSrv != nullptr) ? 1.0f : 0.0f);
     XMStoreFloat4(&cb.eyePos, XMVectorSet(eyePos.x, eyePos.y, eyePos.z, 0.0f));
     cb.material = XMFLOAT4(rough, metal, ambient, lightIntensity);
+    cb.recolor  = recolor_;
     D3D11_MAPPED_SUBRESOURCE mp{};
     if (SUCCEEDED(context_->Map(cbuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) {
         memcpy(mp.pData, &cb, sizeof(CBData));

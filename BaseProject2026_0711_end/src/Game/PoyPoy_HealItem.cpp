@@ -17,6 +17,7 @@ void HealItem::InitSettings()
     is_add_    = true;        // HPは倍率ではなく加算
     is_debuff_ = false;
     duration_  = 0.0f;        // 0=一回限りの効果(適用後すぐ消える。時間切れでの元値戻しなし)
+    LoadBuffParams("HealItem");    // Params.ini の値で上書きする
 }
 
 }    // namespace PoyPoy

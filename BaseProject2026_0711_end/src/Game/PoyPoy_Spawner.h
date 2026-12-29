@@ -5,6 +5,7 @@
 #pragma once
 #include <System/Scene.h>
 #include <System/Component/ComponentModel.h>
+#include "PoyPoy_Ring.h"
 #include "PoyPoy_Throwable.h"
 #include <functional>
 #include <random>
@@ -13,10 +14,10 @@
 namespace PoyPoy {
 USING_PTR(Spawner);
 
-//! @brief 投げ物の pool_size_ 個を常に場に保つ、空を飛び回る魔法陣のスポーン源。
+//! @brief 投げ物の 決めた数(Params.ini の PoolSize)を常に場に保つ、空を飛び回る魔法陣のスポーン源。
 //!        投げ物は魔法陣から点滅しながらゆっくり抜け出し、抜けきると落ちる。
-//!        ゲーム開始時は pool_size_ 個をそれぞれの魔法陣からランダムな位置に出し、壊れて数を割ったら
-//!        自分の魔法陣から次を1つずつ出す(バフ・デバフアイテムは箱からのみ出現するため生成しない)。
+//!        ゲーム開始時は 決めた数(Params.ini の PoolSize)をそれぞれの魔法陣からランダムな位置に出し、壊れて数を割ったら
+//!        自分の魔法陣から間を空けて次を1つずつ出す。出している間は止まる(バフ・デバフアイテムは箱からのみ出現するため生成しない)。
 //!        自身の周囲のランダムな地点へ移動し続けているので、動いているのが見える。
 class Spawner : public Object
 {
@@ -33,17 +34,11 @@ public:
     //! @brief 終了(粉を消す)
     void Exit() override;
 
-    //! @brief 移動範囲の半径(初期値75.0f。外周の壁より内側にする)
+    //! @brief 移動範囲の半径(初期値は外周の壁の半径の75%。壁より内側にする)
     void SetWanderRadius(float radius) { wander_radius_ = radius; }
 
     //! @brief 飛行の高さ(初期値34.0f)
     void SetWanderHeight(float height) { wander_height_ = height; }
-
-    //! @brief 移動速度(初期値8.0f)
-    void SetMoveSpeed(float speed) { move_speed_ = speed; }
-
-    //! @brief 常に場に保つ投げ物の数(初期値15個)
-    void SetPoolSize(size_t size) { pool_size_ = size; }
 
 private:
     //! @brief 魔法陣から抜け出している途中の投げ物
@@ -67,24 +62,32 @@ private:
     //! @brief ステージ中央から radius 以内の、飛行の高さのランダム地点を作る
     float3 RandomPoint(float radius) const;
 
+    //! @brief ほかの魔法陣と重ならない、投げ物を出す地点を選ぶ(空きが無ければ一番離れた地点)
+    //! @param radius 出す投げ物の魔法陣の半径
+    float3 FindFreePoint(float radius) const;
+
     //! @brief 移動先のランダム地点を作る
     float3 RandomTarget();
 
     //! @brief spawn_types_ からランダムに1つ選んで生成し、魔法陣から抜け出させる。プールにも覚える
-    //! @param pos    魔法陣の位置
-    //! @param follow 自分の魔法陣から出すか
+    //! @param follow 自分の魔法陣から出すか(falseなら空いている場所に専用の魔法陣を出す)
     //! @param delay  抜け出し始めるまでの待ち時間(秒)
-    void SpawnOne(const float3& pos, bool follow, float delay);
+    void SpawnOne(bool follow, float delay);
 
-    std::vector<std::function<ObjectPtr()>> spawn_types_;    //!< 生成する投げ物種類の作成関数
+    //! @brief 生成する投げ物1種類ぶんの設定
+    struct SpawnType
+    {
+        const char*                name;      //!< 名前(Params.ini の [SpawnRate] の項目名)
+        std::function<ObjectPtr()> create;    //!< 作成関数
+    };
+    std::vector<SpawnType> spawn_types_;    //!< 生成する投げ物の種類
 
-    float  wander_radius_   = 75.0f;    //!< 移動範囲の半径
+    float  wander_radius_   = Ring::RADIUS * 0.75f;    //!< 移動範囲の半径
     float  wander_height_   = 34.0f;    //!< 飛行の高さ
-    float  move_speed_      = 8.0f;     //!< 移動速度
-    size_t pool_size_       = 15;       //!< 常に場に保つ投げ物の数
-    float  initial_radius_  = 78.0f;    //!< ゲーム開始時に投げ物を出す範囲の半径(外周の壁より内側にする)
+    float  initial_radius_  = Ring::RADIUS * 0.78f;    //!< ゲーム開始時に投げ物を出す範囲の半径(外周の壁より内側にする)
 
-    float3 target_ = {0.0f, 0.0f, 0.0f};    //!< 現在の移動先
+    float3 target_   = {0.0f, 0.0f, 0.0f};    //!< 現在の移動先
+    float  cooldown_ = 0.0f;                  //!< 次を出せるようになるまでの残り時間(秒)
 
     std::vector<Emerging> emerging_;                 //!< 抜け出している途中の投げ物
     float                 circle_radius_ = 0.0f;     //!< 自分の魔法陣の今の半径

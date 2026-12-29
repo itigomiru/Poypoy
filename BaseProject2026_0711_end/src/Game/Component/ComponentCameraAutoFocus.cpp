@@ -1,19 +1,82 @@
 ﻿//---------------------------------------------------------------------------
 //! @file   ComponentCameraAutoFocus.cpp
-//! @brief  見下ろしカメラの自動追尾(注視点Zとfarをプレイヤーに合わせて自動調整)
+//! @brief  見下ろしカメラの自動追尾(全員が画面に収まる一番近い位置を計算する)
 //---------------------------------------------------------------------------
 #include "ComponentCameraAutoFocus.h"
 #include "ComponentCameraTopDown.h"
+#include "ComponentPickUp.h"
 #include <System/Component/ComponentCamera.h>
 #include <Game/PoyPoy_Character.h>
+#include <Game/PoyPoy_HitFeel.h>
+#include <Game/PoyPoy_Params.h>
 #include <System/ImGui.h>
+#include <algorithm>
+#include <cfloat>
 #include <cmath>
 
-void ComponentCameraAutoFocus::Init()
-{
-    __super::Init();
+namespace {
+const PoyPoy::Param DISTANCE_MIN("Camera", "DistanceMin", 150.0f, 10.0f);    //!< 一番近づいたときの距離
+const PoyPoy::Param DISTANCE_MAX("Camera", "DistanceMax", 600.0f, 10.0f);    //!< 一番離れたときの距離
+const PoyPoy::Param MARGIN_TOP("Camera", "MarginTop", 30.0f, 0.0f, 300.0f);          //!< 画面の上の余白(1280x720基準)
+const PoyPoy::Param MARGIN_BOTTOM("Camera", "MarginBottom", 150.0f, 0.0f, 300.0f);    //!< 画面の下の余白(下の枠に隠れない高さ。1280x720基準)
+const PoyPoy::Param MARGIN_SIDE("Camera", "MarginSide", 70.0f, 0.0f, 500.0f);        //!< 画面の左右の余白(1280x720基準)
+const PoyPoy::Param ZOOM_OUT("Camera", "ZoomOutSpeed", 6.0f);     //!< 引く速さ(大きいほど速い)
+const PoyPoy::Param ZOOM_IN("Camera", "ZoomInSpeed", 1.5f);       //!< 寄る速さ(引くより遅くして、画面が行ったり来たりしないようにする)
+const PoyPoy::Param FOLLOW_SPEED("Camera", "FollowSpeed", 6.0f);    //!< 中心を追う速さ(大きいほど速い)
 
-    // 高さとfarは毎フレーム自動計算するため何もしない
+constexpr float SCREEN_W    = 1280.0f;    //!< 余白の基準にする画面の幅
+constexpr float SCREEN_H    = 720.0f;     //!< 余白の基準にする画面の高さ
+constexpr float BODY_HEIGHT = 36.0f;      //!< 画面に収める、足元からの高さ(頭の上の番号まで)
+constexpr float NEAR_Z      = 1.0f;       //!< 描画する一番近い距離
+constexpr float FAR_MIN     = 2000.0f;    //!< 描画する一番遠い距離の下限(遠景が切れないようにする)
+constexpr float FAR_RATE    = 3.5f;       //!< カメラまでの距離に対する、描画する一番遠い距離の倍率
+constexpr float FAR_MARGIN  = 400.0f;     //!< 描画する一番遠い距離に足す余裕
+
+//! 画面の1方向(横か縦)で、全部の点が収まるカメラの位置の範囲
+struct Range
+{
+    float plus;                //!< 画面の正の側(右か上)に見える幅(奥行き1に対して)
+    float minus;               //!< 画面の負の側(左か下)に見える幅(奥行き1に対して)
+    float low  = -FLT_MAX;     //!< 正の側の端の点から決まる下限
+    float high = FLT_MAX;      //!< 負の側の端の点から決まる上限
+
+    //! @brief 収める点を加える
+    void Add(float pos, float depth)
+    {
+        low  = (std::max)(low, pos - plus * depth);
+        high = (std::min)(high, pos + minus * depth);
+    }
+    //! @brief 全部の点が収まる、一番前の奥行き
+    float FrontDepth() const { return (high - low) / (plus + minus); }
+    //! @brief 指定した奥行きにカメラを置くときの、両端の余りが同じになる位置
+    float Center(float depth) const { return (low + high) * 0.5f + Slope() * depth; }
+    //! @brief 奥行きを1進めたときに Center() が変わる量
+    float Slope() const { return (plus - minus) * 0.5f; }
+};
+
+//! @brief 今の値を目標へなめらかに近づける割合(フレームレートが変わっても同じ速さになる)
+float SmoothRate(float speed, float dt)
+{
+    return 1.0f - expf(-speed * dt);
+}
+}    // namespace
+
+std::vector<float3> ComponentCameraAutoFocus::CollectPoints() const
+{
+    std::vector<float3> points;
+    for(auto& character : Scene::Object::GetArray<PoyPoy::Character>()) {
+        if(!character->IsAlive())
+            continue;
+        const float3 pos = character->GetWorldMatrix().translate();
+        points.push_back(float3(pos.x, 0.0f, pos.z));
+        points.push_back(float3(pos.x, BODY_HEIGHT, pos.z));
+
+        // 投げる力を溜めている間は、落ちる場所も見えるようにする
+        float3 aim;
+        if(auto pick_up = character->GetComponent<ComponentPickUp>(); pick_up && pick_up->GetAimPoint(&aim))
+            points.push_back(aim);
+    }
+    return points;
 }
 
 void ComponentCameraAutoFocus::Update()
@@ -25,57 +88,62 @@ void ComponentCameraAutoFocus::Update()
     if(!topdown || !cam)
         return;
 
-    // 生存中のキャラクター(プレイヤー)を集める
-    auto   chars = Scene::GetObjectsPtr<PoyPoy::Character>();
-    float  min_z = 1e9f;
-    float  max_z = -1e9f;
-    int    count = 0;
-    for(auto& c : chars) {
-        if(!c || !c->IsAlive())
-            continue;
-        float3 p = c->GetWorldMatrix().translate().xyz;
-        if(p.z < min_z)
-            min_z = p.z;
-        if(p.z > max_z)
-            max_z = p.z;
-        count++;
+    // 攻撃が当たったときの揺れ。引いていても寄っていても、画面では同じ幅に見えるようにする
+    const float  tan_y = tanf(cam->GetFovy() * 0.5f * DegToRad);
+    const float2 shake = PoyPoy::HitFeel::GetShake();
+    topdown->SetShake(float2(shake.x, shake.y) * (2.0f * tan_y / SCREEN_H));
+
+    const auto points = CollectPoints();
+    if(points.empty())
+        return;    // 誰もいない間は、今の構図のまま
+
+    // カメラの向きは変わらないので、向きに沿った3つの軸(右・上・奥)で位置を考える
+    const float  pitch = topdown->GetPitch() * DegToRad;
+    const float  yaw   = topdown->GetScreenYaw() * DegToRad;
+    const float3 screen_up(sinf(yaw), 0.0f, cosf(yaw));
+    const float3 front = screen_up * cosf(pitch) + float3(0.0f, -sinf(pitch), 0.0f);
+    const float3 up    = screen_up * sinf(pitch) + float3(0.0f, cosf(pitch), 0.0f);
+    const float3 right = cross(up, front);
+
+    // 余白を除いた画面の端が、奥行き1に対してどれだけ離れて見えるか
+    const float tan_x = tan_y * cam->GetAspectRatio();
+    const float side  = tan_x * (1.0f - 2.0f * MARGIN_SIDE / SCREEN_W);
+    Range       range_x{side, side};
+    Range       range_y{tan_y * (1.0f - 2.0f * MARGIN_TOP / SCREEN_H), tan_y * (1.0f - 2.0f * MARGIN_BOTTOM / SCREEN_H)};
+    for(const auto& point : points) {
+        const float depth = dot(point, front);
+        range_x.Add(dot(point, right), depth);
+        range_y.Add(dot(point, up), depth);
     }
-    if(count == 0)
-        return;    // プレイヤーが誰もいない間は初期構図のまま
 
-    // 見下ろし中心のZをプレイヤー同士の中央へ追従させる(x,yは固定基準)
-    // 画面下=世界+Z側なので中央を+Zへずらし、最遠プレイヤーが画面下のUIに重ならないよう余裕を持つ
-    float want_z = (min_z + max_z) * 0.5f + ui_bias_;
-    topdown->SetFocusCenter(float3(base_center_.x, base_center_.y, want_z));
+    // カメラの高さは奥行きに比例して変わるので、地面までの距離と奥行きは互いに求められる
+    const float base     = up.y * range_y.Center(0.0f);
+    const float slope    = up.y * range_y.Slope() + front.y;
+    auto        distance = [&](float depth) { return -(base + slope * depth) / front.y; };
+    auto        depth_of = [&](float length) { return (-front.y * length - base) / slope; };
 
-    // プレイヤー同士が遠くなったら高さを上げてカメラを引き、両方を画角に収める
-    // (TopDownのGUIで高さを動かされた場合は、その値を新しい基準高さとして扱う)
-    float cur_h = topdown->GetHeight();
-    if(cur_h != last_height_)
-        base_height_ = cur_h;
-    float spread = max_z - min_z;
-    if(spread < 0.0f)
-        spread = 0.0f;
-    float want_h = base_height_ + spread * spread_gain_;
-    if(want_h > height_max_)
-        want_h = height_max_;
+    // 引くときは速く、寄るときはゆっくり動かす
+    need_             = distance((std::min)(range_x.FrontDepth(), range_y.FrontDepth()));
+    const float want  = std::clamp(need_, DISTANCE_MIN.Get(), (std::max)(DISTANCE_MIN.Get(), DISTANCE_MAX.Get()));
+    const float speed = want > distance_ ? ZOOM_OUT : ZOOM_IN;
+    distance_         = started_ ? distance_ + (want - distance_) * SmoothRate(speed, GetDeltaTime()) : want;
 
-    // 引き(高さ)は即時に跳ねず、なめらかによくする
-    float f = smooth_zoom_ * GetDeltaTime60() / 60.0f;
-    if(f > 1.0f)
-        f = 1.0f;
-    float new_h = last_height_ + (want_h - last_height_) * f;
-    topdown->SetHeight(new_h);
-    last_height_ = new_h;
+    // 今の距離で、余りが上下左右で同じになる位置に置く
+    const float  depth  = depth_of(distance_);
+    const float3 camera = right * range_x.Center(depth) + up * range_y.Center(depth) + front * depth;
+    topdown->SetFocusCenter(camera + front * distance_);
+    topdown->SetHeight(distance_);
+    topdown->SetSmooth(FOLLOW_SPEED);
+    if(!started_) {
+        started_ = true;
+        topdown->SnapToFocus();
+    }
 
-    // farは高さ×倍率+余裕。高さを引き上げれば連動して奥まで見えるようにする
-    // 遠景がクリップしないよう下限(far_min_)は維持
-    float want_far = new_h * far_gain_ + margin_ + ui_bias_;
-    if(want_far < far_min_)
-        want_far = far_min_;
+    // 引いたぶん奥まで描く
+    const float want_far = (std::max)(distance_ * FAR_RATE + FAR_MARGIN, FAR_MIN);
     if(want_far != far_) {
         far_ = want_far;
-        cam->SetNearFar(near_z_, far_);
+        cam->SetNearFar(NEAR_Z, far_);
     }
 }
 
@@ -92,14 +160,8 @@ void ComponentCameraAutoFocus::GUI()
             if(ImGui::Button(u8"削除"))
                 GetOwner()->RemoveComponent(shared_from_this());
 
-            ImGui::Text(u8"現在のfar: %.1f 高さ: %.1f", far_, last_height_);
-            ImGui::DragFloat(u8"far下限", &far_min_, 1.0f, 100.0f, 10000.0f, "%.0f");
-            ImGui::DragFloat(u8"far余裕", &margin_, 1.0f, 0.0f, 2000.0f, "%.0f");
-            ImGui::DragFloat(u8"far倍率", &far_gain_, 0.05f, 1.0f, 10.0f, "%.2f");
-            ImGui::DragFloat(u8"画面下UI余裕(Z+ずらし)", &ui_bias_, 1.0f, 0.0f, 200.0f, "%.0f");
-            ImGui::DragFloat(u8"距離→高さ増分", &spread_gain_, 0.05f, 0.0f, 5.0f, "%.2f");
-            ImGui::DragFloat(u8"高さ追従の滑らかさ", &smooth_zoom_, 0.05f, 0.05f, 20.0f, "%.2f");
-            ImGui::DragFloat(u8"高さ上限", &height_max_, 1.0f, 50.0f, 2000.0f, "%.0f");
+            ImGui::Text(u8"距離: %.1f (全員を収めるのに必要: %.1f) far: %.1f", distance_, need_, far_);
+            ImGui::Text(u8"余白と速さは data/Game/Params.ini の [Camera] で調整します");
 
             ImGui::TreePop();
         }

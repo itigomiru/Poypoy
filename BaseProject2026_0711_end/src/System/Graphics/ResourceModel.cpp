@@ -8,7 +8,7 @@
 //---------------------------------------------------------------------------
 //! コンストラクタ
 //---------------------------------------------------------------------------
-ResourceModel::ResourceModel(std::string_view path)
+ResourceModel::ResourceModel(std::string_view path, bool force_async)
 {
     //-----------------------------------------------------------------------
     // MV1モデルの読み込み
@@ -35,7 +35,7 @@ ResourceModel::ResourceModel(std::string_view path)
     //----------------------------------------------------------
     // 非同期読み込み
     //----------------------------------------------------------
-    SetUseASyncLoadFlag(cache_result);    // キャッシュファイルが無かった場合はブロッキングロードにする
+    SetUseASyncLoadFlag(cache_result || force_async);    // キャッシュファイルが無かった場合はブロッキングロードにする
     {
         // モデルの読み込み
         mv1_handle_ = MV1LoadModel(model_path.c_str());

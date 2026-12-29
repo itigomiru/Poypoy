@@ -73,7 +73,10 @@ void ComponentCameraTopDown::Update()
     else
         up = up * (1.0f / up_len);
 
-    cam->SetPositionAndTarget(position, focus_, up);
+    // 画面の揺れ。向きは変えずに平行にずらすだけなので、画面が傾いたり回ったりしない
+    const float3 shake = (cross(up, -dir) * shake_.x + up * shake_.y) * height_;
+
+    cam->SetPositionAndTarget(position + shake, focus_ + shake, up);
 }
 
 ComponentCameraTopDownPtr ComponentCameraTopDown::SetFocusCenter(float3 center)

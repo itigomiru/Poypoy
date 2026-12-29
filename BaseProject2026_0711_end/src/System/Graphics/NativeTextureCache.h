@@ -19,6 +19,16 @@ namespace NativeTextureCache {
 //!        function only opens the given file path. Lazy-inits device handles.
 ID3D11ShaderResourceView* Load(const std::string& pathUtf8, bool srgb = false);
 
+//! @brief Start decoding an image on a worker thread so that a later Load() of the
+//!        same path only has to upload it. No-op when it is already loaded.
+void Prefetch(const std::string& pathUtf8);
+
+//! @brief Number of prefetched images still being decoded.
+unsigned PendingPrefetches();
+
+//! @brief Drop prefetched images nobody loaded (waits for running decodes).
+void DiscardPrefetches();
+
 //! @brief Sampler state (linear/filter, wrap addressing), lazily created.
 ID3D11SamplerState* LinearWrap();
 

@@ -51,6 +51,14 @@ void ResetDeltaTime();
 f32 GetDeltaTime();
 // これを掛けると60FPSと同じ速度になる
 f32 GetDeltaTime60();
+// 開発用のキー(F1～F6など)を使う設定か
+bool IsDebugKeys();
+// 時間の進む速さの倍率を設定する(ヒットストップ用。1.0で普通の速さ。0だと経過時間が0になり、計算できない処理があるので少しだけ進める)
+void SetTimeScale(f32 scale);
+// 時間の進む速さの倍率を取得
+f32 GetTimeScale();
+// 倍率を掛ける前の、実際に経過した時間を取得
+f32 GetRealDeltaTime();
 // ツールなどで使用する際強制的にFPSを変更する
 void SetDeltaTime(f32);
 

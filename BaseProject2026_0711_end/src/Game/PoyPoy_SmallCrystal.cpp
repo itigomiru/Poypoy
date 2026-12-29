@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 
 #include "PoyPoy_SmallCrystal.h"
+#include "PoyPoy_Params.h"
 
 namespace PoyPoy {
 //! @brief 初期化
@@ -23,7 +24,9 @@ bool SmallCrystal::Init()
     SetSpin(260.0f);
     SetDamage(5.0f);
     SetLiftTime(6.0f);    // 軽いぶん長く持てる
-    SetBreakHits(2);    // ほかの投げ物を実ヒット2回受けると壊れて消える
+    SetMaxThrows(2);      // 小さくてもろいので、2回投げると砕ける
+    SetBreakHits(static_cast<int>(Params::Get("SmallCrystal", "BreakHits", 2.0f, 0.0f)));    // ほかの投げ物を実ヒット2回受けると壊れて消える
+    LoadParams("SmallCrystal");    // Params.ini の値で上書きする
 
     Super::Init();
 

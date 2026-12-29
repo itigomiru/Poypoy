@@ -2,12 +2,17 @@
 //! @file   ComponentPsycho.cpp
 //! @brief  必殺技(サイコ・グローブ)コンポーネント
 //---------------------------------------------------------------------------
+#include <Game/PoyPoy_Params.h>
 #include "ComponentPsycho.h"
 #include <Game/PoyPoy_Bomb.h>
 #include <Game/PoyPoy_Character.h>
+#include <Game/PoyPoy_Throwable.h>
 #include <System/Component/ComponentEffect.h>
+#include <System/Graphics/NativeEffects.h>
 #include <System/VectorMath.h>
+#include <array>
 #include <cmath>
+#include <string>
 
 namespace {
 //! 必殺技の性能
@@ -32,19 +37,50 @@ constexpr PsychoSpec PSYCHO_SPECS[] = {
 static_assert(std::size(PSYCHO_SPECS) == static_cast<size_t>(PsychoType::Max));
 
 constexpr float FLY_HEIGHT       = 12.0f;    //!< サンダー・チェイサーが飛ぶ高さ(地面から)
-constexpr float HOP_SPEED        = 40.0f;    //!< ホッパーが跳ねる上方向の速さ
-constexpr float BLAST_RADIUS     = 35.0f;    //!< ボンバーの爆風半径
-constexpr float BLAST_DAMAGE     = 20.0f;    //!< ボンバーの爆風ダメージ
-constexpr float BLAST_KNOCKBACK  = 2.0f;     //!< ボンバーのノックバック倍率
+const PoyPoy::Param HOP_SPEED("Psycho_HOPPER", "HopSpeed", 40.0f);    //!< ホッパーが跳ねる上方向の速さ
+const PoyPoy::Param BLAST_RADIUS("Psycho_BOMBER", "BlastRadius", 35.0f, 0.1f);    //!< ボンバーの爆風半径
+const PoyPoy::Param BLAST_DAMAGE("Psycho_BOMBER", "BlastDamage", 20.0f);    //!< ボンバーの爆風ダメージ
+const PoyPoy::Param BLAST_KNOCKBACK("Psycho_BOMBER", "BlastKnockback", 2.0f);    //!< ボンバーのノックバック倍率
 constexpr float TRAIL_INTERVAL   = 0.08f;    //!< 軌跡エフェクトの間隔(秒)
 constexpr float TRAIL_SCALE      = 1.0f;     //!< 軌跡エフェクトの大きさ
+
+//! 種類ごとの軌跡(並びは PsychoType と同じ)
+constexpr const char* TRAIL_PRESETS[] = {"psythunder", "psybomber", "psychaser", "psyhopper"};
+static_assert(std::size(TRAIL_PRESETS) == static_cast<size_t>(PsychoType::Max));
+
+//! 種類ごとの色(並びは PsychoType と同じ)
+const float3 TYPE_COLORS[] = {
+    {1.0f, 0.85f, 0.15f},    // サンダー
+    {1.0f, 0.35f, 0.05f},    // ボンバー
+    {1.0f, 0.20f, 0.90f},    // チェイサー
+    {0.25f, 1.0f, 0.30f},    // ホッパー
+};
+static_assert(std::size(TYPE_COLORS) == static_cast<size_t>(PsychoType::Max));
+
+constexpr float LOOK_RADIUS_MIN = 4.0f;     //!< 光と軌跡の大きさの下限(半径)
+constexpr float LOOK_RADIUS_MAX = 9.0f;     //!< 光と軌跡の大きさの上限(半径)
+constexpr float GLOW_RATE       = 1.15f;    //!< 物の大きさに対する光の大きさ
+constexpr float GLOW_BODY       = 0.06f;    //!< 光の真ん中の濃さ
+constexpr float GLOW_RIM        = 0.45f;    //!< 光のふちの濃さ
 
 constexpr const char* TRAIL_EFFECT = "data/Game/Models/Effect/hit.efkefc";       //!< 軌跡エフェクト
 
 const PsychoSpec& SpecOf(PsychoType type)
 {
+    // Params.ini を読み直したときだけ、既定の表に上書きして作り直す
+    static auto specs    = std::to_array(PSYCHO_SPECS);
+    static u32  revision = 0;
+    if(revision != PoyPoy::Params::GetRevision()) {
+        revision = PoyPoy::Params::GetRevision();
+        for(size_t i = 0; i < specs.size(); ++i) {
+            const PsychoSpec& base = PSYCHO_SPECS[i];
+            auto              get  = [&base](const char* key, float def) { return PoyPoy::Params::Get(std::string("Psycho_") + base.name, key, def, 0.0f); };
+            specs[i]               = {base.name, get("Cost", base.cost), get("Speed", base.speed), get("TurnRate", base.turn_rate),
+                                      get("Life", base.life), get("BonusDamage", base.bonus_damage), base.height_rate};
+        }
+    }
     const auto index = static_cast<size_t>(type);
-    return PSYCHO_SPECS[index < std::size(PSYCHO_SPECS) ? index : 0];
+    return specs[index < specs.size() ? index : 0];
 }
 }    // namespace
 
@@ -66,6 +102,12 @@ float ComponentPsycho::GetCost(PsychoType type)
 const char* ComponentPsycho::GetTypeName(PsychoType type)
 {
     return SpecOf(type).name;
+}
+
+const float3& ComponentPsycho::GetTypeColor(PsychoType type)
+{
+    const auto index = static_cast<size_t>(type);
+    return TYPE_COLORS[index < std::size(TYPE_COLORS) ? index : 0];
 }
 
 ComponentPsychoPtr ComponentPsycho::SetType(PsychoType type)
@@ -94,7 +136,7 @@ void ComponentPsycho::Recover(float amount)
 
 bool ComponentPsycho::Consume()
 {
-    if(energy_ < GetCost())
+    if(!CanUse())
         return false;
     energy_ -= GetCost();
     return true;
@@ -139,6 +181,7 @@ void ComponentPsychoShot::Start(PsychoType type)
     if(!throwable)
         return;
 
+    EndFlight();
     active_     = true;
     type_       = type;
     time_       = 0.0f;
@@ -161,7 +204,7 @@ void ComponentPsychoShot::Reflect(const float3& normal)
 
 void ComponentPsychoShot::Stop(const ComponentThrowablePtr& throwable)
 {
-    active_ = false;
+    EndFlight();
     throwable->SetKeepArmed(false);
     throwable->SetBonusDamage(0.0f);
 }
@@ -215,13 +258,13 @@ void ComponentPsychoShot::Update()
 
     auto throwable = GetOwner()->GetComponent<ComponentThrowable>();
     if(!throwable) {
-        active_ = false;
+        EndFlight();
         return;
     }
 
     // 拾い直されたら必殺技は終わり
     if(throwable->IsHeld()) {
-        active_ = false;
+        EndFlight();
         return;
     }
 
@@ -259,13 +302,66 @@ void ComponentPsychoShot::Update()
         break;
     }
 
-    // 必殺技だと分かるように軌跡を出す
-    trail_left_ -= dt;
-    if(trail_left_ <= 0.0f) {
-        trail_left_ = TRAIL_INTERVAL;
-        ComponentEffect::Object::Create(TRAIL_EFFECT, GetOwner()->GetWorldMatrix().translate(), float3(0.0f, 0.0f, 0.0f),
-                                        float3(TRAIL_SCALE, TRAIL_SCALE, TRAIL_SCALE));
+    UpdateLook(dt);
+}
+
+void ComponentPsychoShot::UpdateLook(float dt)
+{
+    // 自前のエフェクトが無効のときは、代わりに今までの軌跡を出す
+    if(!NativeEffects::Enabled()) {
+        trail_left_ -= dt;
+        if(trail_left_ <= 0.0f) {
+            trail_left_ = TRAIL_INTERVAL;
+            ComponentEffect::Object::Create(TRAIL_EFFECT, GetOwner()->GetWorldMatrix().translate(), float3(0.0f, 0.0f, 0.0f),
+                                            float3(TRAIL_SCALE, TRAIL_SCALE, TRAIL_SCALE));
+        }
+        return;
     }
+
+    // 物の真ん中に合わせる
+    float3 pos    = GetOwner()->GetWorldMatrix().translate();
+    float  radius = LOOK_RADIUS_MIN;
+    if(auto item = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr())) {
+        const auto foot = item->GetFootprint();
+        pos             = (foot.start + foot.end) * 0.5f;
+        radius          = std::clamp((float)length(foot.end - foot.start) * 0.5f + foot.radius, LOOK_RADIUS_MIN, LOOK_RADIUS_MAX);
+    }
+    const DirectX::XMFLOAT3 center(pos.x, pos.y, pos.z);
+
+    // 種類の色の光で包む
+    const float3& color = ComponentPsycho::GetTypeColor(type_);
+    SphereLook    glow;
+    glow.center = center;
+    glow.radius = radius * GLOW_RATE;
+    glow.color  = DirectX::XMFLOAT3(color.x, color.y, color.z);
+    glow.body   = GLOW_BODY;
+    glow.rim    = GLOW_RIM;
+    NativeEffects::DrawSphere(glow);
+
+    // シーンが切り替わると再生中のエフェクトは全部消えるので、消えていたら出し直す
+    if(!NativeEffects::IsPlaying(trail_)) {
+        static const std::array<int, std::size(TRAIL_PRESETS)> presets = [] {
+            std::array<int, std::size(TRAIL_PRESETS)> handles{};
+            for(size_t i = 0; i < handles.size(); ++i) handles[i] = NativeEffects::LoadPreset(TRAIL_PRESETS[i]);
+            return handles;
+        }();
+        trail_ = NativeEffects::Play(presets[static_cast<size_t>(type_)], center, radius);
+    }
+    NativeEffects::SetPosition(trail_, center);
+}
+
+void ComponentPsychoShot::EndFlight()
+{
+    active_ = false;
+    NativeEffects::Stop(trail_);
+    trail_ = -1;
+}
+
+void ComponentPsychoShot::Exit()
+{
+    EndFlight();
+
+    __super::Exit();
 }
 
 CEREAL_REGISTER_TYPE(ComponentPsycho)

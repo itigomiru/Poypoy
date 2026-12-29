@@ -210,6 +210,26 @@ bool Model::load(std::string_view path)
 }
 
 //---------------------------------------------------------------------------
+//! 先読みの開始
+//---------------------------------------------------------------------------
+void Model::preload(std::string_view path)
+{
+    auto& resource = resource_model_pool[std::string(path)];
+    if(!resource)
+        resource = std::make_shared<ResourceModel>(path, true);
+}
+
+//---------------------------------------------------------------------------
+//! 先読みが終わったかどうか取得
+//---------------------------------------------------------------------------
+bool Model::isPreloaded(std::string_view path)
+{
+    // 読み込みに失敗したものは、いつまでも利用可能にならないので待たない
+    auto it = resource_model_pool.find(std::string(path));
+    return it == resource_model_pool.end() || !it->second->isValid() || it->second->isActive();
+}
+
+//---------------------------------------------------------------------------
 //! 更新
 //---------------------------------------------------------------------------
 void Model::update([[maybe_unused]] f32 dt)

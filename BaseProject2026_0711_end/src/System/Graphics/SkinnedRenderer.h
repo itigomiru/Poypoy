@@ -29,6 +29,10 @@ public:
     void Shutdown();
     bool Initialized() const { return ready_; }
 
+    //! Replace the blue parts of the base texture (the robe) with this linear
+    //! color in the following DrawPbr() calls. w = strength (0 = original look).
+    void SetRecolor(const DirectX::XMFLOAT4& color) { recolor_ = color; }
+
     //! Upload one SkinnedMesh; returns a 1-origin handle (0 on failure).
     unsigned LoadMesh(SkinnedMesh* mesh);
     unsigned MeshCount() const { return (unsigned)assets_.size() - 1u; }
@@ -107,6 +111,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11InputLayout>  layout_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader>  psPbr_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader>  psDepth_;
+    DirectX::XMFLOAT4 recolor_{ 0.0f, 0.0f, 0.0f, 0.0f };
     Microsoft::WRL::ComPtr<ID3D11Buffer>       cbuffer_;   // b0: lightDir+baseColor(+Phase3 eyePos/material)
     Microsoft::WRL::ComPtr<ID3D11Buffer>       cbSkin_;    // VS b0: matrices + bone palette
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> rs_;

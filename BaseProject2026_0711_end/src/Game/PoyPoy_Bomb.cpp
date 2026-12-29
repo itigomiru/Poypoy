@@ -4,6 +4,8 @@
 //---------------------------------------------------------------------------
 
 #include "PoyPoy_Bomb.h"
+#include "PoyPoy_HitFeel.h"
+#include "PoyPoy_Params.h"
 #include "Component/ComponentThrowable.h"
 #include "Component/ComponentCrouch.h"
 #include "Component/ComponentKnockback.h"
@@ -189,6 +191,13 @@ void Bomb::ChainDetonate(const std::shared_ptr<std::vector<void*>>& chain_victim
     pending_victims_ = chain_victims;
 }
 
+//! @brief Params.ini の値の読み込み(爆風の半径も読む)
+void Bomb::LoadBombParams(const char* section)
+{
+    LoadParams(section);
+    SetBlastRadius(Params::Get(section, "BlastRadius", blast_radius_, 0.1f));
+}
+
 //! @brief 設計値の設定(重くて跳ねにくい。爆発するのでバウンドは抑える)
 void Bomb::InitSettings()
 {
@@ -205,6 +214,7 @@ void Bomb::InitSettings()
     SetSpin(120.0f);
     SetDamage(30.0f);     // 爆風ダメージ(しゃがみ中は倍率軽減)
     SetLiftTime(3.0f);    // 投げてすぐ着弾爆発するので短く持つ
+    LoadBombParams("Bomb");    // Params.ini の値で上書きする
 }
 
 //! @brief 設計値の設定(標準のボムから小さい分だけ上書き)
@@ -222,6 +232,7 @@ void SmallBomb::InitSettings()
     SetDamage(15.0f);
     SetLiftTime(4.0f);
     SetBlastRadius(25.0f);
+    LoadBombParams("SmallBomb");    // Params.ini の値で上書きする
 }
 
 //! @brief 設計値の設定(標準のボムから爆風を大きくする)
@@ -232,8 +243,10 @@ void TimeBomb::InitSettings()
     SetModelScale(TIME_BOMB_SCALE * GetGlassCoreRate());
     SetRadius(TIME_BOMB_SCALE);
     SetDamage(35.0f);
-    SetLiftTime(-1.0f);    // 導火線が保持時間の代わりになる
+    SetLiftTime(-1.0f);    // 導火線が時間制限の代わりになる
     SetBlastRadius(60.0f);
+    LoadBombParams("TimeBomb");    // Params.ini の値で上書きする
+    fuse_left_ = Params::Get("TimeBomb", "Fuse", fuse_left_, 0.1f);
 }
 
 //! @brief 更新(導火線の残り時間を進め、点滅させる)
@@ -290,6 +303,7 @@ void Blast::Spawn(const float3& pos, float radius, float damage, const std::weak
         sphere->SetRadius(radius);
 
     blast->SetTranslate(pos);
+    HitFeel::OnBlast(damage);
 
     // 当たる範囲いっぱいまで広がる炎と煙、範囲を示す半透明のドーム
     static const int        smoke = NativeEffects::LoadPreset("blastsmoke");
@@ -373,7 +387,7 @@ void Blast::OnHit(const ComponentCollision::HitInfo& hit_info)
         return;
     victims_->push_back(id);
 
-    // ダメージ(しゃがみ中は倍率軽減/HP0なら消滅)
+    // ダメージ(しゃがみ中は倍率軽減/HP0ならダウン体になる)
     float damage = damage_;
     if(auto crouch = character->GetComponent<ComponentCrouch>(); crouch && crouch->IsCrouching())
         damage *= crouch->GetDamageScale();
@@ -383,9 +397,7 @@ void Blast::OnHit(const ComponentCollision::HitInfo& hit_info)
     if(auto attacker = std::dynamic_pointer_cast<Character>(thrower_.lock()))
         attacker->AddDirectHit();
 
-    // 吹き飛ばし(しゃがみ・無敵時間の判定はComponentKnockback側で行う/爆弾由来の爆風は倍率2倍)
-    if(!character->IsAlive())
-        return;
+    // 吹き飛ばし(しゃがみ・無敵時間の判定はComponentKnockback側で行う/爆弾由来の爆風は倍率2倍)。この爆風で倒れた体も飛ばす
     if(knock)
         knock->KnockBack(character->GetWorldMatrix().translate() - GetWorldMatrix().translate(), knockback_scale_);
 }

@@ -416,7 +416,11 @@ void Scene::Base::applyObjectSignalState(ObjectPtr obj, bool is_pause, bool forc
     auto& component_states = cache.component_states_;
     for(auto& component : obj->GetComponents()) {
         auto* component_key = component.get();
-        auto& comp_state    = component_states[component_key];
+
+        // 初めて見るコンポーネントは、記録と実際のシグナルの状態が合っていないので必ず設定する
+        const auto [state, is_new] = component_states.try_emplace(component_key);
+        auto&      comp_state      = state->second;
+        const bool sync            = force_sync || !cache.initialized_ || is_new;
 
         // コンポーネントのUpdate/Draw状態を取得
         const bool component_update_blocked = object_update_blocked || !component->GetStatus(::Component::StatusBit::Enable) ||
@@ -424,7 +428,7 @@ void Scene::Base::applyObjectSignalState(ObjectPtr obj, bool is_pause, bool forc
         const bool component_draw_blocked = object_draw_blocked || !component->GetStatus(::Component::StatusBit::Enable);
 
         // コンポーネントの状態に応じてシグナル状態を変更
-        if(force_sync || !cache.initialized_ || comp_state.update_blocked_ != component_update_blocked) {
+        if(sync || comp_state.update_blocked_ != component_update_blocked) {
             for(auto& sig : component->proc_timings_) {
                 if((int)sig.second.IsUpdate()) {
                     if(component_update_blocked)
@@ -437,7 +441,7 @@ void Scene::Base::applyObjectSignalState(ObjectPtr obj, bool is_pause, bool forc
         }
 
         // コンポーネントの状態に応じてシグナル状態を変更
-        if(force_sync || !cache.initialized_ || comp_state.draw_blocked_ != component_draw_blocked) {
+        if(sync || comp_state.draw_blocked_ != component_draw_blocked) {
             for(auto& sig : component->proc_timings_) {
                 if((int)sig.second.IsDraw()) {
                     if(component_draw_blocked)
@@ -857,10 +861,10 @@ void Scene::Change(BasePtr scene)
 
 void Scene::PreUpdate()
 {
-    if(IsKeyOn(KEY_INPUT_F1))
+    if(IsDebugKeys() && IsKeyOn(KEY_INPUT_F1))
         scene_pause = !scene_pause;
 
-    if(IsKeyOn(KEY_INPUT_F2))
+    if(IsDebugKeys() && IsKeyOn(KEY_INPUT_F2))
         scene_step = true;
 
     if(next_scene_ != nullptr || scene_change_next) {
@@ -1070,7 +1074,9 @@ void Scene::PrePhysics()
         current_scene_->GetSignals(ProcTiming::PrePhysics)();
 
         // Physics
-        CheckComponentCollisions();
+        // ポーズ中は位置が更新されず、同じめり込みで毎フレーム押し出されて飛んでいくので、当たりも止める
+        if(!IsPause())
+            CheckComponentCollisions();
     }
 }
 
@@ -1404,6 +1410,11 @@ void Scene::GUI()
 bool Scene::IsPause()
 {
     return scene_pause && !scene_step;
+}
+
+void Scene::SetPause(bool pause)
+{
+    scene_pause = pause;
 }
 
 float Scene::GetTime()

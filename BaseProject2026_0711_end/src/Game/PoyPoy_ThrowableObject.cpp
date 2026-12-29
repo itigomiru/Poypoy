@@ -83,16 +83,4 @@ void ThrowableObject::OnHit(const ComponentCollision::HitInfo& hitInfo)
         Break();
 }
 
-//! @brief 破壊処理(既定は削除のみ。派生クラスでオーバーライドして見た目などを足せる)
-void ThrowableObject::Break()
-{
-    // 当たり多重で複数回呼ばれても一回だけ壊れる
-    if(broken_)
-        return;
-    broken_ = true;
-
-    // いったん削除のみ(破片やエフェクトは見た目用意後にBreakをオーバーライドして追加)
-    Scene::Object::Release(SharedThis());
-}
-
 }    // namespace PoyPoy

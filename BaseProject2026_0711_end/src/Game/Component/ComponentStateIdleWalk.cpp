@@ -1,13 +1,18 @@
 ﻿#pragma once
+#include <Game/PoyPoy_Params.h>
 #include <Game/Component/ComponentStateIdleWalk.h>
 #include <Game/Component/ComponentKnockback.h>
 #include <Game/Component/ComponentCrouch.h>
 #include <Game/Component/ComponentDodge.h>
 #include <Game/Component/ComponentPickUp.h>
 #include <Game/PoyPoy_Character.h>
+#include <utility>
 
 namespace {
-constexpr float AIM_TURN_SPEED = 150.0f;    //!< 溜めている間に向きを変える速さ(度/秒)
+const PoyPoy::Param AIM_TURN_SPEED("PickUp", "AimTurnSpeed", 150.0f);    //!< 溜めている間に向きを変える速さ(度/秒)
+const PoyPoy::Param PSYCHO_TURN_START("PickUp", "PsychoTurnStart", 20.0f);    //!< 必殺技の向きを変え始めの速さ(度/秒)
+const PoyPoy::Param PSYCHO_TURN_SPEED("PickUp", "PsychoTurnSpeed", 160.0f);    //!< 必殺技の向きを変え続けたときの速さ(度/秒)
+const PoyPoy::Param PSYCHO_TURN_RAMP("PickUp", "PsychoTurnRamp", 0.6f, 0.01f);    //!< 変え始めから一番速くなるまでの時間(秒)
 constexpr float AIM_SNAP_LIMIT = 1.0e6f;    //!< 計算した向きへすぐ合わせるための、実質制限なしの回転上限
 }    // namespace
 
@@ -44,7 +49,10 @@ void ComponentStateIdleWalk::Update()
 
     // 持ち上げている途中は動けない。投げた直後は動けるが、投げのアニメーションを優先する
     bool play_move_anim = true;
-    bool aiming         = false;    // 投げる力を溜めている途中か
+    bool aiming         = false;    // 投げる向きを決めている途中か(足を止めて向きだけ変える)
+    bool psycho_aim     = false;    // そのうち、必殺技の向きを決めているか
+    // 続けて向きを変えた時間。このフレームで向きを変えなければ0に戻る
+    const float turn_time = std::exchange(aim_turn_time_, 0.0f);
     if(auto pick_up = owner->GetComponent<ComponentPickUp>()) {
         const auto state = pick_up->GetState();
         if(state == ComponentPickUp::PickUpState::PickingUp || state == ComponentPickUp::PickUpState::Throwing) {
@@ -54,7 +62,8 @@ void ComponentStateIdleWalk::Update()
         }
         if(state == ComponentPickUp::PickUpState::PickingUp)
             return;
-        aiming = state == ComponentPickUp::PickUpState::Charging;
+        psycho_aim = state == ComponentPickUp::PickUpState::PsychoAim;
+        aiming     = psycho_aim || state == ComponentPickUp::PickUpState::Charging;
     }
 
     // 移動方向
@@ -89,7 +98,11 @@ void ComponentStateIdleWalk::Update()
                 const float  now   = atan2f(front.x, front.z);
                 const float  want  = atan2f(dir.x, dir.z);
                 const float  diff  = atan2f(sinf(want - now), cosf(want - now));    // -π～πに丸めた差
-                const float  limit = AIM_TURN_SPEED * DegToRad * GetDeltaTime();
+                // 必殺技は、少し押すとわずかに、押し続けると速く回して細かく狙えるようにする
+                aim_turn_time_    = turn_time + GetDeltaTime();
+                const float ramp  = (std::min)(turn_time / PSYCHO_TURN_RAMP, 1.0f);
+                const float speed = psycho_aim ? PSYCHO_TURN_START + (PSYCHO_TURN_SPEED - PSYCHO_TURN_START) * ramp : AIM_TURN_SPEED.Get();
+                const float limit = speed * DegToRad * GetDeltaTime();
                 const float  angle = now + std::clamp(diff, -limit, limit);
 
                 auto rot = quaternion::rotation_axis({0, 1, 0}, front_rot_ * DegToRad);

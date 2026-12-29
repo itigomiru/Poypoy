@@ -21,6 +21,16 @@ public:
     //! @return 初期化終了
     bool Init() override;
 
+    //! @brief 地面に置いたときに場所を取る範囲(線分 start～end から radius 以内)
+    struct Footprint
+    {
+        float3 start  = {0.0f, 0.0f, 0.0f};
+        float3 end    = {0.0f, 0.0f, 0.0f};
+        float  radius = 0.0f;
+    };
+    //! @brief 場所を取る範囲の取得(ワールド座標)
+    Footprint GetFootprint() const;
+
     //! @brief モデルパス取得
     inline const std::string& GetModelPath() const { return model_path_; }
 
@@ -121,6 +131,22 @@ public:
         return std::static_pointer_cast<Throwable>(SharedThis());
     }
 
+    //! @brief 投げて壊れるまでの回数取得(0で壊れない)
+    inline int GetMaxThrows() const { return max_throws_; }
+
+    //! @brief 投げて壊れるまでの回数設定(最後の1投が何かに当たると砕ける。0で壊れない)
+    ThrowablePtr SetMaxThrows(int count)
+    {
+        max_throws_ = count;
+        return std::static_pointer_cast<Throwable>(SharedThis());
+    }
+
+    //! @brief 破壊処理(破片を散らして消える。派生クラスでオーバーライドして中身を出すなどできる)
+    virtual void Break();
+
+    //! @brief 壊れたか
+    bool IsBroken() const { return broken_; }
+
     //! @brief 拾えることが分かるように目立たせる(次に描くときだけ有効。続ける間は毎フレーム呼ぶ)
     //! @param color 色(RGB 0.0～1.0)
     virtual void Highlight(const float3& color);
@@ -149,10 +175,10 @@ public:
         return std::static_pointer_cast<Throwable>(SharedThis());
     }
 
-    //! @brief 重さによる保持時間の上限取得(秒 -1で無制限)
+    //! @brief 重さによる溜めていられる時間の上限取得(秒 -1で無制限)
     inline float GetLiftTime() const { return lift_time_; }
 
-    //! @brief 重さによる保持時間の上限設定(Init前に呼ぶこと。上限が来ると ComponentPickUp が自動で投げる。上限はプレイヤーのパワーで伸びる)
+    //! @brief 重さによる溜めていられる時間の上限設定(Init前に呼ぶこと。上限が来ると ComponentPickUp が自動で投げる。上限はプレイヤーのパワーで伸びる)
     ThrowablePtr SetLiftTime(float time)
     {
         lift_time_ = time;
@@ -160,9 +186,14 @@ public:
     }
 
 protected:
+    //! @brief Params.ini の値の読み込み(書かれていない項目は今の値のまま。Init前に呼ぶこと)
+    //! @param section セクション名
+    void LoadParams(const char* section);
+
     std::string model_path_    = "data/Game/Models/Object/Crystal.mv1";    //!< 使うモデルのパス
     float       model_scale_   = 0.2f;                                     //!< モデル拡縮
     float       radius_        = 5.0f;                                     //!< カプセルコリジョンの半径
+    float       footprint_rate_ = 1.0f;                                    //!< 場所を取る範囲の、当たり判定の半径に対する倍率(見た目が判定からはみ出す物は大きくする)
     float       height_        = 38.0f;                                    //!< カプセルコリジョンの高さ
     float       throw_speed_   = 50.0f;                                    //!< 投げたときの初速度
     float       weight_        = 20.0f;                                    //!< 重さ(コリジョン質量)
@@ -171,6 +202,8 @@ protected:
     float       gravity_accel_ = 98.0f;                                    //!< 重力加速度
     float       spin_          = 180.0f;                                   //!< 飛行中のY軸回り回転速度の大きさ(度/秒 0でなし)
     float       damage_        = 0.0f;                                     //!< 投げ命中時のダメージ(0でなし)
-    float       lift_time_     = -1.0f;                                    //!< 重さによる保持時間の上限(秒 -1で無制限)
+    float       lift_time_     = -1.0f;                                    //!< 重さによる溜めていられる時間の上限(秒 -1で無制限)
+    int         max_throws_    = 0;                                        //!< 投げて壊れるまでの回数(0で壊れない)
+    bool        broken_        = false;                                    //!< 破壊済みか(多重呼び出しガード)
 };
 }    // namespace PoyPoy

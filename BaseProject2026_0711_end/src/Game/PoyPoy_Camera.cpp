@@ -31,7 +31,7 @@ bool Camera::Init()
         ->SetFollowName("Player")                    // 将来キャラクター位置へ寄せる対象
         ->SetFollowWeight(0.0f);                     // 0=完全固定。寄せるなら 0.0..1.0 を上げる
 
-    // 自動追尾: 見下ろしZをプレイヤー同士の中央へ、farを最遠プレイヤー+余裕まで自動調整(TopDownの後にAdd)
+    // 自動追尾: 全員が画面に収まる位置と距離へ自動調整(TopDownの後にAdd)
     AddComponent<ComponentCameraAutoFocus>();
 
     return true;

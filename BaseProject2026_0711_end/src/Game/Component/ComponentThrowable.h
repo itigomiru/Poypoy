@@ -81,6 +81,11 @@ public:
     //! @param velocity 速度
     void SetVelocity(const float3& velocity) { velocity_ = velocity; }
 
+    //! @brief 跳ね返りで進む向きが変わったぶん、物の向きも水平に回す(一瞬で変わらないよう短い時間をかける)
+    //! @param before 跳ね返る前の速度
+    //! @param after  跳ね返った後の速度
+    void TurnWithBounce(const float3& before, const float3& after);
+
     //! @brief 攻撃判定が有効かを取得(投げてから何かに当たって消えるまで有効)
     //! @return 攻撃判定が有効か
     bool IsArmed() const { return armed_; }
@@ -133,6 +138,9 @@ private:
     float3 spin_base_x_ = {1.0f, 0.0f, 0.0f};    //!< 投げ時のX軸
     float3 spin_base_z_ = {0.0f, 0.0f, 1.0f};    //!< 投げ時のZ軸
 
+    float turn_left_ = 0.0f;    //!< 跳ね返りで回す残りの角度(rad)
+    float turn_time_ = 0.0f;    //!< 跳ね返りで回し終わるまでの残り(秒)
+
     float3 velocity_ = {0.0f, 0.0f, 0.0f};    //!< 現在の速度
     bool   held_     = false;                 //!< 持ち上げ状態か
     bool   grounded_ = false;                 //!< 今フレームの当たりで接地したか
@@ -142,6 +150,9 @@ private:
 
     bool armed_          = false;    //!< 攻撃判定が有効か(投げてから当たって消えるまで)
     bool disarm_pending_ = false;    //!< 今フレームの当たりで攻撃判定を消す予定か
+
+    int  throw_count_   = 0;        //!< 投げられた回数
+    bool break_pending_ = false;    //!< 次の更新で砕けるか
 
     std::weak_ptr<Object> thrower_;    //!< 最後に投げた者(爆風の投げ主除外用)
 
@@ -155,6 +166,10 @@ private:
     //! @brief 持たれているかを切り替える。持っている間は当たり判定も切り、持ち主の体を押さないようにする
     //! @param held 持たれているならtrue
     void SetHeld(bool held);
+
+    //! @brief 跳ね返りで変わる向きを、残りの時間に合わせて少し進める
+    //! @param dt 経過時間(秒)
+    void UpdateTurn(float dt);
 
     //! @brief 設定した値をオーナーのコリジョンに適用します
     void ApplySettings();

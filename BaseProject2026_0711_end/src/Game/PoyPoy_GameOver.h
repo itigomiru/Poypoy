@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 #pragma once
 #include <System/Scene.h>
+#include <System/Component/ComponentModel.h>
 
 namespace PoyPoy {
 
@@ -22,6 +23,9 @@ public:
     void GUI() override;
 
 private:
+    ComponentModelWeakPtr winner_;             //!< 立たせた勝者のモデル(引き分けなら空)
+    bool                  cheered_ = false;    //!< 勝者が両腕を挙げたか
+
     int x_    = 640;    //!< 見出しの中央
     int y_    = 40;     //!< 見出しの上端
     int size_ = 180;    //!< 見出しの文字の高さ

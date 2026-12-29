@@ -6,6 +6,7 @@
 #include "InGame.h"
 #include "PoyPoy_Player.h"
 #include "PoyPoy_UIDraw.h"
+#include "PoyPoy_Params.h"
 #include "Component/ComponentPickUp.h"
 #include "Component/ComponentKnockback.h"
 #include "Component/ComponentPsycho.h"
@@ -67,14 +68,6 @@ constexpr float AIM_NUMBER_GAP  = 4.0f;    //!< 落下地点の目印と番号�
 constexpr float MARK_HEIGHT = 34.0f;    //!< 1P/2Pの目印を出す高さ(足元から。頭上に持った物より上)
 constexpr float HELD_MARK_RISE = 12.0f;    //!< 持たれている間、番号を上へずらす高さ
 
-//! プレイヤーカラー
-const u32 PLAYER_COLORS[UI_MAX_PLAYERS] = {
-    GetColor(200, 60, 60),     //!< 1P
-    GetColor(60, 140, 220),    //!< 2P
-    GetColor(80, 180, 90),     //!< 3P
-    GetColor(230, 160, 40),    //!< 4P
-};
-
 //! @brief 「1P」などの番号をプレイヤーの色で描く(地面の色に埋もれないよう影を付ける)
 //! @param x,y   文字の中央上
 //! @param index 枠の番号(0から)
@@ -83,7 +76,7 @@ void drawPlayerNumber(float x, float y, size_t index)
     const auto  text = std::format("{}P", index + 1);
     const float size = static_cast<float>(FONT_HP);
     UIDraw::TextCenter(x + MARK_SHADOW, y + MARK_SHADOW, size, GetColor(0, 0, 0), text);
-    UIDraw::TextCenter(x, y, size, PLAYER_COLORS[index], text);
+    UIDraw::TextCenter(x, y, size, UIDraw::PlayerColor(index), text);
 }
 
 // Stage4 E1 imgui UI helpers (IMGUI backend path)
@@ -168,6 +161,8 @@ void PoyPoy_UI::Update()
             auto character      = ingame->GetParticipant(i);
             characters_[i]      = character;
             players_[i].retire_ = !character || !character->IsAlive();
+            if(character)
+                players_[i].color_ = UIDraw::FromLinear(character->GetBodyColor());
         }
         return;
     }
@@ -209,6 +204,7 @@ void PoyPoy_UI::LateDraw()
         for(int i = 0; i < UI_MAX_PLAYERS; ++i) drawPanelExtra(i);
         drawAimMarks();
         drawPlayerMarks();
+        drawParamsNotice();
         return;
     }
 
@@ -221,6 +217,7 @@ void PoyPoy_UI::LateDraw()
     for(int i = 0; i < UI_MAX_PLAYERS; ++i) drawPanelExtra(i);
     drawAimMarks();
     drawPlayerMarks();
+    drawParamsNotice();
 
     // フォントサイズを元に戻す
     SetFontSize(16);
@@ -244,7 +241,7 @@ void PoyPoy_UI::drawPanelExtra(int index)
 
     // 必殺技エネルギー(1回ぶん溜まっていれば明るい色にする)
     auto character = characters_.size() > static_cast<size_t>(index) ? characters_[index].lock() : nullptr;
-    auto psycho    = character ? character->GetComponent<ComponentPsycho>() : nullptr;
+    auto psycho    = character && character->IsAlive() ? character->GetComponent<ComponentPsycho>() : nullptr;
     if(!psycho)
         return;
 
@@ -254,10 +251,18 @@ void PoyPoy_UI::drawPanelExtra(int index)
                 ready ? COLOR_PSY_READY : COLOR_PSY_LOW, COLOR_PSY_BACK);
 }
 
+void PoyPoy_UI::drawParamsNotice()
+{
+    const std::string notice = Params::GetNotice();
+    if(!notice.empty())
+        UIDraw::TextCenter(DESIGN_W * 0.5f, static_cast<float>(TIMER_Y), static_cast<float>(FONT_LABEL), COLOR_WHITE, notice);
+}
+
 void PoyPoy_UI::drawPlayerMarks()
 {
     for(size_t i = 0; i < characters_.size(); ++i) {
-        auto player = std::dynamic_pointer_cast<Player>(characters_[i].lock());
+        // 服の色は能力の種類で決まり、同じ色の人が並ぶことがあるので、NPCにも番号を出す
+        auto player = characters_[i].lock();
         if(!player || !player->IsAlive())
             continue;
 
@@ -282,12 +287,13 @@ void PoyPoy_UI::drawAimMarks()
         float3 point{0.0f, 0.0f, 0.0f};
         if(!pick_up || !pick_up->GetAimPoint(&point))
             continue;
-        UIDraw::GroundMark(point, AIM_RADIUS, PLAYER_COLORS[i]);
+        if(pick_up->IsAimLanding())
+            UIDraw::GroundMark(point, AIM_RADIUS, UIDraw::PlayerColor(i));
 
         // 誰のカーソルか分かるよう、投げる人から飛ぶ道筋どおりの矢印を伸ばし、手前に番号を付ける
         std::vector<float3> path(AIM_PATH_POINTS);
         for(int k = 0; k < AIM_PATH_POINTS; ++k) pick_up->GetAimPoint(&path[k], k / static_cast<float>(AIM_PATH_POINTS - 1));
-        UIDraw::ArrowPath(path, PLAYER_COLORS[i]);
+        UIDraw::ArrowPath(path, UIDraw::PlayerColor(i), pick_up->IsPsychoAiming());
 
         float x = 0.0f, y = 0.0f;
         if(UIDraw::WorldToScreen(point + float3(0.0f, 0.0f, AIM_RADIUS), &x, &y))
@@ -343,7 +349,7 @@ void PoyPoy_UI::drawPlayerPanel(int index, float adjust_x, float adjust_y)
     int face_size = static_cast<int>(FACE_SIZE * adjust_x);
     int face_x    = px + static_cast<int>(PANEL_PADDING * adjust_x);
     int face_y    = py + static_cast<int>(34 * adjust_y);
-    drawFace(face_x, face_y, face_size, PLAYER_COLORS[index], player.retire_, player.faceGraph_);
+    drawFace(face_x, face_y, face_size, player.color_, player.retire_, player.faceGraph_);
 
     // HP数値 / リタイア表示
     int info_x = face_x + face_size + static_cast<int>(14 * adjust_x);
@@ -494,7 +500,7 @@ void PoyPoy_UI::drawPlayerPanelImGui(ImDrawList* dl, int index, float adjust_x, 
     float face_size = FACE_SIZE * adjust_x;
     float face_x    = px + PANEL_PADDING * adjust_x;
     float face_y    = py + 34.0f * adjust_y;
-    drawFaceImGui(dl, face_x, face_y, face_size, PLAYER_COLORS[index], player.retire_, player.faceGraph_);
+    drawFaceImGui(dl, face_x, face_y, face_size, player.color_, player.retire_, player.faceGraph_);
 
     // HP number / RETIRE
     float info_x = face_x + face_size + 14.0f * adjust_x;

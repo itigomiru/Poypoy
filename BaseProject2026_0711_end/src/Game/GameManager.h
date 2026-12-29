@@ -42,6 +42,7 @@ public:
     struct MatchResult {
         bool        valid       = false;                    //!< 試合結果が発生したか
         u32         winner_id   = GameManager::InvalidPlayerID; //!< 勝者ID(引き分け・タイムアップ引き分けはInvalidPlayerID)
+        float3      winner_color = {1.0f, 1.0f, 1.0f};      //!< 勝者の服の色(リニアの値)
         std::string winner_name;                            //!< 勝者の表示名(勝者なしは空)
         bool        time_up     = false;                    //!< タイムアップで終了したか
         std::vector<Standing> standings;                    //!< 全参加者の成績(合計点の高い順)

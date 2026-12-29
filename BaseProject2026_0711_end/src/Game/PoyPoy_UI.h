@@ -17,6 +17,7 @@ static constexpr int UI_MAX_PLAYERS = 4;
 struct PlayerUI
 {
     bool retire_    = false;    //!< リタイア状態
+    u32  color_     = 0;        //!< 顔アイコンの色(服の色)
     int  faceGraph_ = -1;       //!< 顔画像グラフハンドル（-1 = 未設定）
 };
 
@@ -76,8 +77,11 @@ private:
     //! @param [in]    index       プレイヤー番号(0～)
     void drawPanelExtra(int index);
 
-    //! @brief 操作キャラクターの頭上に 1P / 2P の目印を表示する
+    //! @brief キャラクターの頭上に 1P～4P の目印を表示する
     void drawPlayerMarks();
+
+    //! @brief 調整用ファイルを読み直したこと、書き間違いがあることのお知らせを描く
+    void drawParamsNotice();
 
     //! @brief 投げる力を溜めているプレイヤーの落下地点に目印を表示する
     void drawAimMarks();

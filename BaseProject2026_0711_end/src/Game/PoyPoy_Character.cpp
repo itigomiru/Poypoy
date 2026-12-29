@@ -4,7 +4,10 @@
 //---------------------------------------------------------------------------
 
 #include "PoyPoy_Character.h"
+#include "PoyPoy_HitFeel.h"
+#include "Component/ComponentKnockback.h"
 #include <System/Scene.h>
+#include <System/Component/ComponentModel.h>
 
 namespace PoyPoy {
 //! @brief 初期化
@@ -34,7 +37,8 @@ CharacterPtr Character::SetMaxHP(float hp)
 //! @return 自分の共有ポインタ
 CharacterPtr Character::SetHP(float hp)
 {
-    if(hp < 0.0f)
+    // 倒れたあとに回復や効果切れでHPが戻って、生き返らないようにする
+    if(hp < 0.0f || dying_)
         hp_ = 0.0f;
     else if(hp > max_hp_)
         hp_ = max_hp_;
@@ -64,7 +68,15 @@ CharacterPtr Character::SetMoveSpeed(float speed)
     return std::static_pointer_cast<Character>(SharedThis());
 }
 
-//! @brief ダメージ適用(HPが減って0以下になったら消滅処理へ進む)
+//! @brief 服の色の設定
+void Character::SetBodyColor(const float3& color)
+{
+    body_color_ = color;
+    if(auto model = GetComponent<ComponentModel>())
+        model->SetRecolor(color, 1.0f);
+}
+
+//! @brief ダメージ適用(HPが減って0以下になったら倒れる)
 //! @param damage ダメージ量(0以下は無視)
 void Character::ApplyDamage(float damage)
 {
@@ -72,6 +84,7 @@ void Character::ApplyDamage(float damage)
         return;
 
     SetHP(GetHP() - damage);
+    HitFeel::OnDamage(damage, !IsAlive());
 
     if(!IsAlive()) {
         dying_ = true;
@@ -79,10 +92,13 @@ void Character::ApplyDamage(float damage)
     }
 }
 
-//! @brief HP0での死亡処理(既定ではシーンからオブジェクトを消す)
+//! @brief HP0での死亡処理(起き上がらないダウン体になって残る。倒れる仕組みを持たないものは消える)
 void Character::OnDeath()
 {
-    // ひとまずそのまま消す(死亡演出・スコア・リ spawn は今後の課題)
+    if(auto knock = GetComponent<ComponentKnockback>()) {
+        knock->KnockOut();
+        return;
+    }
     Scene::Object::Release(SharedThis());
 }
 

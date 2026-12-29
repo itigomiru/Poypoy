@@ -218,8 +218,10 @@ void ComponentModel::Draw()
         if(GetStatus(Component::StatusBit::NoDraw))
             return;
         // Invincibility blink hides all meshes (draw_meshes_ empty); skip the native draw like the MV1 path does.
-        if(!draw_meshes_.empty())
+        if(!draw_meshes_.empty()) {
+            NativeSkinnedRegistry::SetRecolor(native_skinned_id_, recolor_, recolor_strength_);
             NativeSkinnedRegistry::Add(native_skinned_id_, GetWorldMatrix());
+        }
         return;
     }
 
@@ -236,8 +238,10 @@ void ComponentModel::Draw()
     // E4-B: native skinned draw queueing (DxLib MV1 draw fully skipped).
     if(native_skinned_id_ != 0) {
         // Invincibility blink hides all meshes (draw_meshes_ empty); skip the native draw like the MV1 path does.
-        if(!draw_meshes_.empty())
+        if(!draw_meshes_.empty()) {
+            NativeSkinnedRegistry::SetRecolor(native_skinned_id_, recolor_, recolor_strength_);
             NativeSkinnedRegistry::Add(native_skinned_id_, GetWorldMatrix());
+        }
         return;
     }
 

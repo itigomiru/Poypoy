@@ -6,6 +6,8 @@
 #include <System/Scene.h>
 #include "GameManager.h"
 #include "PoyPoy_Character.h"
+#include "PoyPoy_MatchSetup.h"
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -24,6 +26,11 @@ public:
     bool Init() override;
 
     void Update() override;
+
+    void LateDraw() override;
+
+    //! @brief 終了(ヒットストップの途中で試合が終わっても、次の画面の時間が遅くならないように戻す)
+    void Exit() override;
 
     //! @brief 試合進行管理の取得(HUDの残り時間表示元)
     //! @return マッチマネージャ
@@ -78,11 +85,19 @@ private:
     // T2 dev 検証フック用(--t2-test 時のみ参照。通常プレイでは触れない)
     float                  t2_time_ = 0.0f;    //!< T2フック経過時間(秒)
     int                    t2_stage_ = 0;    //!< T2フック進行段階
-    std::weak_ptr<Player>  player1_;    //!< 1P
-    std::weak_ptr<Player>  player2_;    //!< 2P
+    std::array<std::weak_ptr<Player>, MatchSetup::PARTICIPANTS> players_;    //!< 枠ごとのPLAYER(NPCの枠は空)
     std::weak_ptr<Object>  t2_rock1_;    //!< T2フック: 1Pが投げたRock
     std::weak_ptr<Object>  t2_rock2_;    //!< T2フック: 2Pが投げたRock
     bool                   controls_applied_ = false;    //!< キー割当てを適用したか(コンポーネント正式昇格後の最初のUpdateで適用)
+
+    float countdown_ = 0.0f;    //!< 試合開始までの残り時間(秒)
+    float go_time_   = 0.0f;    //!< 「GO!」を出しておく残り時間(秒)
+
+    //! @brief 試合開始前の 3、2、1 を進める
+    void UpdateCountdown();
+
+    //! @brief 全員が自分から動けるようにする、または止める(物や爆発は止めない)
+    void SetCanAct(bool can_act);
 
     //! @brief Player生成後にキー割当てを適用する(1回のみ。コンポーネント正式昇格が必要)
     void ApplyControlsOnce();

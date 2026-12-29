@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 
 #include "PoyPoy_Crystal.h"
+#include "PoyPoy_Params.h"
 
 namespace PoyPoy {
 //! @brief 初期化
@@ -22,7 +23,9 @@ bool Crystal::Init()
     SetGravityAccel(98.0f);
     SetSpin(180.0f);
     SetDamage(10.0f);    // クリスタルの直撃ダメージ
-    SetBreakHits(2);    // ほかの投げ物を実ヒット2回受けると壊れて消える
+    SetMaxThrows(3);     // 3回投げると砕ける
+    SetBreakHits(static_cast<int>(Params::Get("Crystal", "BreakHits", 2.0f, 0.0f)));    // ほかの投げ物を実ヒット2回受けると壊れて消える
+    LoadParams("Crystal");    // Params.ini の値で上書きする
 
     Super::Init();
 

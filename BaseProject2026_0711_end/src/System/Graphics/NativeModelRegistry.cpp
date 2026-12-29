@@ -33,6 +33,7 @@
 #include <cstdarg>
 #include <algorithm>
 
+#include "System/Graphics/FbxSceneFile.h"
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
@@ -172,6 +173,8 @@ static const float   g_shadowExtent = PbrShading::FlagFloat(L"--shadow-extent=",
 // Depth bias (fraction of kShadowRange, moves the receiver TOWARD the light) plus
 // an offset along the normal in world units; together they stop self-shadowing.
 static const float   kShadowRange        = 600.0f;
+// The map grows with the camera distance, in steps so that zooming does not make shadow edges crawl.
+static const float   kShadowExtentStep   = 50.0f;
 static const float   kShadowNormalOffset = 0.25f;
 static const float   g_shadowBias   = PbrShading::FlagFloat(L"--shadow-bias=",  0.0004f);
 static const unsigned g_shadowSize  = (unsigned)(PbrShading::FlagFloat(L"--shadow-size=", 4096.0f) + 0.5f);
@@ -278,8 +281,8 @@ bool ensureStates(ID3D11Device* dev)
 void loadMatData(const std::string& fbx, unsigned handle, unsigned mi = 0)
 {
     MatData            md;
-    Assimp::Importer   im;
-    const aiScene*     s = im.ReadFile(fbx.c_str(), aiProcess_ValidateDataStructure);
+    const auto         im = FbxSceneFile::Read(fbx, FbxSceneFile::Purpose::Material);
+    const aiScene*     s  = im->GetScene();
     if(s != nullptr && mi < s->mNumMaterials) {
         aiString nm;
         if(s->mMaterials[mi]->Get(AI_MATKEY_NAME, nm) != AI_SUCCESS)
@@ -625,17 +628,19 @@ void DrawPass(Texture* hdr_rt)
                 XMStoreFloat4x4(&vm, loadXM(cam->GetViewMatrix()));
                 const float3 ep = cam->GetPosition();
                 XMFLOAT3     focus(ep.x, 0.0f, ep.z);
+                float        extent = g_shadowExtent;    // the flag is the smallest size
                 if(vm._23 < -0.05f) {    // looking down
                     const float t = (std::min)(-(float)ep.y / vm._23, 400.0f);
                     if(t > 0.0f) { focus.x += vm._13 * t; focus.z += vm._33 * t; }
+                    extent = (std::max)(extent, ceilf(t / kShadowExtentStep) * kShadowExtentStep);
                 }
-                XMMATRIX lightVP = ShadowRenderer::BuildLightVP(PbrShading::kLightTravel, focus, g_shadowExtent, kShadowRange, g_shadowSize);
+                XMMATRIX lightVP = ShadowRenderer::BuildLightVP(PbrShading::kLightTravel, focus, extent, kShadowRange, g_shadowSize);
                 bool beginOk = ShadowRenderer::Get().BeginPass(g_shadowSize, g_shadowBias, kShadowNormalOffset, lightVP);
                 static bool slog = false;
                 if(!slog) {
                     slog = true;
                     regLog("shadow pass flag on: map=%u extent=%.1f bias=%.3f begin=%d\n",
-                           g_shadowSize, g_shadowExtent, g_shadowBias, (int)beginOk);
+                           g_shadowSize, extent, g_shadowBias, (int)beginOk);
                 }
                 if(beginOk) {
                     shadowsOn = true;

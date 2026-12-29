@@ -13,7 +13,9 @@ class ResourceModel final
 {
 public:
     // コンストラクタ
-    ResourceModel(std::string_view path);
+    //! @param [in] path        ファイルパス
+    //! @param [in] force_async キャッシュファイルが無くても非同期で読み込むか(読み込み完了まで描画しない場合だけ使えます)
+    ResourceModel(std::string_view path, bool force_async = false);
 
     // デストラクタ
     ~ResourceModel();

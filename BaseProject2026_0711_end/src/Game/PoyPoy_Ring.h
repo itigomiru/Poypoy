@@ -17,7 +17,7 @@ class Ring : public Object
 public:
     BP_OBJECT_DECL(Ring, "PoyPoy::Ring");
 
-    static constexpr float RADIUS = 100.0f;    //!< ステージ中央(原点)から壁までの半径
+    static constexpr float RADIUS = 200.0f;    //!< ステージ中央(原点)から壁までの半径
 
     //! @brief 初期化
     //! @return 初期化終了
@@ -33,7 +33,8 @@ public:
     //! @param item 投げ物
     //! @param from 投げ始める位置
     //! @param to   壁が無い場合に着く位置
-    static float3 PredictBounce(Object* item, const float3& from, const float3& to);
+    //! @param keep_speed 跳ね返っても速さが落ちないか(まっすぐ飛ぶ必殺技)
+    static float3 PredictBounce(Object* item, const float3& from, const float3& to, bool keep_speed = false);
 
     //! @brief キャラクターをまっすぐ投げたとき、壁に沿って滑って着く場所を求める(高さは from のまま)
     //! @param from 投げ始める位置
@@ -47,10 +48,14 @@ private:
     //! @brief 投げ物を壁で跳ね返す
     void UpdateThrowables();
 
+    //! @brief 地面にある投げ物どうしが重ならないよう、横へ離す
+    //! @param dt 経過時間(秒)
+    void SeparateThrowables(float dt);
+
     //! @brief 壁を描く
     void DrawWall();
 
     float               time_ = 0.0f;    //!< 壁の模様と粒を動かす時間(秒)
-    std::vector<float3> near_points_;    //!< キャラクターが近づいている壁の位置(1人につき1か所)
+    std::vector<float3> near_points_;    //!< 壁に近づいているキャラクターの体の中心(壁を反応させる球の中心)
 };
 }    // namespace PoyPoy

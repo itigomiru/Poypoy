@@ -18,6 +18,7 @@
 #include <cstdarg>
 #include <cstdio>
 
+#include "System/Graphics/FbxSceneFile.h"
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
@@ -496,19 +497,18 @@ void GameRender::Shutdown()
 
 unsigned GameRender::CountMaterials(const char* path)
 {
-    Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(path, aiProcess_ValidateDataStructure);
+    const auto     importer = FbxSceneFile::Read(path, FbxSceneFile::Purpose::Material);
+    const aiScene* scene    = importer->GetScene();
     return (scene != nullptr) ? scene->mNumMaterials : 0u;
 }
 
 unsigned GameRender::LoadMesh(const char* path, float* boxOut, int materialIndex)
 {
     if (!m_ready) return 0;
-    Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(path,
-        aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_CalcTangentSpace | aiProcess_ValidateDataStructure);
+    const auto     importer = FbxSceneFile::Read(path, FbxSceneFile::Purpose::Mesh);
+    const aiScene* scene    = importer->GetScene();
     if (scene == nullptr || !scene->HasMeshes()) {
-        g_lastLoadError = std::string("ReadFile: ") + (scene ? "no meshes" : importer.GetErrorString());
+        g_lastLoadError = std::string("ReadFile: ") + (scene ? "no meshes" : importer->GetErrorString());
         return 0;
     }
 

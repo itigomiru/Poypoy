@@ -3,6 +3,7 @@
 //! @brief  しゃがみコンポーネント(キー長押しでしゃがみ状態を持つ)
 //---------------------------------------------------------------------------
 #pragma once
+#include <Game/PoyPoy_Params.h>
 #include <System/Scene.h>
 #include <System/Component/Component.h>
 #include <System/Component/ComponentModel.h>
@@ -27,6 +28,9 @@ public:
 
     //! @brief しゃがみ中かを取得(爆風ノックバック無効化・ダメージ軽減の判定に使う)
     bool IsCrouching() const { return crouching_; }
+
+    //! @brief しゃがみをやめて、モデルの大きさを元に戻す
+    void StandUp() { SetCrouching(false); }
 
     //! @brief しゃがみキーの設定
     //! @param key キーID
@@ -62,8 +66,8 @@ private:
 
     bool  crouching_    = false;                      //!< しゃがみ中か
     int   key_crouch_   = KEY_INPUT_C;                //!< しゃがみキー
-    float move_scale_   = 0.5f;                       //!< しゃがみ中の移動速度倍率
-    float damage_scale_ = 0.5f;                       //!< しゃがみ中のダメージ倍率
+    float move_scale_   = PoyPoy::Params::Get("Crouch", "MoveRate", 0.5f, 0.0f);    //!< しゃがみ中の移動速度倍率
+    float damage_scale_ = PoyPoy::Params::Get("Crouch", "DamageRate", 0.5f, 0.0f);    //!< しゃがみ中のダメージ倍率
     float crouch_scale_ = 0.65f;                      //!< しゃがみ中のモデル縮小率
 
     //! @brief しゃがみ状態の設定とモデルの縮小/復帰

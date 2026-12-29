@@ -22,9 +22,9 @@ public:
     void GUI() override;
 
 private:
-    int title_x_    = 20;
-    int title_y_    = 110;
-    int title_size_ = 500;
+    int title_x_    = 640;    //!< 題名の中央
+    int title_y_    = 20;     //!< 題名の上端
+    int title_size_ = 260;    //!< 題名の文字の高さ
 };
 
 }    // namespace PoyPoy

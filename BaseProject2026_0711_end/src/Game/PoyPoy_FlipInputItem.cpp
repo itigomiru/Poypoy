@@ -18,6 +18,7 @@ void FlipInputItem::InitSettings()
 
     duration_  = 10.0f;     // 持続時間(秒)
     is_debuff_ = true;      // デバフ
+    LoadBuffParams("FlipInputItem");    // Params.ini の値で上書きする
 }
 
 //! @brief 効果の適用(プレイヤーの移動入力方向反転を開始)

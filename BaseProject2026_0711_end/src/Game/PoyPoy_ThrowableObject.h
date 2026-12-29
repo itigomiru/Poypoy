@@ -30,11 +30,7 @@ protected:
     //! @param hitInfo 当たった情報
     void OnHit(const ComponentCollision::HitInfo& hitInfo) override;
 
-    //! @brief 破壊処理(既定は削除のみ。派生クラスでオーバーライドして見た目などを足せる)
-    virtual void Break();
-
 private:
-    int  break_hits_ = 0;    //!< 実投げヒットで消えるまでの残り回数(0=壊れない)
-    bool broken_     = false;    //!< 破壊済みか(多重呼び出しガード)
+    int break_hits_ = 0;    //!< 実投げヒットで消えるまでの残り回数(0=壊れない)
 };
 }    // namespace PoyPoy

@@ -103,7 +103,7 @@ const float IniFileLib::GetFloat(const std::string& section, const std::string& 
 
     str = HelperLib::String::Trim(str, "; ");
 
-    if(!CheckIsNum(str))
+    if(!CheckIsFloat(str))
         return def;
 
     return stof(str);

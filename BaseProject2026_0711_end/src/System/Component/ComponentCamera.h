@@ -131,6 +131,13 @@ public:
     void SetCameraStatus(CameraBit bit, bool on) { camera_status_.set(bit, on); }
     bool GetCameraStatus(CameraBit bit) { return camera_status_.is(bit); }
 
+    //! @brief 画角の取得
+    //! @return 縦の画角(度)
+    float GetFovy() const { return fovy_; }
+    //! @brief アスペクト比の取得
+    //! @return 横÷縦
+    float GetAspectRatio() const { return aspect_ratio_; }
+
     const matrix& GetViewMatrix() const { return mat_view_; }
     const matrix& GetViewMatrix() { return mat_view_; }
     const matrix& GetProjectionMatrix() const { return mat_proj_; }

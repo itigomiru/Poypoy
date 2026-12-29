@@ -4,6 +4,12 @@
 //---------------------------------------------------------------------------
 #include "InGame.h"
 #include "PoyPoy_GameOver.h"
+#include "PoyPoy_HitFeel.h"
+#include "PoyPoy_PauseMenu.h"
+#include "PoyPoy_Sound.h"
+#include "PoyPoy_UIDraw.h"
+#include "Component/ComponentNpcWander.h"
+#include "PoyPoy_Params.h"
 
 #include "PoyPoy_Player.h"
 #include "PoyPoy_Dummy.h"
@@ -18,7 +24,10 @@
 #include "PoyPoy_Bomb.h"
 #include "PoyPoy_Rock.h"
 #include "PoyPoy_Crate.h"
+#include "Component/ComponentCrouch.h"
+#include "Component/ComponentDodge.h"
 #include "Component/ComponentPickUp.h"
+#include "Component/ComponentPlayerState.h"
 #include "Component/ComponentStateIdleWalk.h"
 #include "Component/ComponentThrowable.h"
 #include <System/Component/ComponentTransform.h>
@@ -87,7 +96,7 @@ const bool g_with_dummy = [] {
     return cl != nullptr && wcsstr(cl, L"--with-dummy") != nullptr;
 }();
 
-//! 参加者の開始位置(1P/2P/NPC/NPC。カプセル半径5なので互いに離す)
+//! 参加者の開始位置(1P～4Pの枠の順。カプセル半径5なので互いに離す)
 const float3 START_POSITIONS[PoyPoy::MatchSetup::PARTICIPANTS] = {
     {-32.0f, 5.0f,   0.0f},
     { 36.0f, 5.0f,   0.0f},
@@ -95,13 +104,27 @@ const float3 START_POSITIONS[PoyPoy::MatchSetup::PARTICIPANTS] = {
     {  0.0f, 5.0f,  32.0f},
 };
 
-//! 拾える投げ物を目立たせる色(1P/2P。画面UIのプレイヤーカラーを、物の色に埋もれないよう鮮やかにした色)
-const float3 HIGHLIGHT_COLORS[PoyPoy::MatchSetup::LOCAL_PLAYERS] = {
+//! NPCの服の色(能力の種類が無いので灰色)
+const float3 NPC_COLOR = {0.55f, 0.55f, 0.55f};
+
+//! 拾える投げ物を目立たせる色(1P～4P。画面UIのプレイヤーカラーを、物の色に埋もれないよう鮮やかにした色)
+const float3 HIGHLIGHT_COLORS[PoyPoy::MatchSetup::PARTICIPANTS] = {
     {1.0f, 0.10f, 0.10f},
     {0.10f, 0.25f, 1.0f},
+    {0.10f, 1.0f, 0.20f},
+    {1.0f, 0.60f, 0.05f},
 };
 
-constexpr s32 ROUND_POINT_RATE = 2;    //!< 生き残った順位の点の倍率
+const PoyPoy::Param MATCH_TIME("Match", "Time", 120.0f, 1.0f);              //!< 試合時間(秒)
+const PoyPoy::Param ROUND_POINT_RATE("Match", "RankPointRate", 2.0f);    //!< 生き残った順位の点の倍率
+
+const PoyPoy::Param COUNTDOWN("Match", "Countdown", 3.0f, 0.0f, 10.0f);    //!< 試合開始前に数える秒数(0ですぐ始まる)
+constexpr float     GO_TIME        = 0.8f;                              //!< 「GO!」を出しておく時間(秒)
+constexpr float     COUNT_MAX_STEP = 0.1f;                              //!< 1フレームに進める時間の上限(秒。読み込み直後に数字が飛ばないように)
+constexpr float     COUNT_X        = 640.0f;                            //!< 数字の中央
+constexpr float     COUNT_Y        = 170.0f;                            //!< 数字の上端
+constexpr float     COUNT_SIZE     = 220.0f;                            //!< 数字の高さ
+constexpr float     COUNT_SHADOW   = 6.0f;                              //!< 数字の影のずれ
 
 int g_t1_kill_step  = 0;        // 現在適用中のノックアウト進行
 float g_t1_kill_time = 0.0f;    // ノックアウト間隔タイマ(秒)
@@ -185,13 +208,15 @@ namespace PoyPoy {
 //! @return 初期化済み
 bool InGame::Init()
 {
+    // 調整用の数値を、物を作る前に読む
+    Params::Update();
+
     // 最初に1回動作する
     // ただし trueを返さなければ Initに何回も来る仕様。
 
     // シーン再入場時に常に新しい試合として初期化する
     game_manager_ = GameManager();
-    player1_.reset();
-    player2_.reset();
+    players_.fill({});
     participants_.clear();
     finished_ = false;
     GameManager::SetLastResult(GameManager::MatchResult{});
@@ -203,21 +228,22 @@ bool InGame::Init()
     // ステージの外周を囲むエネルギーの壁
     Scene::Object::Create<Ring>();
 
-    // 1P・2Pは選択画面の設定で参加し、空いた枠はNPCで埋める
+    // 選択画面でPLAYERにした枠はプレイヤー、残りの枠はNPCにする
     const auto& entries = MatchSetup::Get().entries;
     for(u32 i = 0; i < MatchSetup::PARTICIPANTS; ++i) {
-        if(i < MatchSetup::LOCAL_PLAYERS && entries[i].joined) {
+        if(entries[i].joined) {
             auto player = Scene::Object::Create<Player>();
             player->SetName(std::format("Player{}", i + 1));
             player->SetTranslate(START_POSITIONS[i]);
             player->ApplySpec(GetCharacterSpecs()[entries[i].character], entries[i].psycho);
             RegisterParticipant(player, "Player");
-            (i == 0 ? player1_ : player2_) = player;
+            players_[i] = player;
         }
         else {
             auto npc = Scene::Object::Create<NPC>();
             npc->SetTranslate(START_POSITIONS[i]);
             RegisterParticipant(npc, "NPC");
+            npc->SetBodyColor(NPC_COLOR);
         }
     }
 
@@ -229,16 +255,16 @@ bool InGame::Init()
         Scene::Object::Create<Dummy>();
 
     // 拾って投げると導火線で爆発する爆弾(近接範囲ダメージ)
-    Scene::Object::Create<Bomb>()->SetTranslate(float3(8.0f, 5.0f, 0));
+    Scene::Object::Create<Bomb>()->SetTranslate(float3(11.0f, 5.0f, 0));
 
     // 小さい爆弾(爆風が小さく軽い。爆風がボムに当たると誘爆する)
-    Scene::Object::Create<SmallBomb>()->SetTranslate(float3(12.0f, 3.0f, 0));
+    Scene::Object::Create<SmallBomb>()->SetTranslate(float3(20.0f, 3.0f, 0));
 
     // 岩石の投げ物(スフィアコリジョン・重くて転がらない)
-    Scene::Object::Create<Rock>()->SetTranslate(float3(16.0f, 5.0f, 0));
+    Scene::Object::Create<Rock>()->SetTranslate(float3(-11.0f, 5.0f, 0));
 
     // 投げると当たった瞬間に壊れて中身のバフ・デバフアイテムが出てくる木箱
-    Scene::Object::Create<Crate>()->SetTranslate(float3(20.0f, 5.0f, 0));
+    Scene::Object::Create<Crate>()->SetTranslate(float3(-21.0f, 5.0f, 0));
 
     // バフ・デバフアイテムは箱からしか入手できないためここでは配置しない
 
@@ -246,11 +272,12 @@ bool InGame::Init()
 
     Scene::Object::Create<Crystal>()->SetTranslate(float3(0, 50.0f, 0));
 
-    // 飛び回って投げ物のプールを常に15個保つスポーン源(壊れたぶん次を生成する)
+    // 飛び回って投げ物のプールを常に一定数保つスポーン源(壊れたぶん次を生成する)
     Scene::Object::Create<Spawner>()->SetTranslate(float3(0, 34.0f, 0));
 
     // ゲーム画面にUIを表示する
     Scene::Object::Create<PoyPoy_UI>();
+    Scene::Object::Create<PauseMenu>();
 
     // 試合進行: Finished 時に勝敗結果を保存して GameOver へ遷移する
     game_manager_.OnGameStateChanged = [this](GameManager::GameState state, u32 winner_id) {
@@ -259,10 +286,16 @@ bool InGame::Init()
     };
     game_manager_.TimeoutRule = [this](const std::vector<GameManager::PlayerInfo>&) { return ResolveTimeUp(); };
 
+    game_manager_.SetMatchTime(MATCH_TIME);
     if(g_t1_mode == T1Mode::TimeUp)
         game_manager_.SetMatchTime(kT1TimeupMatchSec);
 
-    game_manager_.StartGame();
+    // 3、2、1 の後に始める(自動テストのときはすぐ始める)
+    go_time_   = 0.0f;
+    countdown_ = g_t1_mode != T1Mode::None || g_t2_test ? 0.0f : COUNTDOWN.Get();
+    if(countdown_ <= 0.0f)
+        game_manager_.StartGame();
+    Sound::PlayBgm(Sound::BGM::Battle);
 
     t1Log("init: match start mode=%d players=%u match_time=%.1f remaining=%.1f\n",
           static_cast<int>(g_t1_mode), game_manager_.GetPlayerCount(), game_manager_.GetMatchTime(), game_manager_.GetRemainingTime());
@@ -284,21 +317,25 @@ void InGame::ApplyControlsOnce()
 {
     if(controls_applied_)
         return;
-    auto p1 = player1_.lock();
-    auto p2 = player2_.lock();
-    if(p1 == nullptr || p1->GetComponent<ComponentStateIdleWalk>() == nullptr)
-        return;    // まだ正式昇格前(最初のUpdateには昇格済みのはず)
+    const auto& entries = MatchSetup::Get().entries;
+    for(const auto& weak : players_) {
+        auto player = weak.lock();
+        if(player && player->GetComponent<ComponentStateIdleWalk>() == nullptr)
+            return;    // まだ正式昇格前(最初のUpdateには昇格済みのはず)
+    }
 
-    p1->ConfigureControls(MatchSetup::GetKeys(0));
-    p1->GetComponent<ComponentPickUp>()->SetHighlightColor(HIGHLIGHT_COLORS[0]);
-    if(p2 != nullptr) {
-        p2->ConfigureControls(MatchSetup::GetKeys(1));
-        p2->GetComponent<ComponentPickUp>()->SetHighlightColor(HIGHLIGHT_COLORS[1]);
+    for(u32 i = 0; i < players_.size(); ++i) {
+        if(auto player = players_[i].lock()) {
+            player->ConfigureControls(MatchSetup::GetKeys(entries[i].device));
+            player->GetComponent<ComponentPickUp>()->SetHighlightColor(HIGHLIGHT_COLORS[i]);
+        }
     }
     controls_applied_ = true;
 
     // T2 dev: 設定の読み戻し(両インスタンスへ独立に設定が反映されたことの証明)
-    if(g_t2_test && p2 != nullptr) {
+    auto p1 = players_[0].lock();
+    auto p2 = players_[1].lock();
+    if(g_t2_test && p1 != nullptr && p2 != nullptr) {
         auto logPlayer = [](const PlayerPtr& p, const char* tag) {
             auto walk = p->GetComponent<ComponentStateIdleWalk>();
             auto pick = p->GetComponent<ComponentPickUp>();
@@ -315,8 +352,74 @@ void InGame::ApplyControlsOnce()
     }
 }
 
+void InGame::SetCanAct(bool can_act)
+{
+    auto set = [can_act](const ComponentPtr& component) {
+        if(component)
+            component->SetStatus(Component::StatusBit::Enable, can_act);
+    };
+    for(const auto& participant : participants_) {
+        auto character = participant.character_.lock();
+        if(!character)
+            continue;
+        set(character->GetComponent<ComponentPlayerState>());
+        set(character->GetComponent<ComponentStateIdleWalk>());
+        set(character->GetComponent<ComponentPickUp>());
+        set(character->GetComponent<ComponentCrouch>());
+        set(character->GetComponent<ComponentDodge>());
+        set(character->GetComponent<ComponentNpcWander>());
+
+        // 止めている間は、立ちアニメーションにしておく
+        if(auto model = character->GetComponent<ComponentModel>(); model && !can_act)
+            model->PlayAnimationNoSame("idle", true);
+    }
+}
+
+void InGame::UpdateCountdown()
+{
+    const float before = countdown_;
+    countdown_        -= (std::min)(GetDeltaTime(), COUNT_MAX_STEP);
+    if(countdown_ <= 0.0f) {
+        SetCanAct(true);
+        go_time_ = GO_TIME;
+        game_manager_.StartGame();
+        Sound::Play(Sound::SE::Go);
+        return;
+    }
+
+    SetCanAct(false);
+    if(before == COUNTDOWN || ceilf(before) != ceilf(countdown_))
+        Sound::Play(Sound::SE::Count);
+}
+
+void InGame::LateDraw()
+{
+    if(countdown_ <= 0.0f && go_time_ <= 0.0f)
+        return;
+    const std::string text = countdown_ > 0.0f ? std::to_string(static_cast<int>(ceilf(countdown_))) : "GO!";
+    UIDraw::TextCenter(COUNT_X + COUNT_SHADOW, COUNT_Y + COUNT_SHADOW, COUNT_SIZE, GetColor(0, 0, 0), text);
+    UIDraw::TextCenter(COUNT_X, COUNT_Y, COUNT_SIZE, GetColor(255, 200, 40), text);
+}
+
+void InGame::Exit()
+{
+    HitFeel::Reset();
+    Super::Exit();
+}
+
 void InGame::Update()
 {
+    Params::Update();
+    HitFeel::Update();
+
+    // 試合開始前は、数えるだけで勝敗も残り時間も進めない
+    if(countdown_ > 0.0f) {
+        ApplyControlsOnce();
+        UpdateCountdown();
+        return;
+    }
+    go_time_ = (std::max)(go_time_ - GetDeltaTime(), 0.0f);
+
     // 死亡検知-> GameManager 通知(勝敗判定はこの中に含まれる)
     CheckDeaths();
 
@@ -379,8 +482,8 @@ void InGame::Update()
     // T2 dev hook (default OFF: フラグ无しの通常プレイでは一切何も起きない)
     if(g_t2_test && !finished_) {
         t2_time_ += GetDeltaTime();
-        auto p1 = player1_.lock();
-        auto p2 = player2_.lock();
+        auto p1 = players_[0].lock();
+        auto p2 = players_[1].lock();
         auto getPos = [](const PlayerPtr& p) {
             if(auto tf = p->GetComponent<ComponentTransform>())
                 return tf->GetTranslate();
@@ -534,7 +637,7 @@ std::vector<GameManager::Standing> InGame::MakeStandings() const
                 return other.reported_ || hpOf(other) < hpOf(participant);
             }));
         }
-        standings.push_back({participant.id, participant.name, participant.score_->direct_hits, participant.score_->lucky_points, rank * ROUND_POINT_RATE});
+        standings.push_back({participant.id, participant.name, participant.score_->direct_hits, participant.score_->lucky_points, rank * static_cast<s32>(ROUND_POINT_RATE)});
     }
     std::stable_sort(standings.begin(), standings.end(), [](const auto& a, const auto& b) { return a.Total() > b.Total(); });
     return standings;
@@ -575,6 +678,8 @@ void InGame::OnMatchFinished(u32 winner_id)
         for(const auto& participant : participants_) {
             if(participant.id == winner_id) {
                 result.winner_name = participant.name;
+                if(auto character = participant.character_.lock())
+                    result.winner_color = character->GetBodyColor();
                 break;
             }
         }

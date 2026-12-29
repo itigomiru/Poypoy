@@ -545,6 +545,10 @@ public:
     //! @retval false ポーズしていない
     static bool IsPause();
 
+    //! ポーズの設定(DisablePause のオブジェクトだけは動き続ける。シーンを切り替えると解除される)
+    //! @param pause true でポーズする
+    static void SetPause(bool pause);
+
     //! シーン内時間の取得
     //! @return シーンが始まってからの時間
     static float GetTime();

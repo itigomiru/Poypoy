@@ -48,6 +48,7 @@ private:
     int key_left_  = KEY_INPUT_A;
     int key_right_ = KEY_INPUT_D;
 
+    float aim_turn_time_ = 0.0f;    //!< 投げる向きを続けて変えている時間(秒)
     float front_rot_ = 0.0f;      //!<前方ベクトルの回転角度(0-360度)
     bool  flip_dir_  = false;     //!< 移動入力の方向が反転しているか(前後左右すべて。操作混乱デバフ。セーブ対象外)
 

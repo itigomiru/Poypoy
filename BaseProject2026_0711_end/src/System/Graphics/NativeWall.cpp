@@ -27,7 +27,7 @@ struct WallCB {
     XMFLOAT4   flow;        // time, opacity, spark size, spark speed
     XMFLOAT4   color;       // rgb, spot count
     XMFLOAT4   spotColor;   // rgb, boost
-    XMFLOAT4   right;       // camera right, spot range
+    XMFLOAT4   right;       // camera right, spot radius
     XMFLOAT4   up;          // camera up, 0
     XMFLOAT4   spots[WallLook::SPOT_MAX];
 };
@@ -35,11 +35,11 @@ struct WallCB {
 // Both the wall strip and the sparks are generated from SV_VertexID.
 const char* kCode =
     "cbuffer CB : register(b0) { float4x4 viewProj; float4 centerRadius; float4 shape; float4 flow; float4 color; float4 spotColor; float4 right; float4 up; float4 spots[8]; };\n"
-    // 1 near a spot, 0 elsewhere (only the last bit of the range is softened)
-    "float hot(float2 p) {\n"
-    "  float d = 1e9;\n"
-    "  for(int k = 0; k < (int)color.w; ++k) d = min(d, distance(p, spots[k].xy));\n"
-    "  return saturate((right.w - d) / (right.w * 0.15)); }\n"
+    // 0 on the surface of a spot's ball, rising smoothly to 1 towards its center; overlapping balls blend
+    "float hot(float3 p) {\n"
+    "  float rest = 1.0;\n"
+    "  for(int k = 0; k < (int)color.w; ++k) rest *= 1.0 - smoothstep(0.0, 0.7, 1.0 - distance(p, spots[k].xyz) / max(right.w, 1e-4));\n"
+    "  return 1.0 - rest; }\n"
     "struct VO { float4 pos:SV_Position; float3 w:TEXCOORD0; float2 q:TEXCOORD1; };\n"
     "VO vs(uint id:SV_VertexID) {\n"
     "  VO o; float t = (id >> 1) / shape.z; float s, c; sincos(t * 6.2831853, s, c);\n"
@@ -48,7 +48,7 @@ const char* kCode =
     "  o.q = float2(t, y);\n"
     "  o.pos = mul(float4(o.w, 1.0), viewProj); return o; }\n"
     "float4 ps(VO i):SV_Target {\n"
-    "  float v = saturate(i.q.y / shape.x); float h = hot(i.w.xz);\n"
+    "  float v = saturate(i.q.y / shape.x); float h = hot(i.w);\n"
     "  float fall = (1.0 - v) * (1.0 - v);\n"
     // hexagon grid: distance to the nearest cell border
     "  float cells = shape.w; float size = 6.2831853 * centerRadius.w / cells;\n"
@@ -77,7 +77,7 @@ const char* kCode =
     "  float rad = centerRadius.w - 1.5 * rnd(s) + 0.5 * sin(t * 9.0 + ang * 40.0);\n"
     "  float sn, cs; sincos(ang, sn, cs);\n"
     "  float3 w = centerRadius.xyz + float3(cs * rad, t * top, sn * rad);\n"
-    "  float h = hot(centerRadius.xz + float2(cs, sn) * centerRadius.w);\n"
+    "  float h = hot(w);\n"
     "  sz *= lerp(1.0, 1.4, h);\n"
     "  w += (right.xyz * q.x + up.xyz * q.y) * sz;\n"
     "  SO o; o.pos = mul(float4(w, 1.0), viewProj); o.q = q; o.k = float2(smoothstep(0.0, 0.08, t) * (1.0 - t), h); return o; }\n"
@@ -171,9 +171,9 @@ bool Draw(ID3D11Device* dev, ID3D11DeviceContext* ctx, const XMMATRIX& viewProj,
     cb.flow      = XMFLOAT4(look.time, look.opacity, look.sparkSize, look.sparkSpeed);
     cb.color     = XMFLOAT4(look.color.x, look.color.y, look.color.z, (float)spotCount);
     cb.spotColor = XMFLOAT4(look.spotColor.x, look.spotColor.y, look.spotColor.z, look.spotBoost);
-    cb.right     = XMFLOAT4(camRight.x, camRight.y, camRight.z, look.spotRange);
+    cb.right     = XMFLOAT4(camRight.x, camRight.y, camRight.z, look.spotRadius);
     cb.up        = XMFLOAT4(camUp.x, camUp.y, camUp.z, 0.0f);
-    for(int i = 0; i < spotCount; ++i) cb.spots[i] = XMFLOAT4(look.spots[i].x, look.spots[i].y, 0.0f, 0.0f);
+    for(int i = 0; i < spotCount; ++i) cb.spots[i] = XMFLOAT4(look.spots[i].x, look.spots[i].y, look.spots[i].z, 0.0f);
     ctx->UpdateSubresource(g_cb.Get(), 0, nullptr, &cb, 0, 0);
 
     const float factor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };

@@ -57,6 +57,15 @@ public:
     //! @retval false   失敗(エラー終了)
     bool load(std::string_view path);
 
+    //  先読みの開始 (非同期。あとで同じパスを load() すると、読み込み済みのものを使います)
+    //! @param [in] path    ファイルパス
+    static void preload(std::string_view path);
+
+    //  先読みが終わったかどうか取得
+    //! @param [in] path    ファイルパス
+    //! @retval false   読み込み中 (読み込んでいないパスはtrue)
+    static bool isPreloaded(std::string_view path);
+
     //@}
     //----------------------------------------------------------
     //! @name   描画

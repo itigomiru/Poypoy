@@ -20,11 +20,11 @@ struct WallLook {
     float             sparkSize  = 1.0f;    // world units
     float             sparkSpeed = 1.0f;    // world units per second
     DirectX::XMFLOAT3 color      = { 1.0f, 1.0f, 1.0f };    // authored for display (decoded to linear)
-    DirectX::XMFLOAT3 spotColor  = { 1.0f, 1.0f, 1.0f };    // color of the parts near a spot
+    DirectX::XMFLOAT3 spotColor  = { 1.0f, 1.0f, 1.0f };    // color of the parts inside a spot
     float             spotBoost  = 1.0f;    // brightness of those parts, 1 = unchanged
-    float             spotRange  = 1.0f;    // how far a spot reaches along the wall
+    float             spotRadius = 1.0f;    // a spot is a ball; the wall changes where the ball cuts it
     int               spotCount  = 0;
-    DirectX::XMFLOAT2 spots[SPOT_MAX]{};    // points on the wall (world x, z)
+    DirectX::XMFLOAT3 spots[SPOT_MAX]{};    // ball centers (world)
 };
 
 namespace NativeWall {

@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 
 #include "PoyPoy_Spawner.h"
+#include "PoyPoy_Params.h"
 #include "PoyPoy_Crystal.h"
 #include "PoyPoy_SmallCrystal.h"
 #include "PoyPoy_Rock.h"
@@ -15,19 +16,29 @@
 #include <System/Graphics/NativeEffects.h>
 #include <System/VectorMath.h>
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
+
+using PoyPoy::Param;
 
 namespace {
 constexpr float FALL_LIMIT_Y = -50.0f;    //!< これより下に落ちた物は場外とみなす高さ
 
-constexpr float EMERGE_TIME     = 1.4f;     //!< 投げ物が魔法陣から抜け出す時間(秒)
+const Param EMERGE_TIME("Spawner", "EmergeTime", 1.4f, 0.1f);    //!< 投げ物が魔法陣から抜け出す時間(秒)
 constexpr float EMERGE_MARGIN   = 1.5f;     //!< 抜け出す動きに足す余裕(当たり判定より見た目が大きいぶん)
 constexpr float EMERGE_STEP_MAX = 0.05f;    //!< 1フレームで進める時間の上限(読み込み直後に一瞬で終わらないように)
 constexpr float BLINK_TIME      = 0.07f;    //!< 抜け出している間の点滅の間隔(秒)
-constexpr float START_DELAY     = 1.0f;     //!< ゲーム開始時に出す投げ物の、出始めのばらつき(秒)
+const Param POOL_SIZE("Spawner", "PoolSize", 15.0f, 0.0f, 100.0f);    //!< 常に場に保つ投げ物の数
+const Param MOVE_SPEED("Spawner", "MoveSpeed", 16.0f);                //!< 移動の速さ(1秒あたりの距離)
+const Param RUSH_RATE("Spawner", "RushRate", 0.5f, 0.0f, 1.0f);       //!< 急いで補充し始める、場の投げ物の割合(最大数に対して)
+const Param SPAWN_COOLDOWN("Spawner", "Cooldown", 5.0f);    //!< 自分の魔法陣から出し終わって、次を出せるようになるまでの時間(秒)
+const Param RUSH_COOLDOWN("Spawner", "RushCooldown", 1.0f);    //!< 場の投げ物が半分以下のときの、次を出せるようになるまでの時間(秒)
+const Param RUSH_SPEED_RATE("Spawner", "RushSpeedRate", 3.0f);    //!< 場の投げ物が半分以下のときの、移動の速さの倍率
+const Param START_DELAY("Spawner", "StartDelay", 1.0f);    //!< ゲーム開始時に出す投げ物の、出始めのばらつき(秒)
 
 constexpr float CIRCLE_RADIUS     = 11.0f;    //!< 魔法陣の半径(大きい投げ物を出すときは広がる)
 constexpr float CIRCLE_SPREAD     = 4.0f;     //!< 投げ物の端から魔法陣の縁までの余裕
+constexpr int   PLACE_TRIES       = 64;       //!< 重ならない場所を探す回数
 constexpr float CIRCLE_IDLE_ALPHA = 0.45f;    //!< 待機中の魔法陣の濃さ
 constexpr float CIRCLE_IDLE_SPIN  = 0.8f;     //!< 待機中の魔法陣の回る速さ(ラジアン/秒)
 constexpr float CIRCLE_BUSY_SPIN  = 5.0f;     //!< 投げ物が抜け出している間の魔法陣の回る速さ(ラジアン/秒)
@@ -95,20 +106,20 @@ bool Spawner::Init()
 
     // 生成する種類(ここに登録した物からランダムに選ぶ。
     // バフ・デバフアイテムは箱からのみ出現するためここでは生成しない)
-    spawn_types_.push_back([]() -> ObjectPtr { return Scene::Object::Create<Crystal>(); });
-    spawn_types_.push_back([]() -> ObjectPtr { return Scene::Object::Create<SmallCrystal>(); });
-    spawn_types_.push_back([]() -> ObjectPtr { return Scene::Object::Create<Rock>(); });
-    spawn_types_.push_back([]() -> ObjectPtr { return Scene::Object::Create<Crate>(); });
-    spawn_types_.push_back([]() -> ObjectPtr { return Scene::Object::Create<Bomb>(); });
-    spawn_types_.push_back([]() -> ObjectPtr { return Scene::Object::Create<SmallBomb>(); });
+    spawn_types_.push_back({"Crystal", []() -> ObjectPtr { return Scene::Object::Create<Crystal>(); }});
+    spawn_types_.push_back({"SmallCrystal", []() -> ObjectPtr { return Scene::Object::Create<SmallCrystal>(); }});
+    spawn_types_.push_back({"Rock", []() -> ObjectPtr { return Scene::Object::Create<Rock>(); }});
+    spawn_types_.push_back({"Crate", []() -> ObjectPtr { return Scene::Object::Create<Crate>(); }});
+    spawn_types_.push_back({"Bomb", []() -> ObjectPtr { return Scene::Object::Create<Bomb>(); }});
+    spawn_types_.push_back({"SmallBomb", []() -> ObjectPtr { return Scene::Object::Create<SmallBomb>(); }});
 
     target_ = RandomTarget();
 
-    // ゲーム開始時に pool_size_ 個をランダムな種類・位置で用意する(それぞれ専用の魔法陣から出して、場に散布する)
+    // ゲーム開始時に 最大数 個をランダムな種類・位置で用意する(それぞれ専用の魔法陣から出して、場に散布する)
     static std::mt19937 rng{std::random_device{}()};
     std::uniform_real_distribution<float> delay(CIRCLE_CHANGE, CIRCLE_CHANGE + START_DELAY);
-    for(size_t i = 0; i < pool_size_; ++i)
-        SpawnOne(RandomPoint(initial_radius_), false, delay(rng));
+    for(size_t i = 0; i < static_cast<size_t>(POOL_SIZE); ++i)
+        SpawnOne(false, delay(rng));
 
     return true;
 }
@@ -120,30 +131,40 @@ void Spawner::Update()
 
     float dt = GetDeltaTime();
 
-    // 移動先へ移動し続ける(到着したら新しいランダム地点を作る)
-    float3 pos = GetWorldMatrix().translate();
-    float3 dir = target_ - pos;
-
-    if((float)length(dir) <= 1.0f) {
-        target_ = RandomTarget();
-    }
-    else {
-        float step = move_speed_ * dt;
-        pos        = pos + normalize(dir) * (step < (float)length(dir) ? step : (float)length(dir));
-        SetTranslate(pos);
-    }
-
     // 場外へ落ちた物は拾えず、場の数だけを埋めてしまうので消す
     for(auto& item : pool_) {
         if(auto obj = item.lock(); obj && (float)obj->GetWorldMatrix().translate().y < FALL_LIMIT_Y)
             Scene::Object::Release(obj);
     }
 
-    // 壊れて消えた物をプールから除き、pool_size_ を割っているぶん自分の魔法陣から次を1つずつ出す
+    // 壊れて消えた物をプールから除き、残りが半分以下の間は急いで補充する
     std::erase_if(pool_, [](const std::weak_ptr<Object>& item) { return item.expired(); });
+    const auto  pool_size = static_cast<size_t>(POOL_SIZE);
+    const bool  rush     = pool_.size() <= pool_size * RUSH_RATE;
+    const float cooldown = rush ? RUSH_COOLDOWN : SPAWN_COOLDOWN;
+
+    // 移動先へ移動し続ける(到着したら新しいランダム地点を作る)。投げ物を出している間は止まる
     const bool busy = std::any_of(emerging_.begin(), emerging_.end(), [](const Emerging& e) { return e.follow; });
-    if(pool_.size() < pool_size_ && !busy)
-        SpawnOne(GetWorldMatrix().translate(), true, CIRCLE_CHANGE);
+    float3     pos  = GetWorldMatrix().translate();
+    float3     dir  = target_ - pos;
+
+    if(busy) {
+        cooldown_ = cooldown;    // 出し終わった時点から数える
+    }
+    else if((float)length(dir) <= 1.0f) {
+        target_ = RandomTarget();
+    }
+    else {
+        float step = MOVE_SPEED * (rush ? RUSH_SPEED_RATE : 1.0f) * dt;
+        pos        = pos + normalize(dir) * (step < (float)length(dir) ? step : (float)length(dir));
+        SetTranslate(pos);
+    }
+
+    // 最大数 を割っているぶん自分の魔法陣から、間を空けて次を1つずつ出す
+    if(!busy)
+        cooldown_ = (std::max)((std::min)(cooldown_, cooldown) - dt, 0.0f);    // 途中で半分以下になったら、待ち時間もその場で縮める
+    if(pool_.size() < pool_size && !busy && cooldown_ <= 0.0f)
+        SpawnOne(true, CIRCLE_CHANGE);
 
     const float step = (std::min)(dt, EMERGE_STEP_MAX);
     UpdateEmerging(step);
@@ -245,6 +266,28 @@ float3 Spawner::RandomPoint(float radius) const
     return float3(cosf(angle) * distance, wander_height_, sinf(angle) * distance);
 }
 
+//! @brief ほかの魔法陣と重ならない、投げ物を出す地点を選ぶ
+float3 Spawner::FindFreePoint(float radius) const
+{
+    float3 best;
+    float  best_space = -FLT_MAX;
+    for(int i = 0; i < PLACE_TRIES && best_space < 0.0f; ++i) {
+        const float3 point = RandomPoint(initial_radius_);
+
+        // 一番近い魔法陣との、縁から縁までのすき間
+        float space = (float)length(point - GetWorldMatrix().translate()) - radius - CIRCLE_RADIUS;
+        for(const auto& e : emerging_) {
+            if(auto item = e.item.lock())
+                space = (std::min)(space, (float)length(point - e.pos) - radius - GetCircleRadius(item.get()));
+        }
+        if(space > best_space) {
+            best_space = space;
+            best       = point;
+        }
+    }
+    return best;
+}
+
 //! @brief 移動先のランダム地点を作る
 float3 Spawner::RandomTarget()
 {
@@ -252,23 +295,29 @@ float3 Spawner::RandomTarget()
 }
 
 //! @brief spawn_types_ からランダムに1つ選んで生成し、魔法陣から抜け出させる。プールにも覚える
-void Spawner::SpawnOne(const float3& pos, bool follow, float delay)
+void Spawner::SpawnOne(bool follow, float delay)
 {
     static std::mt19937 rng{std::random_device{}()};
 
     if(spawn_types_.empty())
         return;
 
-    std::uniform_int_distribution<int> type_dist(0, static_cast<int>(spawn_types_.size()) - 1);
+    // 出やすさに合わせて種類を選ぶ(全部0なら何も出さない)
+    std::vector<float> weights;
+    for(const auto& type : spawn_types_) weights.push_back(Params::Get("SpawnRate", type.name, 1.0f, 0.0f));
+    if(std::all_of(weights.begin(), weights.end(), [](float weight) { return weight <= 0.0f; }))
+        return;
+    std::discrete_distribution<size_t> type_dist(weights.begin(), weights.end());
 
-    auto obj = spawn_types_[type_dist(rng)]();
-    obj->SetTranslate(pos);
-
+    auto obj = spawn_types_[type_dist(rng)].create();
     pool_.push_back(obj);
 
     auto item = std::dynamic_pointer_cast<Throwable>(obj);
     if(!item)
         return;
+
+    const float3 pos = follow ? GetWorldMatrix().translate() : FindFreePoint(GetCircleRadius(item.get()));
+    item->SetTranslate(pos);
 
     // 抜けきるまでは持たれているのと同じ扱いにして、落ちたり拾われたりしないようにする
     if(auto throwable = item->GetComponent<ComponentThrowable>())

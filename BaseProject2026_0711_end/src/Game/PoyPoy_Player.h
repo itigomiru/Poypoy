@@ -13,6 +13,11 @@ class Player : public Character
 public:
     BP_OBJECT_DECL(Player, "PoyPoy::Player");
 
+    static constexpr const char* MODEL_PATH = "data/Game/Models/Player/Player1.mv1";    //!< モデルのパス
+
+    //! @brief アニメーション一覧の取得(ロード画面で先に読むときにも使う)
+    static const std::vector<Animation::Desc>& GetAnimations();
+
     //! @brief 初期化
     //! @return 初期化終了
     bool Init() override;

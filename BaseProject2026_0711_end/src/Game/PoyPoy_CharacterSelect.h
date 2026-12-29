@@ -8,8 +8,9 @@
 
 namespace PoyPoy {
 
-//! @brief キャラクターと必殺技を選ぶ画面。
-//!        2Pは2Pの決定キーで参加し、参加しなければその枠にはNPCが入る。
+//! @brief 1P～4Pの枠をPLAYERかNPCにして、キャラクターと必殺技を選ぶ画面。
+//!        キーボード2人とパッド4つのどれかで決定キーを押すと、空いている枠がPLAYERになる。取り消しキーでNPCに戻る。
+//!        PLAYER全員が決定したあと、もう一度誰かが決定キーを押すと試合を始める。
 class PoyPoy_CharacterSelect : public Scene::Base
 {
 public:
@@ -23,15 +24,18 @@ public:
     void LateDraw() override;
 
 private:
-    //! @brief プレイヤー1人ぶんの選択操作
-    //! @param index プレイヤー番号(0=1P)
-    void UpdatePlayer(u32 index);
+    //! @brief 機器1つぶんの操作
+    //! @param device 機器の番号
+    void UpdateDevice(u32 device);
 
-    //! @brief プレイヤー1人ぶんの選択欄の描画
-    //! @param index プレイヤー番号(0=1P)
+    //! @brief PLAYER全員が決定したか(PLAYERが1人もいなければfalse)
+    bool IsAllReady() const;
+
+    //! @brief 枠1つぶんの描画
+    //! @param index 枠の番号(0=1P)
     void DrawPlayer(u32 index);
 
-    std::array<bool, MatchSetup::LOCAL_PLAYERS> ready_{};    //!< 決定済みか
+    std::array<bool, MatchSetup::PARTICIPANTS> ready_{};    //!< 決定済みか
 };
 
 }    // namespace PoyPoy

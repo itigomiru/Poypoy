@@ -12,10 +12,12 @@
 #include "PoyPoy_PsychoItem.h"
 #include "PoyPoy_GoldHeartItem.h"
 #include "PoyPoy_Bomb.h"
+#include "PoyPoy_Params.h"
 #include <System/Component/ComponentCollisionSphere.h>
 #include <System/Component/ComponentEffect.h>
 #include <System/Component/ComponentModel.h>
 #include <System/Scene.h>
+#include <algorithm>
 #include <functional>
 #include <random>
 #include <vector>
@@ -24,6 +26,7 @@ namespace {
 //! 木箱の中身1種類ぶんの設定
 struct CrateDrop
 {
+    const char*                name;      //!< 名前(Params.ini の [CrateDrop] の項目名)
     std::function<ObjectPtr()> create;    //!< 生成関数
     float                      weight;    //!< 出やすさ(ほかの中身との比率)
 };
@@ -32,13 +35,13 @@ struct CrateDrop
 const std::vector<CrateDrop>& CrateDrops()
 {
     static const std::vector<CrateDrop> drops = {
-        {     []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::HealItem>(); }, 3.0f},
-        {  []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::SpeedUpItem>(); }, 2.0f},
-        {  []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::PowerUpItem>(); }, 2.0f},
-        {   []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::PsychoItem>(); }, 2.0f},
-        {[]() -> ObjectPtr { return Scene::Object::Create<PoyPoy::FlipInputItem>(); }, 2.0f},
-        {     []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::TimeBomb>(); }, 2.0f},
-        {[]() -> ObjectPtr { return Scene::Object::Create<PoyPoy::GoldHeartItem>(); }, 1.0f},
+        {"HealItem", []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::HealItem>(); }, 3.0f},
+        {"SpeedUpItem", []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::SpeedUpItem>(); }, 2.0f},
+        {"PowerUpItem", []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::PowerUpItem>(); }, 2.0f},
+        {"PsychoItem", []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::PsychoItem>(); }, 2.0f},
+        {"FlipInputItem", []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::FlipInputItem>(); }, 2.0f},
+        {"TimeBomb", []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::TimeBomb>(); }, 2.0f},
+        {"GoldHeartItem", []() -> ObjectPtr { return Scene::Object::Create<PoyPoy::GoldHeartItem>(); }, 1.0f},
     };
     return drops;
 }
@@ -61,6 +64,8 @@ bool Crate::Init()
     SetSpin(0.0f);        // 転がさない
     SetDamage(0.0f);      // 箱なので直撃しても攻撃力なし(壊れた時だけ中身が落ちる)
     SetLiftTime(3.0f);
+    footprint_rate_ = 1.4143f;    // 判定は球だが見た目は立方体なので、角まで含める(√2倍)
+    LoadParams("Crate");    // Params.ini の値で上書きする
 
     Super::Init();
 
@@ -120,9 +125,10 @@ void Crate::Break()
     // バフ・デバフアイテムは箱からのみ出現するのでここでランダムに1種類出す
     static std::mt19937 rng{std::random_device{}()};
     std::vector<float> weights;
-    for(const auto& drop : CrateDrops()) weights.push_back(drop.weight);
+    for(const auto& drop : CrateDrops()) weights.push_back(Params::Get("CrateDrop", drop.name, drop.weight, 0.0f));
+    const bool empty = std::all_of(weights.begin(), weights.end(), [](float weight) { return weight <= 0.0f; });
     std::discrete_distribution<size_t> item_dist(weights.begin(), weights.end());
-    for(int i = 0; i < item_count_; i++)
+    for(int i = 0; i < item_count_ && !empty; i++)
         CrateDrops()[item_dist(rng)].create()->SetTranslate(pos + float3(0.0f, 10.0f, 0.0f));
 
     // 破壊エフェクト(再生終了で自動消滅)

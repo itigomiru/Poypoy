@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "ComponentThrowable.h"
+#include <Game/PoyPoy_Params.h>
 #include <Game/PoyPoy_Throwable.h>
 #include <System/Component/ComponentCollisionCapsule.h>
 #include <System/Component/ComponentCollisionSphere.h>
@@ -8,6 +9,9 @@
 #include <cmath>
 
 namespace {
+const PoyPoy::Param BOUNCE_TURN_TIME("Ring", "BounceTurnTime", 0.15f, 0.01f);    //!< 壁で跳ね返ったとき、向きが変わりきるまでの時間(秒)
+constexpr float TURN_MIN_SPEED = 5.0f;    //!< 壁で跳ね返ったときに向きを変える、一番遅い速さ
+
 constexpr float MAX_STEP_TIME = 1.0f / 20.0f;    //!< 1回の更新で進める最大時間(秒。処理落ち時に地面をすり抜けるのを防ぐ)
 
 //! 投げ物の状態をCSVに書き出すか(調査用。既定OFF)
@@ -71,6 +75,16 @@ void ComponentThrowable::Update()
     if(disarm_pending_) {
         armed_          = keep_armed_;
         disarm_pending_ = false;
+
+        // 決められた回数を投げ終えて着弾したら砕ける。着弾で発動する必殺技が先に済むよう、次の更新まで待つ
+        auto item      = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr());
+        break_pending_ = !armed_ && item && item->GetMaxThrows() > 0 && throw_count_ >= item->GetMaxThrows();
+    }
+    else if(break_pending_ && !held_) {
+        break_pending_ = false;
+        if(auto item = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr()))
+            item->Break();
+        return;
     }
 
     // 持ち上げ中は重力も移動も行わない(位置はComponentPickUpが制御する)
@@ -113,6 +127,8 @@ void ComponentThrowable::Update()
 
     // 速度ぶん移動する
     owner_->SetTranslate(owner_->GetWorldMatrix().translate() + velocity_ * dt);
+
+    UpdateTurn(dt);
 
     // 飛行中は長い軸(ローカルY軸)回りに回転する。向きは進行方向(軸と直交する動き)で決まり、逆向きへ動けば反転する
     if(spin_rate_ != 0.0f) {
@@ -330,6 +346,8 @@ void ComponentThrowable::Throw(const float3& dir, float speed_rate)
     // 投げた瞬間から攻撃判定ON(当たって消えるか拾い直されるまで)
     armed_          = true;
     disarm_pending_ = false;
+    break_pending_  = false;
+    ++throw_count_;
 
     // 水平方向へ設定された初速度を与える
     float3 direction = dir;
@@ -349,9 +367,51 @@ void ComponentThrowable::Throw(const float3& dir, float speed_rate)
 
 void ComponentThrowable::SetHeld(bool held)
 {
-    held_ = held;
+    held_      = held;
+    turn_left_ = 0.0f;
     if(auto collision = owner_->GetComponent<ComponentCollision>())
         collision->SetCollisionStatus(ComponentCollision::CollisionBit::DisableHit, held);
+}
+
+void ComponentThrowable::TurnWithBounce(const float3& before, const float3& after)
+{
+    // ほとんど止まっている物が壁に触れただけでは回さない
+    if(hypotf(before.x, before.z) < TURN_MIN_SPEED || hypotf(after.x, after.z) <= 0.0f)
+        return;
+
+    const float diff = atan2f(after.x, after.z) - atan2f(before.x, before.z);
+    turn_left_      += atan2f(sinf(diff), cosf(diff));    // -π～πに丸めた差
+    turn_time_       = BOUNCE_TURN_TIME;
+}
+
+void ComponentThrowable::UpdateTurn(float dt)
+{
+    if(turn_left_ == 0.0f)
+        return;
+
+    const float step = turn_time_ > dt ? turn_left_ * (dt / turn_time_) : turn_left_;
+    turn_left_       = turn_time_ > dt ? turn_left_ - step : 0.0f;
+    turn_time_      -= dt;
+
+    const float c    = cosf(step);
+    const float s    = sinf(step);
+    auto        turn = [c, s](const float3& v) { return float3(v.x * c + v.z * s, v.y, v.z * c - v.x * s); };
+
+    // カプセルは原点が端にあるので、真ん中を中心に回るよう位置もずらす
+    const float3 axis   = owner_->GetVectorAxisY();
+    float3       offset = {0.0f, 0.0f, 0.0f};
+    if(auto capsule = owner_->GetComponent<ComponentCollisionCapsule>())
+        offset = normalize(axis) * (capsule->GetHeight() * 0.5f);
+
+    owner_->SetVectorAxisX(turn(owner_->GetVectorAxisX()));
+    owner_->SetVectorAxisY(turn(axis));
+    owner_->SetVectorAxisZ(turn(owner_->GetVectorAxisZ()));
+    owner_->SetTranslate(owner_->GetWorldMatrix().translate() + offset - turn(offset));
+
+    // 飛びながらの回転は投げたときの姿勢を基準にしているので、基準も一緒に回す
+    spin_axis_   = turn(spin_axis_);
+    spin_base_x_ = turn(spin_base_x_);
+    spin_base_z_ = turn(spin_base_z_);
 }
 
 void ComponentThrowable::ApplySettings()

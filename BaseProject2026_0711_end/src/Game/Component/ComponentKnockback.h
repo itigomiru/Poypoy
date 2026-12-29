@@ -3,6 +3,7 @@
 //! @brief  ノックバックコンポーネント(投げ物を体躯で受け止めてノックバックする)
 //---------------------------------------------------------------------------
 #pragma once
+#include <Game/PoyPoy_Params.h>
 #include <System/Scene.h>
 #include <System/Component/Component.h>
 #include <System/Component/ComponentCollision.h>
@@ -62,8 +63,14 @@ public:
     //! @param scale    強さの倍率(爆弾の爆風は2倍)
     void KnockBack(const float3& away_dir, float scale = 1.0f);
 
-    //! @brief ダウンしていて掴める状態か(投げられて倒れたときは、続けて掴めないように除く)
-    bool IsDown() const { return knocking_ && knock_phase_ == KnockPhase::Lying && !thrown_; }
+    //! @brief HPが0になったので、起き上がらないダウン体にする(そのあとも何度でも掴んで投げられる)
+    void KnockOut();
+
+    //! @brief 起き上がらないダウン体になっているか
+    bool IsKnockedOut() const { return knocked_out_; }
+
+    //! @brief ダウンしていて掴める状態か(投げられて倒れたときは、続けて掴めないように除く。起き上がらないダウン体は除かない)
+    bool IsDown() const { return knocking_ && knock_phase_ == KnockPhase::Lying && (!thrown_ || knocked_out_); }
 
     //! @brief 相手に持たれているか
     bool IsHeld() const { return knocking_ && knock_phase_ == KnockPhase::Held; }
@@ -75,6 +82,16 @@ public:
     //! @brief 倒れているときに頭が向いている方向の取得
     //! @return 水平の単位ベクトル
     const float3& GetKnockDirection() const { return knock_dir_; }
+
+    //! @brief 倒れている体の、頭から足までの軸の上で、指定した位置に一番近い点の取得
+    //! @param pos 位置
+    //! @return 一番近い点(高さは足元)
+    float3 GetClosestPoint(const float3& pos) const;
+
+    //! @brief 倒れているぶん、立っているときより体が指定した方向へ長く伸びている距離の取得
+    //! @param dir 水平の単位ベクトル
+    //! @return 距離(立っているときは0)
+    float GetLieReach(const float3& dir) const;
 
     //! @brief 持たれている状態にする(ダウン中だけ)
     //! @param holder 持つ相手
@@ -94,7 +111,7 @@ public:
     //! @param velocity 初速度
     void ThrowHeld(const float3& pos, float height, const float3& velocity);
 
-    //! @brief 持たれている状態から抜け出して降りる(ダメージなし。降りたあとは無敵)
+    //! @brief 持たれている状態から抜け出して降りる(ダメージなし。降りたあとは無敵。起き上がらないダウン体はその場に落ちる)
     void EscapeHeld();
 
     //! @brief 投げられたときに、体の中心がこの高さから地面に着くまでの時間
@@ -150,6 +167,22 @@ private:
     //! @param dt 経過時間(秒)
     void UpdateHeld(float dt);
 
+    //! @brief 直撃を受ける(ダメージ、投げた人の得点、ヒットエフェクト、吹き飛び)
+    //! @param dir      飛ばす方向(水平の単位ベクトル)
+    //! @param damage   ダメージ(しゃがみ中は軽減する)
+    //! @param power    吹き飛びの強さの倍率
+    //! @param attacker 投げた人
+    //! @param position 当たった位置
+    //! @param toward   ヒットエフェクトを向ける方向
+    //! @param effect   ヒットエフェクトを出すか
+    void TakeHit(const float3& dir, float damage, float power, const ObjectPtr& attacker, const float3& position, const float3& toward, bool effect);
+
+    //! @brief 投げられて飛んでいる体が、ほかのキャラクターに当たったかを調べる
+    void HitOthers();
+
+    //! @brief 体の当たり判定を、倒れ具合に合わせて傾ける(倒れきると横向き)
+    void ApplyBodyPose();
+
     //! @brief 投げられて地面に落ちたときのダメージと演出
     void LandThrown();
 
@@ -168,6 +201,7 @@ private:
     void PlayLandingDust();
 
     ComponentCollisionCapsuleWeakPtr target_{};    //!< 自分が追加した受け用コリジョン(循環参照回避のためweak)
+    ComponentCollisionCapsuleWeakPtr body_{};      //!< 重力を受ける体のコリジョン(循環参照回避のためweak)
     ComponentModelWeakPtr            mdl_{};       //!< 無敵中の点滅制御用モデル(循環参照回避のためweak)
 
     bool   knocking_              = false;                 //!< ノックバック中か
@@ -184,15 +218,19 @@ private:
     bool   bounced_               = false;                 //!< 地面で弾んだか
     ObjectWeakPtr holder_{};                               //!< 自分を持っている(投げた)相手
     bool   thrown_                = false;                 //!< 持ち上げて投げられたか
+    bool   thrown_hit_            = false;                 //!< 投げられて飛んでいる間に、もうほかのキャラクターに当たったか
+    bool   knocked_out_           = false;                 //!< HPが0になって、もう起き上がらないか
     float  held_time_             = 0.0f;                  //!< 持たれている時間(秒)
     float  struggle_              = 0.0f;                  //!< 移動ボタンの連打で縮めた時間(秒)
     float  shake_                 = 0.0f;                  //!< もがいて体が揺れている度合い(0.0～1.0)
     float3 escape_dir_            = {0.0f, 0.0f, 1.0f};    //!< 抜け出したときに降りる方向
     u32    body_hit_group_        = 0;                     //!< 持たれる前の、体のコリジョンが当たる相手(0は持たれていない)
     matrix stand_matrix_          = matrix::identity();    //!< 吹き飛ぶ前のモデルの行列
-    float  knock_speed_           = 40.0f;                 //!< ノックバックの速度(一律の強さ)
-    float  knock_friction_        = 6.0f;                  //!< ノックバックの摩擦(毎秒の減速率)
-    float  invincible_time_       = 2.0f;                  //!< ノックバック終了後の無敵時間(秒)
+    matrix body_matrix_           = matrix::identity();    //!< 吹き飛ぶ前の、体のコリジョンの行列
+    matrix target_matrix_         = matrix::identity();    //!< 吹き飛ぶ前の、受け用コリジョンの行列
+    float  knock_speed_           = PoyPoy::Params::Get("KnockbackBody", "Speed", 40.0f, 0.0f);    //!< ノックバックの速度(一律の強さ)
+    float  knock_friction_        = PoyPoy::Params::Get("KnockbackBody", "Friction", 6.0f, 0.0f);    //!< ノックバックの摩擦(毎秒の減速率)
+    float  invincible_time_       = PoyPoy::Params::Get("KnockbackBody", "InvincibleTime", 2.0f, 0.0f);    //!< ノックバック終了後の無敵時間(秒)
     bool   flash_on_              = true;                  //!< 点滅の表示状態
     float  flash_left_            = 0.0f;                  //!< 次の点滅切り替えまでの残り(秒)
     float  flash_interval_        = 0.12f;                 //!< 点滅の切り替え間隔(秒)

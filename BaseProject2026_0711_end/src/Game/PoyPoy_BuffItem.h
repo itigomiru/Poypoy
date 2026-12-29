@@ -51,6 +51,10 @@ protected:
     //! @brief 設計値の設定(派生クラスで Super::InitSettings() 呼出し後に上書きする)
     virtual void InitSettings();
 
+    //! @brief Params.ini の値の読み込み(効果量と持続時間も読む)
+    //! @param section セクション名
+    void LoadBuffParams(const char* section);
+
     //! @brief 効果の持続を開始する(カスタム ApplyTo 専用。対象と残り時間を控える)
     void StartDuration(const CharacterPtr& character);
 

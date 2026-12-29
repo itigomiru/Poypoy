@@ -3,6 +3,7 @@
 //! @brief  前転回避コンポーネント(キー押下で向いている方向へ前転する)
 //---------------------------------------------------------------------------
 #pragma once
+#include <Game/PoyPoy_Params.h>
 #include <System/Scene.h>
 #include <System/Component/Component.h>
 #include <System/Component/ComponentModel.h>
@@ -66,9 +67,9 @@ private:
     float  roll_left_   = 0.0f;                       //!< 前転の残り時間(秒)
     float3 roll_dir_    = {0.0f, 0.0f, -1.0f};        //!< 前転開始時に捕捉した正面方向
     int    key_dodge_   = KEY_INPUT_LSHIFT;           //!< 回避キー
-    float  roll_speed_  = 0.8f;                       //!< 前転の移動速度
-    float  roll_time_   = 0.3f;                       //!< 前転の継続時間(秒)
-    float  invincible_time_ = 0.1f;                   //!< 前転開始直後に付与する無敵時間(秒)
+    float  roll_speed_  = PoyPoy::Params::Get("Dodge", "Speed", 0.8f, 0.0f);    //!< 前転の移動速度
+    float  roll_time_   = PoyPoy::Params::Get("Dodge", "Time", 0.3f, 0.01f);    //!< 前転の継続時間(秒)
+    float  invincible_time_ = PoyPoy::Params::Get("Dodge", "InvincibleTime", 0.1f, 0.0f);    //!< 前転開始直後に付与する無敵時間(秒)
 
     //! @brief 前転を開始できるか検証して開始する(ノックバック・ノックバック後の無敵時間中・しゃがみ中は開始しない)
     void TryStartDodge();

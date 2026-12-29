@@ -8,11 +8,8 @@
 
 #include <System/Scene.h>
 #include <array>
-#include <System/Component/ComponentModel.h>
-#include <System/Component/ComponentObjectController.h>
-#include <System/Component/ComponentCollisionCapsule.h>
-#include <System/Component/ComponentCollisionModel.h>
-#include <System/Component/ComponentSpringArm.h>
+#include "PoyPoy_MenuStage.h"
+#include "PoyPoy_Sound.h"
 #include "PoyPoy_Title.h"
 #include "PoyPoy_UIDraw.h"
 
@@ -38,11 +35,18 @@ std::string FormatMatchResultLine()
 constexpr float SHOW_TIME      = 12.0f;    //!< 結果を表示する時間(秒)
 constexpr float SKIP_WAIT_TIME = 1.0f;     //!< SPACEで飛ばせるようになるまでの時間(秒)
 
-constexpr float TABLE_X     = 190.0f;    //!< 成績表の左端
+constexpr float TABLE_X     = 190.0f;    //!< 成績表の左端(引き分けのとき)
+constexpr float TABLE_WIN_X = 350.0f;    //!< 成績表の左端(勝者を左に立たせるとき)
 constexpr float TABLE_Y     = 330.0f;    //!< 成績表の上端
 constexpr float TABLE_W     = 900.0f;    //!< 成績表の幅
 constexpr float TABLE_ROW_H = 52.0f;     //!< 成績表の1行の高さ
 constexpr float TABLE_TEXT  = 32.0f;     //!< 成績表の文字の高さ
+
+const float3    WINNER_POSITION = {-34.0f, 0.0f, -18.0f};    //!< 勝者を立たせる位置(成績表の左)
+constexpr float CHEER_START     = 0.4f;     //!< 勝者が両腕を挙げ始める時間(秒)
+constexpr float CHEER_FADE      = 0.35f;    //!< 両腕を挙げきるまでの時間(秒)
+constexpr float CHEER_POSE_TIME = 1.46f;    //!< 持ち上げアニメーションの中で、両腕が一番高く挙がる時刻(秒)
+const std::vector<std::string> CHEER_JOINTS = {"mixamorig:Spine"};    //!< 両腕を挙げるときに固定する関節
 
 //! @brief 全参加者の成績表を描く
 void DrawStandings()
@@ -51,6 +55,8 @@ void DrawStandings()
     if(!result.valid)
         return;
 
+    const float table_x = result.winner_id != GameManager::InvalidPlayerID ? TABLE_WIN_X : TABLE_X;
+
     const u32 white  = GetColor(255, 255, 255);
     const u32 gray   = GetColor(140, 180, 255);
     const u32 yellow = GetColor(255, 200, 40);
@@ -58,10 +64,10 @@ void DrawStandings()
     // 列の中央位置(名前・命中・ラッキー・順位・合計)
     constexpr float COLUMNS[] = {150.0f, 370.0f, 520.0f, 670.0f, 810.0f};
     auto drawRow = [&](float y, u32 color, const std::array<std::string, std::size(COLUMNS)>& cells) {
-        for(size_t i = 0; i < cells.size(); ++i) UIDraw::TextCenter(TABLE_X + COLUMNS[i], y, TABLE_TEXT, color, cells[i]);
+        for(size_t i = 0; i < cells.size(); ++i) UIDraw::TextCenter(table_x + COLUMNS[i], y, TABLE_TEXT, color, cells[i]);
     };
 
-    UIDraw::Box(TABLE_X, TABLE_Y, TABLE_W, TABLE_ROW_H * (result.standings.size() + 1) + 16.0f, GetColor(16, 24, 64));
+    UIDraw::Box(table_x, TABLE_Y, TABLE_W, TABLE_ROW_H * (result.standings.size() + 1) + 16.0f, GetColor(16, 24, 64));
 
     float y = TABLE_Y + 12.0f;
     drawRow(y, gray, {"NAME", "HIT", "LUCKY", "ROUND", "TOTAL"});
@@ -78,22 +84,26 @@ bool PoyPoy_GameOver::Init()
 {
     // 最初に1回動作する
     // ただし trueを返さなければ Initに何回も来る仕様。
-    auto camera = Scene::Object::Create<Object>("Camera");
+    MenuStage::Create(false);
 
-    camera
-        ->AddComponent<ComponentCamera>()    //
-        ->SetPositionAndTarget({0, 20, -50}, {0, 10, 0});
-
-    auto ground = Scene::Object::Create<Object>("Ground");
-    ground->AddComponent<ComponentModel>("data/Sample/SwordBout/Stage/Stage00.mv1");
-    ground->AddComponent<ComponentCollisionModel>()->AttachToModel();
+    winner_.reset();
+    cheered_           = false;
+    const auto& result = GameManager::GetLastResult();
+    if(result.valid && result.winner_id != GameManager::InvalidPlayerID)
+        winner_ = MenuStage::AddCharacter(WINNER_POSITION, result.winner_color);
+    Sound::PlayBgm(Sound::BGM::Result);
     return true;
 }
 
 void PoyPoy_GameOver::Update()
 {
-    // 成績を読む時間を取りつつ、少し待てばSPACEで飛ばせる(試合中の連打で飛ばさないように)
-    const bool skip = GetSceneTime() >= SKIP_WAIT_TIME && Input::IsKeyDown(KEY_INPUT_SPACE);
+    if(auto model = winner_.lock(); model && !cheered_ && GetSceneTime() >= CHEER_START) {
+        cheered_ = true;
+        model->HoldPose("PickUp", CHEER_POSE_TIME, CHEER_JOINTS, CHEER_FADE);
+    }
+
+    // 成績を読む時間を取りつつ、少し待てば決定キーで飛ばせる(試合中の連打で飛ばさないように)
+    const bool skip = GetSceneTime() >= SKIP_WAIT_TIME && MatchSetup::FindPressedDevice() != MatchSetup::DEVICES;
     if(skip || GetSceneTime() >= SHOW_TIME)
         Scene::Change(Scene::GetScene<PoyPoy_Title>());
 }
@@ -109,7 +119,7 @@ void PoyPoy_GameOver::LateDraw()
     DrawStandings();
 
     if(GetSceneTime() >= SKIP_WAIT_TIME)
-        UIDraw::TextCenter(static_cast<float>(x_), 660.0f, 30.0f, white, "Press SPACE");
+        UIDraw::TextCenter(static_cast<float>(x_), 660.0f, 30.0f, white, "Press SPACE / PAD A");
 }
 
 void PoyPoy_GameOver::GUI()

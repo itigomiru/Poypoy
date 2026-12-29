@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 
 #include "PoyPoy_BuffItem.h"
+#include "PoyPoy_Params.h"
 #include "PoyPoy_Player.h"
 #include "Component/ComponentThrowable.h"
 #include <System/Scene.h>
@@ -21,6 +22,10 @@ bool BuffItem::Init()
     Super::Init();
 
     SetName(EffectName());
+
+    // カプセルコリジョンは原点が端にあるので、見た目を当たり判定の中心に合わせる
+    if(auto mdl = GetComponent<ComponentModel>())
+        mdl->SetTranslate({0.0f, GetHeight() * 0.5f, 0.0f});
 
     return true;
 }
@@ -41,6 +46,16 @@ void BuffItem::InitSettings()
     SetSpin(180.0f);
     SetDamage(0.0f);        // 直撃ではダメージを与えず、効果を適用する
     SetLiftTime(-1.0f);
+    LoadParams("BuffItem");    // Params.ini の値で上書きする
+}
+
+//! @brief Params.ini の値の読み込み(効果量と持続時間も読む)
+void BuffItem::LoadBuffParams(const char* section)
+{
+    LoadParams(section);
+    amount_ = Params::Get(section, "Amount", amount_, 0.01f);
+    if(duration_ > 0.0f)    // 一回限りの効果には持続時間がない
+        duration_ = Params::Get(section, "Duration", duration_, 0.1f);
 }
 
 //! @brief 当たり処理(プレイヤーへ当たったら効果を適用してアイテムを消費する)

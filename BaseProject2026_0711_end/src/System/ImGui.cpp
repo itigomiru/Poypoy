@@ -155,13 +155,14 @@ void ImGuiInit(bool use_keyboard)
         g_font_hud = io.Fonts->AddFontFromFileTTF(font_path_meiryo.c_str(), 48.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
 
         // Big title font: only the exact glyphs used by the big-screen texts
-        // ("PoyPoy", "GameOver", plus space). Keep this list in sync with those strings.
+        // ("PoyPoy", "GameOver", "3" "2" "1" "GO!", plus space). Keep this list in sync with those strings.
         static const ImWchar g_title_ranges[] = {
-            0x0020, 0x0020,
+            0x0020, 0x0021, 0x0031, 0x0033,
             0x0047, 0x0047, 0x004F, 0x0050,
             0x0061, 0x0061, 0x0065, 0x0065,
             0x006D, 0x006D, 0x006F, 0x006F,
             0x0072, 0x0072, 0x0076, 0x0076,
+            0x0079, 0x0079,
             0x0000, 0x0000 };
         g_font_title = io.Fonts->AddFontFromFileTTF(font_path_meiryo.c_str(), 256.0f, nullptr, g_title_ranges);
 

@@ -3,6 +3,7 @@
 //! @brief	必殺技エネルギー回復アイテム
 //---------------------------------------------------------------------------
 #include "PoyPoy_PsychoItem.h"
+#include "PoyPoy_Params.h"
 #include "Component/ComponentPsycho.h"
 
 namespace PoyPoy {
@@ -13,6 +14,8 @@ void PsychoItem::InitSettings()
 
     SetModelPath("data/Game/Models/Primitive/BallYellow.x");
     duration_ = 0.0f;    // 一回限りの効果
+    LoadBuffParams("PsychoItem");    // Params.ini の値で上書きする
+    recover_amount_ = Params::Get("PsychoItem", "Energy", recover_amount_, 0.0f);
 }
 
 //! @brief 効果の適用(必殺技のエネルギーを回復する)

@@ -19,6 +19,10 @@ constexpr int   MARK_ALPHA   = 90;         //!< 円形の目印の塗りの濃�
 constexpr float ARROW_LINE   = 2.0f;       //!< 矢印の線の太さ
 constexpr float ARROW_HEAD   = 12.0f;      //!< 矢じりの長さ
 constexpr int   ARROW_ALPHA  = 70;         //!< 矢印の濃さ(0～255。邪魔にならないよう薄くする)
+constexpr float DISPLAY_GAMMA = 2.2f;      //!< リニアの色を画面の色に直す指数
+constexpr float BOLD_LINE    = 5.0f;       //!< 太い矢印の線の太さ
+constexpr float BOLD_HEAD    = 24.0f;      //!< 太い矢印の矢じりの長さ
+constexpr int   BOLD_ALPHA   = 190;        //!< 太い矢印の濃さ(0～255)
 constexpr float LARGE_TEXT   = 200.0f;     //!< これより大きい文字はタイトル用フォントを使う
 
 float ScaleX()
@@ -67,6 +71,23 @@ void DrawLineDxLib(const ImVec2& a, const ImVec2& b, u32 color, float width)
              static_cast<int>(width * ScaleX()));
 }
 }    // namespace
+
+u32 PlayerColor(size_t index)
+{
+    const u32 colors[] = {
+        GetColor(200, 60, 60),     // 1P
+        GetColor(60, 140, 220),    // 2P
+        GetColor(80, 180, 90),     // 3P
+        GetColor(230, 160, 40),    // 4P
+    };
+    return colors[index % std::size(colors)];
+}
+
+u32 FromLinear(const float3& linear)
+{
+    auto convert = [](float value) { return static_cast<int>(powf(std::clamp(value, 0.0f, 1.0f), 1.0f / DISPLAY_GAMMA) * 255.0f); };
+    return GetColor(convert(linear.x), convert(linear.y), convert(linear.z));
+}
 
 void Text(float x, float y, float size, u32 color, const std::string& text)
 {
@@ -132,8 +153,12 @@ void GroundMark(const float3& center, float radius, u32 color)
     for(int i = 0; i < MARK_DIVIDE; ++i) DrawLineDxLib(points[i], points[(i + 1) % MARK_DIVIDE], color, MARK_LINE);
 }
 
-void ArrowPath(const std::vector<float3>& path, u32 color)
+void ArrowPath(const std::vector<float3>& path, u32 color, bool bold)
 {
+    const float width     = bold ? BOLD_LINE : ARROW_LINE;
+    const float head_size = bold ? BOLD_HEAD : ARROW_HEAD;
+    const int   alpha     = bold ? BOLD_ALPHA : ARROW_ALPHA;
+
     std::vector<ImVec2> points(path.size());
     for(size_t i = 0; i < path.size(); ++i) {
         if(!WorldToScreen(path[i], &points[i].x, &points[i].y))
@@ -146,14 +171,14 @@ void ArrowPath(const std::vector<float3>& path, u32 color)
     const ImVec2 tip  = points.back();
     size_t       neck = points.size() - 1;
     float        len  = 0.0f;
-    while(neck > 0 && len < ARROW_HEAD) {
+    while(neck > 0 && len < head_size) {
         --neck;
         len = hypotf(tip.x - points[neck].x, tip.y - points[neck].y);
     }
     if(len <= 1.0f)
         return;    // 画面上で短すぎて向きが決まらない
     const ImVec2 dir((tip.x - points[neck].x) / len, (tip.y - points[neck].y) / len);
-    const float  head = (std::min)(ARROW_HEAD, len);
+    const float  head = (std::min)(head_size, len);
     const ImVec2 base(tip.x - dir.x * head, tip.y - dir.y * head);
     points.resize(neck + 1);
     points.push_back(base);
@@ -164,16 +189,16 @@ void ArrowPath(const std::vector<float3>& path, u32 color)
 
     if(GetUIBackend() == UIBackend::IMGUI) {
         auto*               dl = ImGui::GetBackgroundDrawList();
-        const ImU32         c  = ToImColor(color, ARROW_ALPHA);
+        const ImU32         c  = ToImColor(color, alpha);
         std::vector<ImVec2> line;
         for(auto& point : points) line.push_back(ToImPos(point.x, point.y));
-        dl->AddPolyline(line.data(), static_cast<int>(line.size()), c, 0, ARROW_LINE * ScaleX());
+        dl->AddPolyline(line.data(), static_cast<int>(line.size()), c, 0, width * ScaleX());
         dl->AddTriangleFilled(ToImPos(tip.x, tip.y), ToImPos(left.x, left.y), ToImPos(right.x, right.y), c);
         return;
     }
 
-    SetDrawBlendMode(DX_BLENDMODE_ALPHA, ARROW_ALPHA);
-    for(size_t i = 0; i + 1 < points.size(); ++i) DrawLineDxLib(points[i], points[i + 1], color, ARROW_LINE);
+    SetDrawBlendMode(DX_BLENDMODE_ALPHA, alpha);
+    for(size_t i = 0; i + 1 < points.size(); ++i) DrawLineDxLib(points[i], points[i + 1], color, width);
     DrawTriangleAA(tip.x * ScaleX(), tip.y * ScaleY(), left.x * ScaleX(), left.y * ScaleY(), right.x * ScaleX(), right.y * ScaleY(), color, TRUE);
     SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
 }

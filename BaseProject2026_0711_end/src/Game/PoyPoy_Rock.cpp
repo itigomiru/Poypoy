@@ -26,6 +26,9 @@ bool Rock::Init()
     SetDamage(15.0f);
     SetLiftTime(2.0f);    // 重いぶん短く持つ(上限が来ると自動で投げる。パワーで伸びる)
 
+    SetMaxThrows(4);      // 頑丈なので、4回投げると砕ける
+    LoadParams("Rock");    // Params.ini の値で上書きする
+
     Super::Init();
 
     SetName("Rock");

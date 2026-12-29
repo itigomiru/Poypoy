@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 #include "System/Graphics/SkinnedMesh.h"
 
+#include "System/Graphics/FbxSceneFile.h"
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
@@ -97,11 +98,10 @@ Pose LerpTrs(const Pose& a, const Pose& b, float w)
 bool SkinnedMesh::Load(const char* path)
 {
     g_skinnedLastError.clear();
-    Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(path,
-        aiProcess_Triangulate | aiProcess_ValidateDataStructure);
+    const auto     importer = FbxSceneFile::Read(path, FbxSceneFile::Purpose::Skinned);
+    const aiScene* scene    = importer->GetScene();
     if (scene == nullptr || scene->mNumMeshes == 0) {
-        g_skinnedLastError = std::string("ReadFile: ") + (scene ? "no meshes" : importer.GetErrorString());
+        g_skinnedLastError = std::string("ReadFile: ") + (scene ? "no meshes" : importer->GetErrorString());
         return false;
     }
 
@@ -265,11 +265,10 @@ bool SkinnedMesh::LoadAnimation(const char* path)
 {
     lastUnmappedChannels_ = 0;
     if (!hasSkeleton_) { g_skinnedLastError = "LoadAnimation before Load"; return false; }
-    Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(path,
-        aiProcess_Triangulate | aiProcess_ValidateDataStructure);
+    const auto     importer = FbxSceneFile::Read(path, FbxSceneFile::Purpose::Skinned);
+    const aiScene* scene    = importer->GetScene();
     if (scene == nullptr) {
-        g_skinnedLastError = "LoadAnimation ReadFile: " + std::string(importer.GetErrorString());
+        g_skinnedLastError = "LoadAnimation ReadFile: " + std::string(importer->GetErrorString());
         return false;
     }
     if (scene->mNumAnimations == 0) { g_skinnedLastError = "LoadAnimation: no animations"; return false; }

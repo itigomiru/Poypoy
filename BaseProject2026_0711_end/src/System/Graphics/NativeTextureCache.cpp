@@ -9,6 +9,7 @@
 #include "System/Graphics/TextureLoader.h"
 #include "System/Graphics/Render.h"
 
+#include "System/Graphics/FbxSceneFile.h"
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
@@ -20,6 +21,8 @@
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
+#include <chrono>
+#include <future>
 
 using Microsoft::WRL::ComPtr;
 
@@ -118,7 +121,58 @@ bool fileExists(const std::string& path)
     return (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY));
 }
 
+struct DecodedImage {
+    std::vector<unsigned char> rgba;
+    unsigned           width  = 0;
+    unsigned           height = 0;
+    unsigned long long hash   = 0;    // identical images share one GPU texture
+    bool               ok     = false;
+};
+
+//! @brief Decode an image file. Touches no shared state: safe on worker threads.
+DecodedImage decode(const std::string& path)
+{
+    DecodedImage image;
+    image.ok = LoadTextureRGBA(toWide(path).c_str(), image.rgba, image.width, image.height);
+
+    // Identical images are shipped next to several models (.fbm folders): share
+    // one GPU texture per distinct content.
+    image.hash = 1469598103934665603ull;
+    for(size_t i = 0; i + 8 <= image.rgba.size(); i += 8) {
+        unsigned long long q;
+        memcpy(&q, image.rgba.data() + i, 8);
+        image.hash = (image.hash ^ q) * 1099511628211ull;
+        image.hash ^= image.hash >> 32;
+    }
+    return image;
+}
+
+std::unordered_map<std::string, std::future<DecodedImage>> g_prefetch;    // by cacheKey(path)
+
 }    // namespace
+
+void Prefetch(const std::string& pathUtf8)
+{
+    const std::string key = cacheKey(pathUtf8);
+    if(g_prefetch.count(key) != 0 || g_cache.count(key + "|srgb") != 0 || g_cache.count(key + "|lin") != 0)
+        return;
+    g_prefetch[key] = std::async(std::launch::async, decode, pathUtf8);
+}
+
+unsigned PendingPrefetches()
+{
+    unsigned count = 0;
+    for(const auto& image : g_prefetch) {
+        if(image.second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            ++count;
+    }
+    return count;
+}
+
+void DiscardPrefetches()
+{
+    g_prefetch.clear();    // a std::async future waits for its thread here
+}
 
 ID3D11ShaderResourceView* Load(const std::string& pathUtf8, bool srgb)
 {
@@ -140,25 +194,26 @@ ID3D11ShaderResourceView* Load(const std::string& pathUtf8, bool srgb)
     if(it != g_cache.end())
         return it->second.Get();
 
-    std::vector<unsigned char> rgba;
-    unsigned w = 0, h = 0;
-    if(!LoadTextureRGBA(toWide(pathUtf8).c_str(), rgba, w, h)) {
+    // Use the worker's result when the image was prefetched.
+    DecodedImage image;
+    auto ahead = g_prefetch.find(cacheKey(pathUtf8));
+    if(ahead != g_prefetch.end()) {
+        image = ahead->second.get();
+        g_prefetch.erase(ahead);
+    }
+    else {
+        image = decode(pathUtf8);
+    }
+    const std::vector<unsigned char>& rgba = image.rgba;
+    const unsigned w = image.width, h = image.height;
+    if(!image.ok) {
         g_lastError = "decode failed (missing file or unsupported format): " + pathUtf8;
         texLog("load FAIL %s err=%s\n", pathUtf8.c_str(), g_lastError.c_str());
         g_cache[key] = nullptr;    // negative cache: do not retry every frame
         return nullptr;
     }
 
-    // Identical images are shipped next to several models (.fbm folders): share
-    // one GPU texture per distinct content.
-    unsigned long long hash = 1469598103934665603ull;
-    for(size_t i = 0; i + 8 <= rgba.size(); i += 8) {
-        unsigned long long q;
-        memcpy(&q, rgba.data() + i, 8);
-        hash = (hash ^ q) * 1099511628211ull;
-        hash ^= hash >> 32;
-    }
-    const std::string content = std::to_string(hash) + "_" + std::to_string(w) + "x" + std::to_string(h) + (srgb ? "s" : "l");
+    const std::string content = std::to_string(image.hash) + "_" + std::to_string(w) + "x" + std::to_string(h) + (srgb ? "s" : "l");
     auto same = g_byContent.find(content);
     if(same != g_byContent.end()) {
         texLog("load SHARED %s\n", pathUtf8.c_str());
@@ -224,11 +279,11 @@ ID3D11SamplerState* LinearWrap()
 MaterialTextures LoadFromMaterial(const std::string& fbxPath, unsigned materialIndex)
 {
     MaterialTextures mt;
-    Assimp::Importer im;
-    const aiScene* s = im.ReadFile(fbxPath.c_str(), aiProcess_ValidateDataStructure);
+    const auto     im = FbxSceneFile::Read(fbxPath, FbxSceneFile::Purpose::Material);
+    const aiScene* s  = im->GetScene();
     if(s == nullptr || materialIndex >= s->mNumMaterials) {
         texLog("material textures %s: no material (err=%s)\n",
-               fbxPath.c_str(), s ? "no mats" : im.GetErrorString());
+               fbxPath.c_str(), s ? "no mats" : im->GetErrorString());
         return mt;
     }
 

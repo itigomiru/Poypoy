@@ -6,6 +6,47 @@
 
 namespace Input {
 //===========================================================================
+//!	@name	パッドのボタンのキーID
+//!	@brief	PadKey() の値は KEY_INPUT_* と同じように IsKey() / IsKeyDown() などへ渡せる(XInput対応パッド用)
+//===========================================================================
+//@{
+
+constexpr int KEYBOARD_KEY_NUM = 256;    //!< キーボードのキーIDの数
+constexpr int PAD_MAX          = 4;      //!< 同時に使えるパッドの数
+
+//! パッドのボタン。方向は左スティックと方向キーのどちらでも反応する
+enum struct PadButton : int
+{
+    Up,
+    Down,
+    Left,
+    Right,
+    A,
+    B,
+    X,
+    Y,
+    LB,
+    RB,
+    Start,
+    Back,
+
+    Max,
+};
+
+//! パッドのボタンのキーIDを求める
+//! @param	[in]	pad	    パッド番号(0～PAD_MAX-1)
+//! @param	[in]	button	ボタン
+constexpr int PadKey(int pad, PadButton button)
+{
+    return KEYBOARD_KEY_NUM + pad * static_cast<int>(PadButton::Max) + static_cast<int>(button);
+}
+
+//! パッドがつながっているか
+//! @param	[in]	pad	パッド番号(0～PAD_MAX-1)
+bool IsPadConnected(int pad);
+
+//@}
+//===========================================================================
 //!	@name	システム関数
 //===========================================================================
 //@{

@@ -861,9 +861,10 @@ ComponentCollision::HitInfo ComponentCollision::isHit(ComponentCollisionCapsuleP
             col1->GetOwner()->Translate() = cpos - col1r;
         }
 
-        // その頭の位置
-        opos1 = mul(float4(col1->GetTranslate() + float3(0, col1->GetHeight(), 0), 1), col1->GetOwner()->GetOldWorldMatrix()).xyz;
-        cpos1 = mul(float4(col1->GetTranslate() + float3(0, col1->GetHeight(), 0), 1), col1->GetOwner()->GetWorldMatrix()).xyz;
+        // その頭の位置(コリジョン自身が傾いているときは、その向きに合わせる)
+        const float3 head = col1->GetTranslate() + normalize(col1->GetVectorAxisY()) * col1->GetHeight();
+        opos1 = mul(float4(head, 1), col1->GetOwner()->GetOldWorldMatrix()).xyz;
+        cpos1 = mul(float4(head, 1), col1->GetOwner()->GetWorldMatrix()).xyz;
     }
 
     float scale = 1.0f;

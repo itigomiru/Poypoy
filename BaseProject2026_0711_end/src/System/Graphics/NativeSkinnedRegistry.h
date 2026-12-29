@@ -80,6 +80,10 @@ bool IsPaused(unsigned id);
 //! @brief mirror: advance this instance's controller (called from Update).
 void Update(unsigned id, float dt);
 
+//! @brief replace the blue parts of the base texture with a linear color.
+//! @param strength 0 = original look, 1 = fully replaced
+void SetRecolor(unsigned id, const float3& color, float strength);
+
 //! @brief queue one skinned draw for the current frame.
 void Add(unsigned id, const matrix& world);
 

@@ -41,7 +41,7 @@ void Player::ConfigureControls(const PlayerKeys& keys)
         walk->SetKeys(keys.up, keys.down, keys.left, keys.right);
     if(auto pick = GetComponent<ComponentPickUp>()) {
         pick->SetActionKey(keys.action);
-        pick->SetSubKeys(keys.slam, keys.behind, keys.psycho);
+        pick->SetSubKeys(keys.slam, keys.psycho);
     }
     if(auto dodge = GetComponent<ComponentDodge>())
         dodge->SetDodgeKey(keys.dodge);
@@ -56,9 +56,22 @@ void Player::ApplySpec(const CharacterSpec& spec, PsychoType psycho)
     SetHP(spec.MaxHP());
     SetPower(spec.Power());
     SetMoveSpeed(spec.MoveSpeed());
+    SetBodyColor(float3(spec.color.x, spec.color.y, spec.color.z));
 
     if(auto component = GetComponent<ComponentPsycho>())
         component->SetType(psycho)->SetMaxEnergy(spec.PsychoMax())->SetRecover(spec.PsychoRecover());
+}
+
+//! @brief アニメーション一覧の取得
+const std::vector<Animation::Desc>& Player::GetAnimations()
+{
+    static const std::vector<Animation::Desc> animations = {
+        { "idle", "data/Game/Models/Player/Anims/Idle.mv1", 1, 1.0f}, // Idle
+        { "walk", "data/Game/Models/Player/Anims/Walk.mv1", 1, 1.0f}, // Walk
+        {"throw", "data/Game/Models/Player/Anims/Throw.mv1", 1, 1.0f}, // Throw
+        {"PickUp", "data/Game/Models/Player/Anims/Lift.mv1", 1, 1.0f}, // Lift (StatePickUp plays this name)
+    };
+    return animations;
 }
 
 //! @brief 初期化
@@ -75,13 +88,8 @@ bool Player::Init()
     SetMoveSpeed(0.6f);
 
     //auto player = Scene::Object::Create<Object>("Player");
-    AddComponent<ComponentModel>("data/Game/Models/Player/Player1.mv1")
-        ->SetAnimation({
-            { "idle", "data/Game/Models/Player/Anims/Idle.mv1", 1, 1.0f}, // Idle
-            { "walk", "data/Game/Models/Player/Anims/Walk.mv1", 1, 1.0f}, // Walk
-            {"throw", "data/Game/Models/Player/Anims/Throw.mv1", 1, 1.0f}, // Throw
-            {"PickUp", "data/Game/Models/Player/Anims/Lift.mv1", 1, 1.0f}, // Lift (StatePickUp plays this name)
-    })
+    AddComponent<ComponentModel>(MODEL_PATH)
+        ->SetAnimation(GetAnimations())
         ->SetScaleAxisXYZ({0.1f, 0.1f, 0.1f});
 
     SetTranslate({0, 0, 0});

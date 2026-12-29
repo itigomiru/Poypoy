@@ -17,6 +17,7 @@ void PowerUpItem::InitSettings()
     is_add_    = false;
     is_debuff_ = false;
     duration_  = 10.0f;
+    LoadBuffParams("PowerUpItem");    // Params.ini の値で上書きする
 }
 
 }    // namespace PoyPoy

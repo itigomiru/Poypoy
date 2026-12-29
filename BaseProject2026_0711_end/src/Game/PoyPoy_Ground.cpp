@@ -16,7 +16,8 @@ bool Ground::Init()
     SetName("Ground");
 
     //auto ground = Scene::Object::Create<Object>("Ground");
-    AddComponent<ComponentModel>("data/Game/Models/Terrain/moon.mv1")->SetScaleAxisXYZ(0.005f);
+    // 外周の壁の近くまでカメラが寄ったり引いたりしても、地面の端が画面に入らない大きさにする
+    AddComponent<ComponentModel>(MODEL_PATH)->SetScaleAxisXYZ(MODEL_SCALE);
     AddComponent<ComponentCollisionModel>()->AttachToModel();
     AddComponent<ComponentPhysics>()->CreateMesh(GetComponent<ComponentModel>(), 1.0f);
 
