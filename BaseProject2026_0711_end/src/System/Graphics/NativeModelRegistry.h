@@ -44,7 +44,12 @@ unsigned TryRegisterFbxOnly(const std::string& model_path);
 //! @brief queue one native draw for the current frame
 //! @param mesh_handle handle returned by TryRegister
 //! @param world       component world matrix (engine row-vector matrix)
-void Add(unsigned mesh_handle, const matrix& world);
+//! @param outline     optional RGB outline color (display values 0..1), nullptr = none
+//! @param clip_above  optional world height above which nothing is drawn, nullptr = none
+void Add(unsigned mesh_handle, const matrix& world, const float* outline = nullptr, const float* clip_above = nullptr);
+
+//! @brief true when static or skinned entries are queued for this frame.
+bool HasPending();
 
 //! @brief render all queued native draws on the HDR target (one pass).
 //!        Clears the queue. No-op when flag off / queue empty / rt null.

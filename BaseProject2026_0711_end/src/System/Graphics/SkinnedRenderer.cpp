@@ -1,9 +1,8 @@
 //---------------------------------------------------------------------------
 //! @file   SkinnedRenderer.cpp
-//! @brief  CPU-skinning draw layer (see SkinnedRenderer.h). ASCII comments only.
+//! @brief  GPU-skinning draw layer (see SkinnedRenderer.h). ASCII comments only.
 //!         Vertex chain (fixed order): raw * bonePalette * fit * model * viewProj
-//!         with per-vertex top-4 influence blending, matching the validated
-//!         --dx11-skin-probe exactly for model=identity.
+//!         with per-vertex top-4 influence blending.
 //---------------------------------------------------------------------------
 #include "System/Graphics/SkinnedRenderer.h"
 #include "System/Graphics/SkinnedMesh.h"
@@ -29,17 +28,33 @@ struct CBData {
     XMFLOAT4 material;    // Phase3 PBR: (rough, metal, ambient, lightI) (unused by Lambert PS)
 };
 
-//! CPU-skinned vertex: final clip-space position + world-space normal + tint + uv.
-//! Phase3 adds world position (PBR eye vector) + tangent/bitangent (normal map).
-//! The Lambert input layout ignores the trailing fields (stride only).
-struct ClipVertex { XMFLOAT4 clip; XMFLOAT3 nrm; XMFLOAT4 col; XMFLOAT2 uv;
-                    XMFLOAT3 wpos; XMFLOAT3 tan; XMFLOAT3 bit; };
+//! Bind-pose vertex, uploaded once. The vertex shader does the skinning.
+struct GpuVertex { XMFLOAT3 pos; XMFLOAT3 nrm; XMFLOAT2 uv; XMFLOAT3 tan; XMFLOAT3 bit;
+                   unsigned char bone[4]; float weight[4]; };
 
-//! CPU-skinned: the vertex buffer already carries final clip-space position.
+//! Per-draw vertex constants. Only the used part of the palette is written.
+struct CBSkin {
+    XMFLOAT4X4 viewProj;
+    XMFLOAT4X4 toWorld;    // fit * model
+    XMFLOAT4   params;     // x = bone hue debug, y = bone count
+    XMFLOAT4X4 bones[SkinnedMesh::MAX_BONES];
+};
+static_assert(SkinnedMesh::MAX_BONES == 72, "update the bones[] size in kVsCode");
+
+//! One vertex shader for color, PBR and depth. Its outputs start with the
+//! Lambert PS inputs, so every pixel shader here can consume it.
 const char* kVsCode =
-    "struct VI { float4 clip:POSITION; float3 nrm:NORMAL; float4 col:COLOR; float2 uv:TEXCOORD0; };\n"
-    "struct VO { float4 pos:SV_Position; float3 nrm:TEXCOORD0; float4 col:COLOR; float2 uv:TEXCOORD1; };\n"
-    "VO main(VI i){ VO o; o.pos = i.clip; o.nrm = normalize(i.nrm); o.col = i.col; o.uv = i.uv; return o; }\n";
+    "cbuffer SKIN : register(b0) { float4x4 viewProj; float4x4 toWorld; float4 params; float4x4 bones[72]; };\n"
+    "struct VI { float3 pos:POSITION; float3 nrm:NORMAL; float2 uv:TEXCOORD0; float3 tan:TEXCOORD1; float3 bit:TEXCOORD2; uint4 bi:BLENDINDICES; float4 bw:BLENDWEIGHT; };\n"
+    "struct VO { float4 pos:SV_Position; float3 nrm:TEXCOORD0; float4 col:COLOR; float2 uv:TEXCOORD1; float3 wpos:TEXCOORD2; float3 tan:TEXCOORD3; float3 bit:TEXCOORD4; };\n"
+    "VO main(VI i){ VO o;\n"
+    "  float4x4 M = mul(bones[i.bi.x]*i.bw.x + bones[i.bi.y]*i.bw.y + bones[i.bi.z]*i.bw.z + bones[i.bi.w]*i.bw.w, toWorld);\n"
+    "  float4 wp = float4(mul(float4(i.pos,1.0), M).xyz, 1.0);\n"
+    "  o.wpos = wp.xyz; o.pos = mul(wp, viewProj);\n"
+    "  o.nrm = normalize(mul(i.nrm, (float3x3)M)); o.tan = normalize(mul(i.tan, (float3x3)M)); o.bit = normalize(mul(i.bit, (float3x3)M));\n"
+    "  o.uv = i.uv; o.col = float4(1.0,1.0,1.0,1.0);\n"
+    "  if(params.x > 0.5) { float h = i.bi.x / max(params.y,1.0) * 6.2831853; o.col.rgb = 0.45 + 0.45*cos(h + float3(0.0,2.0943951,4.1887902)); }\n"
+    "  return o; }\n";
 //! E4-C: optional textures, flag-gated (null SRVs never sampled). Textures are
 //! straight-alpha RGBA8; tint comes from the base map when bound.
 const char* kPsCode =
@@ -57,15 +72,8 @@ const char* kPsCode =
     "  return float4(c, baseColor.a * tint.a);    // night28: opacity feeds SRC_ALPHA (opaque blend ignores)\n"
     "}\n";
 
-//! Phase3 (skinned PBR): clip position + world normal/tangent basis from CPU
-//! skinning. wpos is world space (NOT clip) for the eye vector.
-const char* kVsPbrCode =
-    "struct VI { float4 clip:POSITION; float3 nrm:NORMAL; float4 col:COLOR; float2 uv:TEXCOORD0; float3 wpos:TEXCOORD1; float3 tan:TEXCOORD2; float3 bit:TEXCOORD3; };\n"
-    "struct VO { float4 pos:SV_Position; float3 nrm:TEXCOORD0; float4 col:COLOR; float2 uv:TEXCOORD1; float3 wpos:TEXCOORD2; float3 tan:TEXCOORD3; float3 bit:TEXCOORD4; };\n"
-    "VO main(VI i){ VO o; o.pos = i.clip; o.nrm = normalize(i.nrm); o.col = i.col; o.uv = i.uv; o.wpos = i.wpos; o.tan = normalize(i.tan); o.bit = normalize(i.bit); return o; }\n";
 //! BRDF comes from PbrShading::FragLib() (shared with GameRender static PBR).
-//! Normal-map decode mirrors kPsPbrTbnCode exactly (green = +V, right-handed
-//! [T B N] basis, which the CPU side enforces per vertex). Emissive texture is
+//! Normal-map decode mirrors kPsPbrTbnCode exactly (green = +V up). Emissive texture is
 //! added after shading, matching the skinned Lambert look.
 const std::string kPsPbrCode =
     std::string(
@@ -99,16 +107,16 @@ const std::string kPsPbrCode =
     "  if(texFlags.x > 0.5) tint *= tBase.Sample(ss, uv);\n"
     "  float3 baseCol = tint.rgb * col.rgb;\n"
     "  float rough = material.x; float metal = material.y;\n"
-    "  if(texFlags.z > 0.5) { rough = tRough.Sample(ss, uv).r; metal = tMetal.Sample(ss, uv).r; }\n"
+    "  if(fmod(texFlags.z, 2.0) > 0.5) rough = tRough.Sample(ss, uv).r;    // 1 = rough, 2 = metal, 3 = both\n"
+    "  if(texFlags.z > 1.5) metal = tMetal.Sample(ss, uv).r;\n"
     "  rough = clamp(rough, 0.05, 1.0); metal = clamp(metal, 0.0, 1.0);\n"
     "  float3 V = normalize(eyePos.xyz - wpos);\n"
     "  float3 L = normalize(lightDir.xyz);\n"
     "  float shadow = 1.0;\n"
     "  if(shadowOn > 0.5) {\n"
-    "    float4 lp = mul(float4(wpos,1.0), lightVP);\n"
+    "    float4 lp = mul(float4(wpos + normalize(nrm)*shadowPad,1.0), lightVP);\n"
     "    float2 uvs = lp.xy / lp.w; uvs = float2(uvs.x*0.5+0.5, 0.5 - uvs.y*0.5);\n"
-    // E4 night30b: ortho clip z [-1,1] -> depth texture [0,1] remap (see GameRender).
-    "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w*0.5f+0.5f, shadowBias, shadowTexel);\n"
+    "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w, shadowBias, shadowTexel);\n"
     "  }\n"
     + PbrShading::IblTail() +
     "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
@@ -116,12 +124,7 @@ const std::string kPsPbrCode =
     "  return float4(c, tint.a);    // linear HDR (caller blit tonemaps); night28 tint.a=opacity*texA\n"
     "}\n";
 
-//! E4 night30 depth-only pair (shadow cast pass): position is the CPU-skinned
-//! light-space clip coordinate, nothing else is read.
-const char* kVsDepthCode =
-    "struct VI { float4 clip:POSITION; };\n"
-    "struct VO { float4 pos:SV_Position; };\n"
-    "VO main(VI i){ VO o; o.pos = i.clip; return o; }\n";
+//! Depth-only PS (shadow cast pass).
 const char* kPsDepthCode =
     "float4 main():SV_Target { return float4(0.0,0.0,0.0,0.0); }\n";
 
@@ -149,19 +152,24 @@ bool SkinnedRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* context)
     if (FAILED(device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &ps_))) return false;
 
     D3D11_INPUT_ELEMENT_DESC il[] = {
-        {"POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0,                        D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(ClipVertex, nrm), D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(ClipVertex, col), D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,       0, offsetof(ClipVertex, uv),  D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"POSITION",     0, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(GpuVertex, pos),    D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"NORMAL",       0, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(GpuVertex, nrm),    D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD",     0, DXGI_FORMAT_R32G32_FLOAT,       0, offsetof(GpuVertex, uv),     D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD",     1, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(GpuVertex, tan),    D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"TEXCOORD",     2, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(GpuVertex, bit),    D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"BLENDINDICES", 0, DXGI_FORMAT_R8G8B8A8_UINT,      0, offsetof(GpuVertex, bone),   D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"BLENDWEIGHT",  0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(GpuVertex, weight), D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
-    if (FAILED(device->CreateInputLayout(il, 4, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &layout_))) return false;
+    if (FAILED(device->CreateInputLayout(il, 7, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &layout_))) return false;
 
     D3D11_BUFFER_DESC cbd{}; cbd.ByteWidth = (UINT)sizeof(CBData);
     cbd.Usage = D3D11_USAGE_DYNAMIC; cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     cbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     if (FAILED(device->CreateBuffer(&cbd, nullptr, &cbuffer_))) return false;
+    cbd.ByteWidth = (UINT)sizeof(CBSkin);
+    if (FAILED(device->CreateBuffer(&cbd, nullptr, &cbSkin_))) return false;
 
-    D3D11_RASTERIZER_DESC rsd{}; rsd.FillMode = D3D11_FILL_SOLID; rsd.CullMode = D3D11_CULL_NONE;
+    D3D11_RASTERIZER_DESC rsd{}; rsd.FillMode = D3D11_FILL_SOLID; rsd.CullMode = D3D11_CULL_NONE; rsd.DepthClipEnable = TRUE;
     if (FAILED(device->CreateRasterizerState(&rsd, &rs_))) return false;
 
     D3D11_DEPTH_STENCIL_DESC dsd{};
@@ -172,62 +180,24 @@ bool SkinnedRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* context)
     dsnw.DepthEnable = TRUE; dsnw.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO; dsnw.DepthFunc = D3D11_COMPARISON_LESS;
     if (FAILED(device->CreateDepthStencilState(&dsnw, &dsNoWrite_))) return false;
 
-    D3D11_SAMPLER_DESC smpd{};    // E4-C: linear/wrap, single-mip textures
-    smpd.Filter    = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    D3D11_SAMPLER_DESC smpd{};    // anisotropic/wrap, full mip chains
+    smpd.Filter    = D3D11_FILTER_ANISOTROPIC;
+    smpd.MaxAnisotropy = 8;
     smpd.AddressU  = D3D11_TEXTURE_ADDRESS_WRAP;
     smpd.AddressV  = D3D11_TEXTURE_ADDRESS_WRAP;
     smpd.AddressW  = D3D11_TEXTURE_ADDRESS_WRAP;
-    smpd.MaxLOD    = 0.0f;
+    smpd.MaxLOD    = D3D11_FLOAT32_MAX;
     if (FAILED(device->CreateSamplerState(&smpd, &sampler_))) return false;
 
-    // Phase3 (skinned PBR): best-effort shader pair. If compile/layout fails we
-    // leave the PBR members null, PbrAvailable() reports false and callers stay
-    // on the Lambert Draw() path - the existing render path is never broken.
-    {
-        ComPtr<ID3DBlob> vsPbrBlob, psPbrBlob, pbrErr;
-        bool pbrOk = SUCCEEDED(D3DCompile(kVsPbrCode, strlen(kVsPbrCode), nullptr, nullptr, nullptr,
-                                          "main", "vs_5_0", 0, 0, &vsPbrBlob, &pbrErr))
-                  && SUCCEEDED(D3DCompile(kPsPbrCode.c_str(), (UINT)kPsPbrCode.size(), nullptr, nullptr, nullptr,
-                                          "main", "ps_5_0", 0, 0, &psPbrBlob, &pbrErr));
-        if (pbrOk) {
-            if (FAILED(device->CreateVertexShader(vsPbrBlob->GetBufferPointer(), vsPbrBlob->GetBufferSize(), nullptr, &vsPbr_))) pbrOk = false;
-            if (pbrOk && FAILED(device->CreatePixelShader(psPbrBlob->GetBufferPointer(), psPbrBlob->GetBufferSize(), nullptr, &psPbr_))) pbrOk = false;
-            if (pbrOk) {
-                D3D11_INPUT_ELEMENT_DESC ilPbr[] = {
-                    {"POSITION",  0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(ClipVertex, clip), D3D11_INPUT_PER_VERTEX_DATA, 0},
-                    {"NORMAL",    0, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(ClipVertex, nrm),  D3D11_INPUT_PER_VERTEX_DATA, 0},
-                    {"COLOR",     0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(ClipVertex, col),  D3D11_INPUT_PER_VERTEX_DATA, 0},
-                    {"TEXCOORD",  0, DXGI_FORMAT_R32G32_FLOAT,       0, offsetof(ClipVertex, uv),   D3D11_INPUT_PER_VERTEX_DATA, 0},
-                    {"TEXCOORD",  1, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(ClipVertex, wpos), D3D11_INPUT_PER_VERTEX_DATA, 0},
-                    {"TEXCOORD",  2, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(ClipVertex, tan),  D3D11_INPUT_PER_VERTEX_DATA, 0},
-                    {"TEXCOORD",  3, DXGI_FORMAT_R32G32B32_FLOAT,    0, offsetof(ClipVertex, bit),  D3D11_INPUT_PER_VERTEX_DATA, 0},
-                };
-                if (FAILED(device->CreateInputLayout(ilPbr, 7, vsPbrBlob->GetBufferPointer(), vsPbrBlob->GetBufferSize(), &layoutPbr_))) pbrOk = false;
-            }
-        }
-        if (!pbrOk) { vsPbr_ = nullptr; psPbr_ = nullptr; layoutPbr_ = nullptr; }
-    }
-
-    // E4 night30: depth-only pair for the shadow cast pass (best-effort; a
-    // failure only disables skinned shadow casting, DrawDepth no-ops).
-    {
-        ComPtr<ID3DBlob> vsDBlob, psDBlob, dErr;
-        bool depOk = SUCCEEDED(D3DCompile(kVsDepthCode, strlen(kVsDepthCode), nullptr, nullptr, nullptr,
-                                          "main", "vs_5_0", 0, 0, &vsDBlob, &dErr))
-                  && SUCCEEDED(D3DCompile(kPsDepthCode, strlen(kPsDepthCode), nullptr, nullptr, nullptr,
-                                          "main", "ps_5_0", 0, 0, &psDBlob, &dErr));
-        if (depOk) {
-            if (FAILED(device->CreateVertexShader(vsDBlob->GetBufferPointer(), vsDBlob->GetBufferSize(), nullptr, &vsDepth_))) depOk = false;
-            if (depOk && FAILED(device->CreatePixelShader(psDBlob->GetBufferPointer(), psDBlob->GetBufferSize(), nullptr, &psDepth_))) depOk = false;
-            if (depOk) {
-                D3D11_INPUT_ELEMENT_DESC ilDep[] = {
-                    {"POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
-                };
-                if (FAILED(device->CreateInputLayout(ilDep, 1, vsDBlob->GetBufferPointer(), vsDBlob->GetBufferSize(), &layoutDepth_))) depOk = false;
-            }
-        }
-        if (!depOk) { vsDepth_ = nullptr; psDepth_ = nullptr; layoutDepth_ = nullptr; }
-    }
+    // Best effort: without the PBR shader PbrAvailable() is false and callers use
+    // the Lambert Draw(); without the depth shader only shadow casting is lost.
+    ComPtr<ID3DBlob> blob;
+    if (SUCCEEDED(D3DCompile(kPsPbrCode.c_str(), kPsPbrCode.size(), nullptr, nullptr, nullptr,
+                             "main", "ps_5_0", 0, 0, &blob, err.ReleaseAndGetAddressOf())))
+        device->CreatePixelShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, &psPbr_);
+    if (SUCCEEDED(D3DCompile(kPsDepthCode, strlen(kPsDepthCode), nullptr, nullptr, nullptr,
+                             "main", "ps_5_0", 0, 0, blob.ReleaseAndGetAddressOf(), err.ReleaseAndGetAddressOf())))
+        device->CreatePixelShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, &psDepth_);
 
     ready_ = true;
     assets_.resize(1);   // slot 0 reserved as invalid handle
@@ -239,7 +209,7 @@ void SkinnedRenderer::Shutdown()
     assets_.clear();
     ds_ = nullptr; dsNoWrite_ = nullptr; rs_ = nullptr; cbuffer_ = nullptr; sampler_ = nullptr;
     layout_ = nullptr; ps_ = nullptr; vs_ = nullptr;
-    vsDepth_ = nullptr; psDepth_ = nullptr; layoutDepth_ = nullptr;   // night30 depth pair
+    psPbr_ = nullptr; psDepth_ = nullptr; cbSkin_ = nullptr;
     device_ = nullptr; context_ = nullptr;
     ready_ = false;
 }
@@ -253,28 +223,19 @@ unsigned SkinnedRenderer::LoadMesh(SkinnedMesh* mesh)
     a.indexCount = mesh->IndexCount();
 
     const unsigned nv = mesh->VertexCount();
-    D3D11_BUFFER_DESC vbd{};
-    vbd.ByteWidth = (UINT)(nv * sizeof(ClipVertex));
-    vbd.Usage = D3D11_USAGE_DYNAMIC; vbd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    vbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    if (FAILED(device_->CreateBuffer(&vbd, nullptr, &a.vb))) return 0;
-
     const std::vector<uint32_t>& inds = mesh->Indices();
     D3D11_SUBRESOURCE_DATA ibInit{ inds.data(), 0, 0 };
     D3D11_BUFFER_DESC ibd{}; ibd.ByteWidth = (UINT)(inds.size() * sizeof(uint32_t));
     ibd.Usage = D3D11_USAGE_DEFAULT; ibd.BindFlags = D3D11_BIND_INDEX_BUFFER;
     if (FAILED(device_->CreateBuffer(&ibd, &ibInit, &a.ib))) return 0;
 
-    // Phase3: bind-pose tangent per vertex from the triangle UV basis
-    // (Gram-Schmidt against the normal), bitangent = normalize(cross(N,T)) so
-    // [T B N] is orthonormal right-handed - the same decode contract the
-    // static TBN PBR shader assumes (green=+V). UV handedness is carried by
-    // the sign of the UV-determinant folded into T. Only used when a normal
-    // map is bound; vertices with degenerate UVs get an arbitrary tangent
-    // frame, which the shader consumes as a mild (never NaN) perturbation.
+    // Bind-pose tangent frame from the triangle UVs. The bitangent points along
+    // +V UP (green of an OpenGL normal map); its sign is kept per vertex so
+    // mirrored UVs light correctly.
+    std::vector<XMFLOAT3> tan, bit;
     {
         const std::vector<SkinnedMesh::Vertex>& vs = mesh->Vertices();
-        std::vector<XMFLOAT3> tacc(nv, XMFLOAT3(0.0f, 0.0f, 0.0f));
+        std::vector<XMFLOAT3> tacc(nv, XMFLOAT3(0.0f, 0.0f, 0.0f)), bacc(tacc);
         for (size_t ti = 0; ti + 2 < inds.size(); ti += 3) {
             const uint32_t i0 = inds[ti], i1 = inds[ti + 1], i2 = inds[ti + 2];
             if (i0 >= nv || i1 >= nv || i2 >= nv) continue;
@@ -289,12 +250,15 @@ unsigned SkinnedRenderer::LoadMesh(SkinnedMesh* mesh)
             if (std::fabs(det) < 1e-8f) continue;
             const float f = 1.0f / det;
             const XMFLOAT3 tt(f * (w2y * e1x - w1y * e2x), f * (w2y * e1y - w1y * e2y), f * (w2y * e1z - w1y * e2z));
+            // minus: v runs downward in memory, the bitangent runs up
+            const XMFLOAT3 bb(-f * (w1x * e2x - w2x * e1x), -f * (w1x * e2y - w2x * e1y), -f * (w1x * e2z - w2x * e1z));
+            for (uint32_t ix : { i0, i1, i2 }) { bacc[ix].x += bb.x; bacc[ix].y += bb.y; bacc[ix].z += bb.z; }
             tacc[i0].x += tt.x; tacc[i0].y += tt.y; tacc[i0].z += tt.z;
             tacc[i1].x += tt.x; tacc[i1].y += tt.y; tacc[i1].z += tt.z;
             tacc[i2].x += tt.x; tacc[i2].y += tt.y; tacc[i2].z += tt.z;
         }
-        a.tan.resize(nv);
-        a.bit.resize(nv);
+        tan.resize(nv);
+        bit.resize(nv);
         for (unsigned k = 0; k < nv; ++k) {
             const SkinnedMesh::Vertex& sv = vs[k];
             XMVECTOR n = XMVector3Normalize(XMVectorSet(sv.nx, sv.ny, sv.nz, 0.0f));
@@ -320,14 +284,61 @@ unsigned SkinnedRenderer::LoadMesh(SkinnedMesh* mesh)
                 else { t.x /= tl; t.y /= tl; t.z /= tl; }
             }
             XMFLOAT3 b;
-            XMStoreFloat3(&b, XMVector3Normalize(XMVector3Cross(n, XMVectorSet(t.x, t.y, t.z, 0.0f))));
-            a.tan[k] = t;
-            a.bit[k] = b;
+            XMVECTOR bv = XMVector3Normalize(XMVector3Cross(n, XMLoadFloat3(&t)));
+            if (XMVectorGetX(XMVector3Dot(bv, XMLoadFloat3(&bacc[k]))) < 0.0f) bv = XMVectorNegate(bv);
+            XMStoreFloat3(&b, bv);
+            tan[k] = t;
+            bit[k] = b;
         }
     }
 
+    std::vector<GpuVertex> gv(nv);
+    for (unsigned k = 0; k < nv; ++k) {
+        const SkinnedMesh::Vertex& sv = mesh->Vertices()[k];
+        gv[k].pos = XMFLOAT3(sv.px, sv.py, sv.pz);
+        gv[k].nrm = XMFLOAT3(sv.nx, sv.ny, sv.nz);
+        gv[k].uv  = XMFLOAT2(sv.u, sv.v);
+        gv[k].tan = tan[k];
+        gv[k].bit = bit[k];
+        memcpy(gv[k].bone, sv.boneIdx, sizeof(gv[k].bone));
+        memcpy(gv[k].weight, sv.boneWeight, sizeof(gv[k].weight));
+    }
+    D3D11_SUBRESOURCE_DATA vbInit{ gv.data(), 0, 0 };
+    D3D11_BUFFER_DESC vbd{};
+    vbd.ByteWidth = (UINT)(nv * sizeof(GpuVertex));
+    vbd.Usage = D3D11_USAGE_IMMUTABLE; vbd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    if (FAILED(device_->CreateBuffer(&vbd, &vbInit, &a.vb))) return 0;
+
     assets_.push_back(a);
     return (unsigned)assets_.size() - 1u;
+}
+
+//! Upload the pose and bind everything the vertex stage needs.
+bool SkinnedRenderer::BindGeometry(const Asset& a, const std::vector<XMFLOAT4X4>& palette,
+                                   const XMMATRIX& model, const XMMATRIX& viewProj)
+{
+    const size_t bones = a.mesh->BoneCount();
+    if (bones > (size_t)SkinnedMesh::MAX_BONES) return false;
+    D3D11_MAPPED_SUBRESOURCE mp{};
+    if (FAILED(context_->Map(cbSkin_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return false;
+    CBSkin* cb = (CBSkin*)mp.pData;
+    XMStoreFloat4x4(&cb->viewProj, XMMatrixTranspose(viewProj));
+    XMStoreFloat4x4(&cb->toWorld, XMMatrixTranspose(a.mesh->Fit() * model));
+    cb->params = XMFLOAT4(debugColorByBone_ ? 1.0f : 0.0f, (float)bones, 0.0f, 0.0f);
+    const bool palOk = palette.size() >= bones;
+    for (size_t i = 0; i < (std::max)(bones, (size_t)1); ++i)
+        XMStoreFloat4x4(&cb->bones[i], (palOk && i < bones) ? XMMatrixTranspose(XMLoadFloat4x4(&palette[i])) : XMMatrixIdentity());
+    context_->Unmap(cbSkin_.Get(), 0);
+
+    context_->RSSetState(rs_.Get());
+    context_->IASetInputLayout(layout_.Get());
+    context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    const UINT stride = (UINT)sizeof(GpuVertex), offset = 0;
+    context_->IASetVertexBuffers(0, 1, a.vb.GetAddressOf(), &stride, &offset);
+    context_->IASetIndexBuffer(a.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+    context_->VSSetShader(vs_.Get(), nullptr, 0);
+    context_->VSSetConstantBuffers(0, 1, cbSkin_.GetAddressOf());
+    return true;
 }
 
 void SkinnedRenderer::Draw(unsigned handle, const std::vector<XMFLOAT4X4>& palette,
@@ -338,17 +349,10 @@ void SkinnedRenderer::Draw(unsigned handle, const std::vector<XMFLOAT4X4>& palet
 {
     if (!ready_ || handle == 0 || handle >= assets_.size()) return;
     Asset& a = assets_[handle];
-    SkinnedMesh* mesh = a.mesh;
-    const unsigned nv = mesh->VertexCount();
-    if (nv == 0) return;
-
-    const XMMATRIX fit = mesh->Fit();
-    const XMMATRIX viewProj = view * proj;
-    const bool palOk = (palette.size() >= (size_t)mesh->BoneCount());
 
     // constant buffer: fixed light + per-draw base color + E4-C texture flags
     CBData cb{};
-    XMStoreFloat4(&cb.lightDir, XMVector3Normalize(XMVectorSet(0.3f, -1.0f, -0.6f, 0.0f)));
+    XMStoreFloat4(&cb.lightDir, PbrShading::LightToDir());
     cb.baseColor = baseColor;
     cb.texFlags  = XMFLOAT4(baseSrv ? 1.0f : 0.0f, emissiveSrv ? 1.0f : 0.0f, 0.0f, 0.0f);
     D3D11_MAPPED_SUBRESOURCE mp{};
@@ -357,52 +361,8 @@ void SkinnedRenderer::Draw(unsigned handle, const std::vector<XMFLOAT4X4>& palet
         context_->Unmap(cbuffer_.Get(), 0);
     }
 
-    // rebuild CPU-skinned clip-space vertices for this pose
-    if (SUCCEEDED(context_->Map(a.vb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) {
-        ClipVertex* dst = (ClipVertex*)mp.pData;
-        const std::vector<SkinnedMesh::Vertex>& verts = mesh->Vertices();
-        const unsigned nb = mesh->BoneCount();
-        for (unsigned k = 0; k < nv; ++k) {
-            const SkinnedMesh::Vertex& sv = verts[k];
-            XMMATRIX M = XMMatrixIdentity();
-            if (palOk) {
-                M = XMLoadFloat4x4(&palette[sv.boneIdx[0]]) * sv.boneWeight[0]
-                  + XMLoadFloat4x4(&palette[sv.boneIdx[1]]) * sv.boneWeight[1]
-                  + XMLoadFloat4x4(&palette[sv.boneIdx[2]]) * sv.boneWeight[2]
-                  + XMLoadFloat4x4(&palette[sv.boneIdx[3]]) * sv.boneWeight[3];
-            }
-            // fixed chain: raw -> palette -> fit -> model -> clip
-            XMVECTOR p = XMVectorSet(sv.px, sv.py, sv.pz, 1.0f);
-            p = XMVector3Transform(p, M);
-            p = XMVector3Transform(p, fit);
-            p = XMVector3Transform(p, model);
-            // CRITICAL: perspective must go through XMVector4Transform (clip.w = z_view)
-            XMStoreFloat4(&dst[k].clip, XMVector4Transform(p, viewProj));
-            XMVECTOR n = XMVectorSet(sv.nx, sv.ny, sv.nz, 0.0f);
-            n = XMVector3Transform(n, fit);
-            n = XMVector3Transform(n, model);
-            XMStoreFloat3(&dst[k].nrm, XMVector3Normalize(n));
-            dst[k].uv = XMFLOAT2(sv.u, sv.v);    // E4-C (0,0 when mesh has no UV)
-            XMFLOAT4 cc(1.0f, 1.0f, 1.0f, 1.0f);
-            if (debugColorByBone_) {   // top-bone hue coding: shows skinning regions
-                float hh = (float)sv.boneIdx[0] / (float)(nb > 0 ? nb : 1) * 6.2831853f;
-                cc.x = 0.45f + 0.45f * cosf(hh);
-                cc.y = 0.45f + 0.45f * cosf(hh + 2.0943951f);
-                cc.z = 0.45f + 0.45f * cosf(hh + 4.1887902f);
-            }
-            dst[k].col = cc;
-        }
-        context_->Unmap(a.vb.Get(), 0);
-    }
-
-    context_->RSSetState(rs_.Get());
+    if (!BindGeometry(a, palette, model, view * proj)) return;
     context_->OMSetDepthStencilState((depthWrite ? ds_ : dsNoWrite_).Get(), 0);
-    context_->IASetInputLayout(layout_.Get());
-    context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    UINT stride = (UINT)sizeof(ClipVertex), offset = 0;
-    context_->IASetVertexBuffers(0, 1, a.vb.GetAddressOf(), &stride, &offset);
-    context_->IASetIndexBuffer(a.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
-    context_->VSSetShader(vs_.Get(), nullptr, 0);
     context_->PSSetShader(ps_.Get(), nullptr, 0);
     context_->PSSetConstantBuffers(0, 1, cbuffer_.GetAddressOf());
     // E4-C texture binds (flag-gated sampling; null SRVs never dereferenced).
@@ -426,24 +386,13 @@ void SkinnedRenderer::DrawPbr(unsigned handle, const std::vector<XMFLOAT4X4>& pa
 {
     if (!ready_ || psPbr_ == nullptr || handle == 0 || handle >= assets_.size()) return;
     Asset& a = assets_[handle];
-    SkinnedMesh* mesh = a.mesh;
-    const unsigned nv = mesh->VertexCount();
-    if (nv == 0) return;
 
-    const XMMATRIX fit = mesh->Fit();
-    const XMMATRIX viewProj = view * proj;
-    const bool palOk = (palette.size() >= (size_t)mesh->BoneCount());
-    const bool hasTbn = !a.tan.empty() && a.tan.size() == nv;
-
-    // Phase3 light direction matches GameRender::DrawPbr exactly so the
-    // static<->skinned PBR comparison is fair (skinned Lambert keeps its
-    // historical (0.3,-1,-0.6) light untouched for A/B).
     CBData cb{};
-    XMStoreFloat4(&cb.lightDir, XMVector3Normalize(XMVectorSet(0.35f, -1.0f, -0.4f, 0.0f)));
+    XMStoreFloat4(&cb.lightDir, PbrShading::LightToDir());
     cb.baseColor = baseColor;
     cb.texFlags  = XMFLOAT4(baseSrv ? 1.0f : 0.0f, emissiveSrv ? 1.0f : 0.0f,
-                            (roughSrv != nullptr && metalSrv != nullptr) ? 1.0f : 0.0f,
-                            (normalSrv != nullptr && hasTbn) ? 1.0f : 0.0f);
+                            (roughSrv ? 1.0f : 0.0f) + (metalSrv ? 2.0f : 0.0f),
+                            (normalSrv != nullptr) ? 1.0f : 0.0f);
     XMStoreFloat4(&cb.eyePos, XMVectorSet(eyePos.x, eyePos.y, eyePos.z, 0.0f));
     cb.material = XMFLOAT4(rough, metal, ambient, lightIntensity);
     D3D11_MAPPED_SUBRESOURCE mp{};
@@ -452,70 +401,13 @@ void SkinnedRenderer::DrawPbr(unsigned handle, const std::vector<XMFLOAT4X4>& pa
         context_->Unmap(cbuffer_.Get(), 0);
     }
 
-    // Rebuild CPU-skinned vertices. Unlike the Lambert path (historical
-    // approximation: normals never see the palette rotation), PBR normals AND
-    // the tangent frame are rotated by the blended bone matrix M - specular
-    // shading needs the true skinned orientation. Chain unchanged:
-    //   raw * palette(M) * fit * model   (then clip = *viewProj)
-    if (SUCCEEDED(context_->Map(a.vb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) {
-        ClipVertex* dst = (ClipVertex*)mp.pData;
-        const std::vector<SkinnedMesh::Vertex>& verts = mesh->Vertices();
-        for (unsigned k = 0; k < nv; ++k) {
-            const SkinnedMesh::Vertex& sv = verts[k];
-            XMMATRIX M = XMMatrixIdentity();
-            if (palOk) {
-                M = XMLoadFloat4x4(&palette[sv.boneIdx[0]]) * sv.boneWeight[0]
-                  + XMLoadFloat4x4(&palette[sv.boneIdx[1]]) * sv.boneWeight[1]
-                  + XMLoadFloat4x4(&palette[sv.boneIdx[2]]) * sv.boneWeight[2]
-                  + XMLoadFloat4x4(&palette[sv.boneIdx[3]]) * sv.boneWeight[3];
-            }
-            XMVECTOR p = XMVectorSet(sv.px, sv.py, sv.pz, 1.0f);
-            p = XMVector3Transform(p, M);
-            XMVECTOR wp = XMVector3Transform(p, fit);   // world (before view)
-            wp = XMVector3Transform(wp, model);
-            // CRITICAL: perspective must go through XMVector4Transform (clip.w = z_view)
-            XMStoreFloat4(&dst[k].clip, XMVector4Transform(wp, viewProj));
-            XMStoreFloat3(&dst[k].wpos, wp);
-            XMVECTOR n = XMVectorSet(sv.nx, sv.ny, sv.nz, 0.0f);
-            n = XMVector3Transform(n, M);
-            n = XMVector3Transform(n, fit);
-            n = XMVector3Transform(n, model);
-            XMStoreFloat3(&dst[k].nrm, XMVector3Normalize(n));
-            if (hasTbn) {
-                XMVECTOR t = XMVectorSet(a.tan[k].x, a.tan[k].y, a.tan[k].z, 0.0f);
-                XMVECTOR b = XMVectorSet(a.bit[k].x, a.bit[k].y, a.bit[k].z, 0.0f);
-                t = XMVector3Transform(t, M);
-                t = XMVector3Transform(t, fit);
-                t = XMVector3Transform(t, model);
-                b = XMVector3Transform(b, M);
-                b = XMVector3Transform(b, fit);
-                b = XMVector3Transform(b, model);
-                XMStoreFloat3(&dst[k].tan, XMVector3Normalize(t));
-                XMStoreFloat3(&dst[k].bit, XMVector3Normalize(b));
-            }
-            else {
-                dst[k].tan = XMFLOAT3(0.0f, 0.0f, 0.0f);
-                dst[k].bit = XMFLOAT3(0.0f, 0.0f, 0.0f);
-            }
-            dst[k].uv = XMFLOAT2(sv.u, sv.v);
-            dst[k].col = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
-        }
-        context_->Unmap(a.vb.Get(), 0);
-    }
-
-    context_->RSSetState(rs_.Get());
+    if (!BindGeometry(a, palette, model, view * proj)) return;
     context_->OMSetDepthStencilState((depthWrite ? ds_ : dsNoWrite_).Get(), 0);
-    context_->IASetInputLayout(layoutPbr_.Get());
-    context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    UINT stride = (UINT)sizeof(ClipVertex), offset = 0;
-    context_->IASetVertexBuffers(0, 1, a.vb.GetAddressOf(), &stride, &offset);
-    context_->IASetIndexBuffer(a.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
-    context_->VSSetShader(vsPbr_.Get(), nullptr, 0);
     context_->PSSetShader(psPbr_.Get(), nullptr, 0);
     context_->PSSetConstantBuffers(0, 1, cbuffer_.GetAddressOf());
     // E4 night30: t5 = shadow map (flag-gated, never sampled when flag off).
     ID3D11ShaderResourceView* srvs[6] = { baseSrv, emissiveSrv, roughSrv, metalSrv,
-                                          hasTbn ? normalSrv : nullptr, shadowSrv };
+                                          normalSrv, shadowSrv };
     context_->PSSetShaderResources(0, 6, srvs);
     context_->PSSetSamplers(0, 1, sampler_.GetAddressOf());
     ID3D11SamplerState* smp1 = shadowCmp;
@@ -533,59 +425,14 @@ void SkinnedRenderer::DrawPbr(unsigned handle, const std::vector<XMFLOAT4X4>& pa
     context_->DrawIndexed(a.indexCount, 0, 0);
 }
 
-// E4 night30: depth-only skinned draw. Same chain and palette as the color
-// pass (so the cast follows the animation), only position is computed. The
-// VB is rebuilt for this draw; the color pass re-skins it afterwards exactly
-// as before.
+// Depth-only draw with the same pose as the color pass, so the cast shadow
+// follows the animation.
 void SkinnedRenderer::DrawDepth(unsigned handle, const std::vector<XMFLOAT4X4>& palette,
                                 const XMMATRIX& model, const XMMATRIX& lightViewProj)
 {
-    if (!ready_ || vsDepth_ == nullptr || handle == 0 || handle >= assets_.size()) return;
-    Asset& a = assets_[handle];
-    SkinnedMesh* mesh = a.mesh;
-    const unsigned nv = mesh->VertexCount();
-    if (nv == 0) return;
-
-    const XMMATRIX fit = mesh->Fit();
-    const XMMATRIX lightVP = lightViewProj;
-    const bool palOk = (palette.size() >= (size_t)mesh->BoneCount());
-
-    D3D11_MAPPED_SUBRESOURCE mp{};
-    if (FAILED(context_->Map(a.vb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
-    ClipVertex* dst = (ClipVertex*)mp.pData;
-    const std::vector<SkinnedMesh::Vertex>& verts = mesh->Vertices();
-    for (unsigned k = 0; k < nv; ++k) {
-        const SkinnedMesh::Vertex& sv = verts[k];
-        XMMATRIX M = XMMatrixIdentity();
-        if (palOk) {
-            M = XMLoadFloat4x4(&palette[sv.boneIdx[0]]) * sv.boneWeight[0]
-              + XMLoadFloat4x4(&palette[sv.boneIdx[1]]) * sv.boneWeight[1]
-              + XMLoadFloat4x4(&palette[sv.boneIdx[2]]) * sv.boneWeight[2]
-              + XMLoadFloat4x4(&palette[sv.boneIdx[3]]) * sv.boneWeight[3];
-        }
-        XMVECTOR p = XMVectorSet(sv.px, sv.py, sv.pz, 1.0f);
-        p = XMVector3Transform(p, M);
-        p = XMVector3Transform(p, fit);
-        p = XMVector3Transform(p, model);
-        // CRITICAL: light-space clip must go through XMVector4Transform (w).
-        XMStoreFloat4(&dst[k].clip, XMVector4Transform(p, lightVP));
-        // Remaining fields unread by the depth pair; write zeros for safety.
-        dst[k].nrm = XMFLOAT3(0.0f, 0.0f, 0.0f);
-        dst[k].col = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
-        dst[k].uv = XMFLOAT2(0.0f, 0.0f);
-        dst[k].wpos = XMFLOAT3(0.0f, 0.0f, 0.0f);
-        dst[k].tan = XMFLOAT3(0.0f, 0.0f, 0.0f);
-        dst[k].bit = XMFLOAT3(0.0f, 0.0f, 0.0f);
-    }
-    context_->Unmap(a.vb.Get(), 0);
-
-    context_->RSSetState(rs_.Get());
-    context_->IASetInputLayout(layoutDepth_.Get());
-    context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    UINT stride = (UINT)sizeof(ClipVertex), offset = 0;
-    context_->IASetVertexBuffers(0, 1, a.vb.GetAddressOf(), &stride, &offset);
-    context_->IASetIndexBuffer(a.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
-    context_->VSSetShader(vsDepth_.Get(), nullptr, 0);
+    if (!ready_ || psDepth_ == nullptr || handle == 0 || handle >= assets_.size()) return;
+    const Asset& a = assets_[handle];
+    if (!BindGeometry(a, palette, model, lightViewProj)) return;
     context_->PSSetShader(psDepth_.Get(), nullptr, 0);
     context_->DrawIndexed(a.indexCount, 0, 0);
 }

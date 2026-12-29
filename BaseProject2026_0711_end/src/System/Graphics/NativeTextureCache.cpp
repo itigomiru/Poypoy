@@ -18,6 +18,7 @@
 #include <string>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #include <algorithm>
 
 using Microsoft::WRL::ComPtr;
@@ -81,6 +82,7 @@ std::string cacheKey(const std::string& path)
 }
 
 std::unordered_map<std::string, ComPtr<ID3D11ShaderResourceView>> g_cache;
+std::unordered_map<std::string, ComPtr<ID3D11ShaderResourceView>> g_byContent;
 
 //! @brief ASCII/ACP path -> wide for GDI+.
 std::wstring toWide(const std::string& s)
@@ -118,8 +120,11 @@ bool fileExists(const std::string& path)
 
 }    // namespace
 
-ID3D11ShaderResourceView* Load(const std::string& pathUtf8)
+ID3D11ShaderResourceView* Load(const std::string& pathUtf8, bool srgb)
 {
+    // The old blit neither tonemaps nor gamma-encodes: keep raw values for it.
+    static const bool s_raw = wcsstr(GetCommandLineW(), L"--no-native-tonemap") != nullptr;
+    srgb = srgb && !s_raw;
     g_lastError.clear();
     if(pathUtf8.empty()) {
         g_lastError = "empty path";
@@ -130,7 +135,7 @@ ID3D11ShaderResourceView* Load(const std::string& pathUtf8)
         return nullptr;
     }
 
-    std::string key = cacheKey(pathUtf8);
+    std::string key = cacheKey(pathUtf8) + (srgb ? "|srgb" : "|lin");
     auto it = g_cache.find(key);
     if(it != g_cache.end())
         return it->second.Get();
@@ -144,36 +149,52 @@ ID3D11ShaderResourceView* Load(const std::string& pathUtf8)
         return nullptr;
     }
 
+    // Identical images are shipped next to several models (.fbm folders): share
+    // one GPU texture per distinct content.
+    unsigned long long hash = 1469598103934665603ull;
+    for(size_t i = 0; i + 8 <= rgba.size(); i += 8) {
+        unsigned long long q;
+        memcpy(&q, rgba.data() + i, 8);
+        hash = (hash ^ q) * 1099511628211ull;
+        hash ^= hash >> 32;
+    }
+    const std::string content = std::to_string(hash) + "_" + std::to_string(w) + "x" + std::to_string(h) + (srgb ? "s" : "l");
+    auto same = g_byContent.find(content);
+    if(same != g_byContent.end()) {
+        texLog("load SHARED %s\n", pathUtf8.c_str());
+        g_cache[key] = same->second;
+        return same->second.Get();
+    }
+
+    // Color maps are sRGB (the sampler returns linear), data maps are linear.
+    // Full mip chain, generated on the GPU.
     D3D11_TEXTURE2D_DESC td{};
     td.Width          = w;
     td.Height         = h;
-    td.MipLevels      = 1;
+    td.MipLevels      = 0;
     td.ArraySize      = 1;
-    td.Format         = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.Format         = srgb ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
     td.SampleDesc.Count = 1;
     td.Usage          = D3D11_USAGE_DEFAULT;
-    td.BindFlags      = D3D11_BIND_SHADER_RESOURCE;
+    td.BindFlags      = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+    td.MiscFlags      = D3D11_RESOURCE_MISC_GENERATE_MIPS;
     ComPtr<ID3D11Texture2D> tex;
-    D3D11_SUBRESOURCE_DATA sd{ rgba.data(), (unsigned)(w * 4), 0 };
-    if(FAILED(g_dev->CreateTexture2D(&td, &sd, &tex))) {
+    if(g_ctx == nullptr || FAILED(g_dev->CreateTexture2D(&td, nullptr, &tex))) {
         g_lastError = "CreateTexture2D failed: " + pathUtf8;
         texLog("load FAIL %s err=%s\n", pathUtf8.c_str(), g_lastError.c_str());
         g_cache[key] = nullptr;
         return nullptr;
     }
-
-    D3D11_SHADER_RESOURCE_VIEW_DESC svd{};
-    svd.Format                    = DXGI_FORMAT_R8G8B8A8_UNORM;
-    svd.ViewDimension             = D3D11_SRV_DIMENSION_TEXTURE2D;
-    svd.Texture2D.MipLevels       = 1;
-    svd.Texture2D.MostDetailedMip = 0;
     ComPtr<ID3D11ShaderResourceView> srv;
-    if(FAILED(g_dev->CreateShaderResourceView(tex.Get(), &svd, &srv))) {
+    if(FAILED(g_dev->CreateShaderResourceView(tex.Get(), nullptr, &srv))) {
         g_lastError = "CreateShaderResourceView failed: " + pathUtf8;
         texLog("load FAIL %s err=%s\n", pathUtf8.c_str(), g_lastError.c_str());
         g_cache[key] = nullptr;
         return nullptr;
     }
+    g_ctx->UpdateSubresource(tex.Get(), 0, nullptr, rgba.data(), w * 4, 0);
+    g_ctx->GenerateMips(srv.Get());
+    g_byContent[content] = srv;
 
     texLog("load OK %s (%ux%u RGBA8 straight-alpha)\n", pathUtf8.c_str(), w, h);
     g_cache[key] = srv;
@@ -191,7 +212,7 @@ ID3D11SamplerState* LinearWrap()
     sd.AddressU       = D3D11_TEXTURE_ADDRESS_WRAP;
     sd.AddressV       = D3D11_TEXTURE_ADDRESS_WRAP;
     sd.AddressW       = D3D11_TEXTURE_ADDRESS_WRAP;
-    sd.MaxLOD         = 0.0f;    // single-mip textures
+    sd.MaxLOD         = D3D11_FLOAT32_MAX;
     if(FAILED(g_dev->CreateSamplerState(&sd, &g_sampler))) {
         g_lastError = "CreateSamplerState failed";
         texLog("sampler FAIL %s\n", g_lastError.c_str());
@@ -200,54 +221,51 @@ ID3D11SamplerState* LinearWrap()
     return g_sampler.Get();
 }
 
-MaterialTextures LoadFromMaterial(const std::string& fbxPath)
+MaterialTextures LoadFromMaterial(const std::string& fbxPath, unsigned materialIndex)
 {
     MaterialTextures mt;
     Assimp::Importer im;
     const aiScene* s = im.ReadFile(fbxPath.c_str(), aiProcess_ValidateDataStructure);
-    if(s == nullptr || s->mNumMaterials == 0) {
+    if(s == nullptr || materialIndex >= s->mNumMaterials) {
         texLog("material textures %s: no material (err=%s)\n",
                fbxPath.c_str(), s ? "no mats" : im.GetErrorString());
         return mt;
     }
-    if(s->mNumMaterials > 1)
-        texLog("material textures %s: %u materials, using #0 only\n",
-               fbxPath.c_str(), s->mNumMaterials);
 
     aiString p;
-    if(s->mMaterials[0]->Get(AI_MATKEY_TEXTURE(aiTextureType_DIFFUSE, 0), p) == AI_SUCCESS)
+    if(s->mMaterials[materialIndex]->Get(AI_MATKEY_TEXTURE(aiTextureType_DIFFUSE, 0), p) == AI_SUCCESS)
         mt.diffuseKey = std::string(p.C_Str());
-    if(s->mMaterials[0]->Get(AI_MATKEY_TEXTURE(aiTextureType_EMISSIVE, 0), p) == AI_SUCCESS)
+    if(s->mMaterials[materialIndex]->Get(AI_MATKEY_TEXTURE(aiTextureType_EMISSIVE, 0), p) == AI_SUCCESS)
         mt.emissiveKey = std::string(p.C_Str());
     // E4 Phase2 (PBR): roughness/metalness maps + scalar factors. This assimp
     // exposes roughness as aiTextureType_DIFFUSE_ROUGHNESS and metalness as
     // aiTextureType_METALNESS (PBR-standard slots). Absent keys/factors are left
     // unset so callers apply their own defaults (never assimp's implicit values).
-    if(s->mMaterials[0]->Get(AI_MATKEY_TEXTURE(aiTextureType_DIFFUSE_ROUGHNESS, 0), p) == AI_SUCCESS)
+    if(s->mMaterials[materialIndex]->Get(AI_MATKEY_TEXTURE(aiTextureType_DIFFUSE_ROUGHNESS, 0), p) == AI_SUCCESS)
         mt.roughnessKey = std::string(p.C_Str());
-    if(s->mMaterials[0]->Get(AI_MATKEY_TEXTURE(aiTextureType_METALNESS, 0), p) == AI_SUCCESS)
+    if(s->mMaterials[materialIndex]->Get(AI_MATKEY_TEXTURE(aiTextureType_METALNESS, 0), p) == AI_SUCCESS)
         mt.metallicKey = std::string(p.C_Str());
     // E4 night26: tangent-space normal map. The FBX "NormalMap" layer lands on
     // aiTextureType_NORMALS; a "Height"/"Bump" layer lands on aiTextureType_HEIGHT.
     // Prefer NORMALS and fall back to HEIGHT so the same asset is found either way.
-    if(s->mMaterials[0]->Get(AI_MATKEY_TEXTURE(aiTextureType_NORMALS, 0), p) == AI_SUCCESS) {
+    if(s->mMaterials[materialIndex]->Get(AI_MATKEY_TEXTURE(aiTextureType_NORMALS, 0), p) == AI_SUCCESS) {
         mt.normalKey = std::string(p.C_Str());
-    } else if(s->mMaterials[0]->Get(AI_MATKEY_TEXTURE(aiTextureType_HEIGHT, 0), p) == AI_SUCCESS) {
+    } else if(s->mMaterials[materialIndex]->Get(AI_MATKEY_TEXTURE(aiTextureType_HEIGHT, 0), p) == AI_SUCCESS) {
         mt.normalKey = std::string(p.C_Str());
     }
     float f = 0.0f;
-    if(s->mMaterials[0]->Get(AI_MATKEY_METALLIC_FACTOR, f) == AI_SUCCESS) {
+    if(s->mMaterials[materialIndex]->Get(AI_MATKEY_METALLIC_FACTOR, f) == AI_SUCCESS) {
         mt.hasMetallicFactor = true;
         mt.metallicFactor    = (std::min)(1.0f, (std::max)(0.0f, f));
     }
-    if(s->mMaterials[0]->Get(AI_MATKEY_ROUGHNESS_FACTOR, f) == AI_SUCCESS) {
+    if(s->mMaterials[materialIndex]->Get(AI_MATKEY_ROUGHNESS_FACTOR, f) == AI_SUCCESS) {
         mt.hasRoughnessFactor = true;
         mt.roughnessFactor    = (std::min)(1.0f, (std::max)(0.0f, f));
     }
     // E4 night28 (transparent queue): material #0 opacity scalar. The skinned
     // path consumes this directly; the static path keeps its own verified read
     // (same key, same material #0) to preserve the existing mat-log order.
-    if(s->mMaterials[0]->Get(AI_MATKEY_OPACITY, f) == AI_SUCCESS) {
+    if(s->mMaterials[materialIndex]->Get(AI_MATKEY_OPACITY, f) == AI_SUCCESS) {
         mt.hasOpacityFactor = true;
         mt.opacity          = (std::min)(1.0f, (std::max)(0.0f, f));
     }
@@ -261,7 +279,7 @@ MaterialTextures LoadFromMaterial(const std::string& fbxPath)
     const std::string dir  = fileDir(fbxPath);
     const std::string base = fileBase(fbxPath);
 
-    auto resolve = [&](const std::string& key) -> ID3D11ShaderResourceView* {
+    auto resolve = [&](const std::string& key, bool srgb) -> ID3D11ShaderResourceView* {
         if(key.empty() || key[0] == '*') {
             if(!key.empty())
                 texLog("texture %s key '%s' is EMBEDDED -> not supported, no substitution\n",
@@ -282,14 +300,14 @@ MaterialTextures LoadFromMaterial(const std::string& fbxPath)
                 }
             }
         }
-        return Load(cand);
+        return Load(cand, srgb);
     };
 
-    mt.diffuseSrv   = resolve(mt.diffuseKey);
-    mt.emissiveSrv  = resolve(mt.emissiveKey);
-    mt.roughnessSrv = resolve(mt.roughnessKey);
-    mt.metallicSrv  = resolve(mt.metallicKey);
-    mt.normalSrv    = resolve(mt.normalKey);   // E4 night26: tangent-space normal map
+    mt.diffuseSrv   = resolve(mt.diffuseKey, true);
+    mt.emissiveSrv  = resolve(mt.emissiveKey, true);
+    mt.roughnessSrv = resolve(mt.roughnessKey, false);
+    mt.metallicSrv  = resolve(mt.metallicKey, false);
+    mt.normalSrv    = resolve(mt.normalKey, false);   // E4 night26: tangent-space normal map
     return mt;
 }
 

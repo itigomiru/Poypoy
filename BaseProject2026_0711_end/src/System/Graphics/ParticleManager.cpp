@@ -41,7 +41,140 @@ ParticleConfig NativePresetFor(const std::string& path)
     std::string l = path;
     for(char& ch : l) { ch = (char)std::tolower((unsigned char)ch); }
 
-    if(l.find("hanabi") != std::string::npos || l.find("explos") != std::string::npos ||
+    if(l.find("fireorb") != std::string::npos) {
+        // looping flame wrapped around an orb (sizes are for an orb of radius 1;
+        // Play() scale = orb radius). Runs until stopped.
+        c.speedMin = 0.2f;  c.speedMax = 0.9f;
+        c.lifetimeMin = 0.25f; c.lifetimeMax = 0.60f;
+        c.size = 1.5f;
+        c.color    = DirectX::XMFLOAT3(1.50f, 0.85f, 0.30f);
+        c.colorEnd = DirectX::XMFLOAT3(1.00f, 0.20f, 0.03f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.cover      = 0.60f;
+        c.spread       = 0.50f;
+        c.rise         = 4.0f;
+        c.rate         = 90.0f;
+        c.initialBurst = 0;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("magicdust") != std::string::npos) {
+        // fine pale powder drifting up from a magic circle (unit: circle radius).
+        // Runs until stopped.
+        c.speedMin = 0.05f; c.speedMax = 0.35f;
+        c.lifetimeMin = 0.45f; c.lifetimeMax = 0.95f;
+        c.size = 0.13f;
+        c.endSize = 0.30f;
+        c.color    = DirectX::XMFLOAT3(0.62f, 0.67f, 0.82f);
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.cover      = 0.25f;
+        c.disc         = 0.90f;
+        c.spread       = 0.03f;
+        c.rise         = 1.6f;
+        c.rate         = 240.0f;
+        c.initialBurst = 0;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("fireshell") != std::string::npos) {
+        // looping flames licking the surface of a solid ball (unit: ball radius).
+        // Kept sparse so the ball itself stays readable.
+        c.speedMin = 0.1f;  c.speedMax = 0.5f;
+        c.lifetimeMin = 0.25f; c.lifetimeMax = 0.60f;
+        c.size = 0.90f;
+        c.color    = DirectX::XMFLOAT3(1.45f, 0.75f, 0.22f);
+        c.colorEnd = DirectX::XMFLOAT3(0.90f, 0.12f, 0.02f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.cover      = 0.60f;
+        c.spread       = 0.10f;
+        c.shell        = 1.0f;
+        c.rise         = 4.0f;
+        c.rate         = 150.0f;
+        c.initialBurst = 0;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("blastsmoke") != std::string::npos) {
+        // big soft puffs left behind by a blast (unit: blast radius)
+        c.speedMin = 0.8f;  c.speedMax = 4.0f;
+        c.drag     = 5.0f;
+        c.lifetimeMin = 0.80f; c.lifetimeMax = 1.60f;
+        c.size    = 0.80f;
+        c.endSize = 1.70f;
+        c.color    = DirectX::XMFLOAT3(0.44f, 0.41f, 0.40f);
+        c.colorEnd = DirectX::XMFLOAT3(0.55f, 0.54f, 0.54f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.colorVary  = 0.30f;
+        c.cover      = 0.60f;
+        c.groundFade = 0.30f;
+        c.spread       = 0.05f;
+        c.rise         = 1.8f;
+        c.rate         = 0.0f;
+        c.initialBurst = 60;
+        c.emitDuration = 0.05f;
+    }
+    else if(l.find("hitstars") != std::string::npos) {
+        // little stars popping out of someone who lands on their backside
+        // (unit: how far the stars fly)
+        c.speedMin = 2.2f;  c.speedMax = 3.2f;
+        c.drag     = 3.0f;
+        c.lifetimeMin = 0.60f; c.lifetimeMax = 0.95f;
+        c.size    = 0.62f;
+        c.endSize = 0.60f;
+        c.color    = DirectX::XMFLOAT3(1.00f, 0.88f, 0.20f);
+        c.star       = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.rise         = 1.6f;
+        c.rate         = 0.0f;
+        c.initialBurst = 9;
+        c.emitDuration = 0.05f;
+    }
+    else if(l.find("landdust") != std::string::npos) {
+        // low ring of dust kicked up when a body hits the ground (unit: ring radius)
+        c.speedMin = 3.0f;  c.speedMax = 7.0f;
+        c.drag     = 5.0f;
+        c.lifetimeMin = 0.30f; c.lifetimeMax = 0.75f;
+        c.size    = 0.42f;
+        c.endSize = 1.80f;
+        c.color    = DirectX::XMFLOAT3(0.95f, 0.93f, 0.90f);
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.colorVary  = 0.25f;
+        c.cover      = 0.70f;
+        c.groundFade = 0.05f;
+        c.disc         = 0.40f;
+        c.rise         = 0.5f;
+        c.rate         = 0.0f;
+        c.initialBurst = 30;
+        c.emitDuration = 0.05f;
+    }
+    else if(l.find("fireblast") != std::string::npos) {
+        // one-shot fireball that swells to the blast range (unit: blast radius):
+        // travel = speed / drag, so the fastest flames stop at about 1.0.
+        c.speedMin = 1.0f;  c.speedMax = 5.5f;
+        c.drag     = 6.0f;
+        c.lifetimeMin = 0.40f; c.lifetimeMax = 0.90f;
+        c.size = 0.62f;
+        c.color    = DirectX::XMFLOAT3(1.60f, 0.95f, 0.35f);
+        c.colorEnd = DirectX::XMFLOAT3(0.60f, 0.16f, 0.06f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.colorVary  = 0.65f;
+        c.cover      = 0.90f;
+        c.groundFade = 0.20f;
+        c.spread       = 0.05f;
+        c.rise         = 0.5f;
+        c.rate         = 0.0f;
+        c.initialBurst = 320;
+        c.emitDuration = 0.05f;
+    }
+    else if(l.find("hanabi") != std::string::npos || l.find("explos") != std::string::npos ||
        l.find("bomb") != std::string::npos || l.find("crash") != std::string::npos) {
         // firework / explosion burst: bright warm core, short fast plume, gravity down
         c.speedMin = 2.5f;  c.speedMax = 6.5f;
@@ -161,6 +294,15 @@ int ParticleManager::Play(int handle, double x, double y, double z, double scale
     float s = (float)scale;
     if(s <= 0.0f) { s = 1.0f; }
     cfg.size *= s;
+    if(cfg.scaleShape) {
+        cfg.speedMin *= s;
+        cfg.speedMax *= s;
+        cfg.spread   *= s;
+        cfg.rise     *= s;
+        cfg.shell    *= s;
+        cfg.disc     *= s;
+        cfg.groundFade *= s;
+    }
 
     DirectX::XMFLOAT3 pos((float)x, (float)y, (float)z);
     int emitterId = m_sys.AddEmitter(cfg, pos, cfg.rate);
@@ -181,6 +323,13 @@ void ParticleManager::SetPos(int instanceId, double x, double y, double z)
     auto it = m_instToEmitter.find(instanceId);
     if(it == m_instToEmitter.end()) { return; }
     m_sys.SetEmitterPos(it->second.first, DirectX::XMFLOAT3((float)x, (float)y, (float)z));
+}
+
+void ParticleManager::SetAxis(int instanceId, const DirectX::XMFLOAT3& axis)
+{
+    auto it = m_instToEmitter.find(instanceId);
+    if(it == m_instToEmitter.end()) { return; }
+    m_sys.SetEmitterAxis(it->second.first, axis);
 }
 
 void ParticleManager::SetScale(int instanceId, double x, double y, double z) { (void)instanceId; (void)x; (void)y; (void)z; }

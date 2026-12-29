@@ -6,6 +6,7 @@
 #include "System/Graphics/AnimationController.h"
 #include "System/Graphics/SkinnedMesh.h"
 
+#include <algorithm>
 #include <cmath>
 
 void AnimationController::SetMesh(const SkinnedMesh* mesh)
@@ -23,6 +24,24 @@ void AnimationController::SetMesh(const SkinnedMesh* mesh)
     blendT_ = 0.0;
     blendDur_ = 0.0;
     blendW_ = 1.0f;
+    layer_ = PoseLayer();
+    layerTarget_ = 0.0f;
+    layerFade_ = 0.0f;
+}
+
+void AnimationController::SetLayer(unsigned clip, double time, const std::vector<unsigned char>& mask, float fadeSec)
+{
+    layer_.clip = clip;
+    layer_.time = time;
+    layer_.mask = mask;
+    layerTarget_ = 1.0f;
+    layerFade_ = fadeSec;
+}
+
+void AnimationController::ClearLayer(float fadeSec)
+{
+    layerTarget_ = 0.0f;
+    layerFade_ = fadeSec;
 }
 
 void AnimationController::SetClip(unsigned index, bool restart)
@@ -123,6 +142,9 @@ void AnimationController::Advance(float dt)
 void AnimationController::Update(float dt)
 {
     Advance(dt);
+    const float step = (layerFade_ > 1e-6f) ? dt / layerFade_ : 1.0f;
+    if (layer_.weight < layerTarget_) layer_.weight = (std::min)(layer_.weight + step, layerTarget_);
+    else                              layer_.weight = (std::max)(layer_.weight - step, layerTarget_);
     RefreshPalette();
 }
 
@@ -130,7 +152,9 @@ void AnimationController::RefreshPalette() const
 {
     if (!mesh_) { palette_.clear(); return; }
     if (blending_)
-        mesh_->BuildPaletteBlend(fromClip_, fromTime_, clip_, time_, blendW_, palette_);
+        mesh_->BuildPaletteBlend(fromClip_, fromTime_, clip_, time_, blendW_, palette_, &layer_);
+    else if (layer_.weight > 0.0f)
+        mesh_->BuildPaletteBlend(clip_, time_, clip_, time_, 1.0f, palette_, &layer_);
     else
         mesh_->BuildPalette(clip_, time_, palette_);
 }

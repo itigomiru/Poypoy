@@ -548,6 +548,28 @@ void SetPlaying(unsigned id, bool playing)
         inst->ctl.Pause();
 }
 
+void HoldPose(unsigned id, const char* name, float time, const std::vector<std::string>& joints, float fade)
+{
+    Instance* inst = lookup(id);
+    if(inst == nullptr)
+        return;
+    auto                       it = inst->asset->clipByName.find(std::string(name));
+    std::vector<unsigned char> mask;
+    if(it == inst->asset->clipByName.end() || !inst->asset->mesh.BuildSubtreeMask(joints, mask)) {
+        if(g_loggedMissingClip.insert("pose:" + std::string(name)).second)
+            slog("HoldPose '%s' ignored (instance %u): unknown clip or joint\n", name, id);
+        return;
+    }
+    inst->ctl.SetLayer(it->second, (double)time, mask, fade);
+}
+
+void ReleasePose(unsigned id, float fade)
+{
+    Instance* inst = lookup(id);
+    if(inst != nullptr)
+        inst->ctl.ClearLayer(fade);
+}
+
 void Update(unsigned id, float dt)
 {
     Instance* inst = lookup(id);

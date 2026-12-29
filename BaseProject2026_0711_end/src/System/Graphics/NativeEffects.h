@@ -8,6 +8,10 @@
 // untouched. E0 sandwich rule preserved (RenderVertex -> own OM -> draw ->
 // RefreshDxLibDirect3DSetting) exactly like NativeModelRegistry / DebugDraw3D.
 
+#include "NativeCircle.h"
+#include "NativeSphere.h"
+#include "NativeWall.h"
+
 #include <DirectXMath.h>
 #include <string>
 
@@ -36,5 +40,22 @@ void Shutdown();
 //! ComponentEffect native seam helpers (no .efk parsing):
 int LoadPreset(const std::string& path);                                    // preset handle
 int Play(int preset_handle, const DirectX::XMFLOAT3& pos, float scale);     // burst instance
+void SetPosition(int instance, const DirectX::XMFLOAT3& pos);               // move a looping instance
+void SetAxis(int instance, const DirectX::XMFLOAT3& axis);                  // turn a looping instance (unit vector, default up)
+void Stop(int instance);                                                    // stop emitting (live particles fade out)
+bool IsPlaying(int instance);                                               // false once stopped, expired or reset by a scene change
+
+//! Draw a translucent sphere this frame only (call every frame while visible).
+void DrawSphere(const SphereLook& look);
+
+//! Draw a flat magic circle this frame only (call every frame while visible).
+void DrawCircle(const CircleLook& look);
+
+//! Draw a round energy wall this frame only (call every frame while visible).
+void DrawWall(const WallLook& look);
+
+//! Start a translucent dome that swells from the center to `radius` and fades,
+//! with a bright ring where it meets the ground (shows a blast range).
+void PlayDome(const DirectX::XMFLOAT3& center, float radius, float ground_y);
 
 }    // namespace NativeEffects

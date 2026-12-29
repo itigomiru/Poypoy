@@ -63,6 +63,13 @@ void SetClip(unsigned id, const char* name, float start_time, float blend_time =
 void SetLoop(unsigned id, bool loop);
 void SetPlaying(unsigned id, bool playing);
 
+//! @brief Hold a fixed pose (clip by GAME NAME at `time` seconds) over the named
+//!        joints and everything below them while the current clip keeps playing.
+//! @param fade seconds to blend the pose in
+void HoldPose(unsigned id, const char* name, float time, const std::vector<std::string>& joints, float fade);
+//! @brief Release the held pose, blending it out over `fade` seconds.
+void ReleasePose(unsigned id, float fade);
+
 //! @brief Phase 2-B (FBX-only): playback state from the native controller.
 //!        With no DxLib Animation the controller IS the animation logic
 //!        source, so ComponentModel queries these instead of Animation.

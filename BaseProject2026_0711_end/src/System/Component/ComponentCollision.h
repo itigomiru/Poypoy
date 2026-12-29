@@ -318,6 +318,9 @@ public:
         return true;
     }
 
+    //! @brief 当たる相手のコリジョングループの取得
+    u32 GetHitCollisionGroup() const { return collision_hit_; }
+
     float3 GetGravity() { return gravity_; }
     void   SetGravity(float3 g) { gravity_ = g; }
 

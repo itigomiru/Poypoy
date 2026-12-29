@@ -23,6 +23,7 @@
 #include "System/Component/ComponentCamera.h"
 
 
+#include <DirectXCollision.h>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -166,24 +167,33 @@ std::unordered_set<unsigned> g_glassHandles;   // handles with 'Crystal'-family 
 // casters = static opaque meshes + opaque skinned instances, receivers = the
 // static/skinned PBR passes. Cascades/spot/point/contact shadows are out of
 // scope; geometry outside the ortho extent draws unshadowed (documented).
-static const bool    g_shadow       = g_flag && PbrShading::FlagPresent(L"--native-shadow");
-static const float   g_shadowExtent = PbrShading::FlagFloat(L"--shadow-extent=", 120.0f);
-// E4 night30b: receivers are also casters (the floor moon is opaque), so a
-// positive bias self-shadows every receiver; a small NEGATIVE bias (depth units
-// over the 400-unit light range; character height ~= 0.005) keeps casters lit
-// and still lets the floor read caster depth. Runtime-tunable via --shadow-bias=.
-static const float   g_shadowBias   = PbrShading::FlagFloat(L"--shadow-bias=",  -0.002f);
-static const unsigned g_shadowSize  = (unsigned)(PbrShading::FlagFloat(L"--shadow-size=", 2048.0f) + 0.5f);
-static const XMFLOAT3 g_lightDir(0.35f, -1.0f, -0.4f);   // every native pass uses this vector
+static const bool    g_shadow       = g_flag && !PbrShading::FlagPresent(L"--no-native-shadow");   // --native-shadow = accepted no-op
+static const float   g_shadowExtent = PbrShading::FlagFloat(L"--shadow-extent=", 150.0f);
+// Depth bias (fraction of kShadowRange, moves the receiver TOWARD the light) plus
+// an offset along the normal in world units; together they stop self-shadowing.
+static const float   kShadowRange        = 600.0f;
+static const float   kShadowNormalOffset = 0.25f;
+static const float   g_shadowBias   = PbrShading::FlagFloat(L"--shadow-bias=",  0.0004f);
+static const unsigned g_shadowSize  = (unsigned)(PbrShading::FlagFloat(L"--shadow-size=", 4096.0f) + 0.5f);
 
 std::unordered_map<std::string, MeshEntry> g_meshes;             // mv1 path -> entry
 std::unordered_map<unsigned, XMMATRIX>     g_fits;               // handle   -> fit
 std::unordered_map<unsigned, MatData>      g_mats;               // handle   -> material
+std::unordered_map<unsigned, std::vector<unsigned>> g_parts;     // handle   -> other materials of the same file
+
+std::unordered_map<unsigned, BoundingBox> g_bounds;              // handle   -> raw box of the whole file
 
 struct DrawEntry {
     unsigned handle;
     XMMATRIX world;
+    XMFLOAT3 outline{ 0.0f, 0.0f, 0.0f };    // linear RGB
+    bool     outlined = false;
+    float    clip     = 0.0f;     // world height, used when clipped
+    bool     clipped  = false;
 };
+
+// Outline thickness in world units.
+constexpr float OUTLINE_WIDTH = 0.8f;
 std::vector<DrawEntry> g_draws;
 
 ComPtr<ID3D11DepthStencilState> g_ds;
@@ -265,25 +275,25 @@ bool ensureStates(ID3D11Device* dev)
 
 //! @brief Read material #0 from the FBX (E4-B-B). Missing keys keep defaults;
 //!        only an explicit opacity < 1 makes the mesh transparent.
-void loadMatData(const std::string& fbx, unsigned handle)
+void loadMatData(const std::string& fbx, unsigned handle, unsigned mi = 0)
 {
     MatData            md;
     Assimp::Importer   im;
     const aiScene*     s = im.ReadFile(fbx.c_str(), aiProcess_ValidateDataStructure);
-    if(s != nullptr && s->mNumMaterials > 0) {
+    if(s != nullptr && mi < s->mNumMaterials) {
         aiString nm;
-        if(s->mMaterials[0]->Get(AI_MATKEY_NAME, nm) != AI_SUCCESS)
+        if(s->mMaterials[mi]->Get(AI_MATKEY_NAME, nm) != AI_SUCCESS)
             nm = aiString();
         aiColor3D c(1.0f, 1.0f, 1.0f);
         aiColor3D e(0.0f, 0.0f, 0.0f);
         float     op = 1.0f;
-        if(s->mMaterials[0]->Get(AI_MATKEY_COLOR_DIFFUSE, c) == AI_SUCCESS) {
+        if(s->mMaterials[mi]->Get(AI_MATKEY_COLOR_DIFFUSE, c) == AI_SUCCESS) {
             md.base.x = c.r; md.base.y = c.g; md.base.z = c.b;
         }
-        if(s->mMaterials[0]->Get(AI_MATKEY_COLOR_EMISSIVE, e) == AI_SUCCESS) {
+        if(s->mMaterials[mi]->Get(AI_MATKEY_COLOR_EMISSIVE, e) == AI_SUCCESS) {
             md.emissive.x = e.r; md.emissive.y = e.g; md.emissive.z = e.b;
         }
-        if(s->mMaterials[0]->Get(AI_MATKEY_OPACITY, op) == AI_SUCCESS && op >= 0.0f) {
+        if(s->mMaterials[mi]->Get(AI_MATKEY_OPACITY, op) == AI_SUCCESS && op >= 0.0f) {
             md.base.w = (std::min)(1.0f, op);
         }
         // E4 night28 dev test override (see g_devAlpha; default OFF).
@@ -312,7 +322,7 @@ void loadMatData(const std::string& fbx, unsigned handle)
         // E4-C: resolve/load the material's texture maps through the shared
         // cache. Absent or missing textures stay nullptr (flat fallback);
         // nothing is substituted.
-        NativeTextureCache::MaterialTextures tex = NativeTextureCache::LoadFromMaterial(fbx);
+        NativeTextureCache::MaterialTextures tex = NativeTextureCache::LoadFromMaterial(fbx, mi);
         md.baseTex  = tex.diffuseSrv;
         md.emisTex  = tex.emissiveSrv;
         md.roughTex = tex.roughnessSrv;   // E4 Phase2 (null for assets w/o map)
@@ -338,6 +348,54 @@ void loadMatData(const std::string& fbx, unsigned handle)
     g_mats[handle] = md;
 }
 
+
+//! @brief Load a file as one handle per used material and read each material.
+//!        Returns the primary handle (0 = failure); the others go to g_parts.
+unsigned loadParts(const std::string& fbx, float* box)
+{
+    const unsigned count = GameRender::CountMaterials(fbx.c_str());
+    if(count <= 1) {
+        const unsigned h = GameRender::Get().LoadMesh(fbx.c_str(), box);
+        if(h != 0)
+            loadMatData(fbx, h);
+        return h;
+    }
+    unsigned primary = 0;
+    for(unsigned i = 0; i < count; ++i) {
+        const unsigned h = GameRender::Get().LoadMesh(fbx.c_str(), box, (int)i);
+        if(h == 0)
+            continue;    // no geometry uses this material
+        loadMatData(fbx, h, i);
+        if(primary == 0)
+            primary = h;
+        else
+            g_parts[primary].push_back(h);
+    }
+    return primary;
+}
+
+//! @brief Remember the raw box of a file for all of its parts.
+void setBounds(unsigned handle, const float* box)
+{
+    BoundingBox bounds;
+    BoundingBox::CreateFromPoints(bounds, XMVectorSet(box[0], box[1], box[2], 0.0f), XMVectorSet(box[3], box[4], box[5], 0.0f));
+    g_bounds[handle] = bounds;
+    for(unsigned part : g_parts[handle])
+        g_bounds[part] = bounds;
+}
+
+//! @brief Model matrix that grows the mesh by OUTLINE_WIDTH on every side.
+XMMATRIX outlineMatrix(unsigned handle, const XMMATRIX& model)
+{
+    const BoundingBox& b = g_bounds[handle];
+    auto scale = [&](int axis, float half) {
+        const float length = half * XMVectorGetX(XMVector3Length(model.r[axis]));    // half size in the world
+        return length > 1e-3f ? (length + OUTLINE_WIDTH) / length : 1.0f;
+    };
+    return XMMatrixTranslation(-b.Center.x, -b.Center.y, -b.Center.z) *
+           XMMatrixScaling(scale(0, b.Extents.x), scale(1, b.Extents.y), scale(2, b.Extents.z)) *
+           XMMatrixTranslation(b.Center.x, b.Center.y, b.Center.z) * model;
+}
 
 //! @brief AABB of the MV1 reference mesh (model space, node-transformed).
 bool mv1AABB(int mv1_handle, XMFLOAT3& mn, XMFLOAT3& mx)
@@ -405,13 +463,16 @@ unsigned TryRegister(const std::string& mv1_path, int mv1_handle)
         return 0;
     std::string fbx = mv1_path.substr(0, dot) + ".fbx";
 
+    // A .x model has no .fbx sibling; Assimp reads the .x itself.
+    if(mv1_path.substr(dot) == ".x")
+        fbx = mv1_path;
+
     float box[6];
-    unsigned handle = GameRender::Get().LoadMesh(fbx.c_str(), box);
+    unsigned handle = loadParts(fbx, box);
     if(handle == 0) {
         regLog("skip %s (no fbx/load) err=%s\n", mv1_path.c_str(), GameRender::LastLoadError().c_str());
         return 0;
     }
-    loadMatData(fbx, handle);    // E4-B-B
 
 
     // Raw loaded-space AABB of the FBX (box is [minx..maxz])
@@ -430,7 +491,7 @@ unsigned TryRegister(const std::string& mv1_path, int mv1_handle)
         if(std::abs(fsx) > 1e-3f && std::abs(msx) > 1e-3f) sx = msx / fsx;
         if(std::abs(fsy) > 1e-3f && std::abs(msy) > 1e-3f) sy = msy / fsy;
         if(std::abs(fsz) > 1e-3f && std::abs(msz) > 1e-3f) sz = msz / fsz;
-        float offx = (mcx - fcx) * sx, offy = (mcy - fcy) * sy, offz = (mcz - fcz) * sz;
+        float offx = mcx - fcx * sx, offy = mcy - fcy * sy, offz = mcz - fcz * sz;
         m.fit = XMMatrixScaling(sx, sy, sz) * XMMatrixTranslation(offx, offy, offz);
         regLog("reg %s handle=%u fitS=(%.4f,%.4f,%.4f) off=(%.3f,%.3f,%.3f)\n", mv1_path.c_str(), handle, sx, sy, sz, offx, offy, offz);
     }
@@ -440,6 +501,9 @@ unsigned TryRegister(const std::string& mv1_path, int mv1_handle)
 
     g_meshes[mv1_path]    = m;
     g_fits[m.handle]      = m.fit;
+    setBounds(m.handle, box);
+    for(unsigned part : g_parts[m.handle])
+        g_fits[part] = m.fit;
     return m.handle;
 }
 
@@ -468,30 +532,52 @@ unsigned TryRegisterFbxOnly(const std::string& model_path)
     std::string fbx = model_path.substr(0, dot) + ".fbx";
 
     float box[6];
-    unsigned handle = GameRender::Get().LoadMesh(fbx.c_str(), box);
+    unsigned handle = loadParts(fbx, box);
     if(handle == 0) {
         regLog("skip-fbxonly %s (no fbx/load) err=%s\n", model_path.c_str(), GameRender::LastLoadError().c_str());
         return 0;
     }
-    loadMatData(fbx, handle);
-
     MeshEntry m;
     m.handle = handle;
     m.fit    = XMMatrixIdentity();    // raw FBX space; object scale supplies size
 
     g_meshes[model_path] = m;
     g_fits[m.handle]     = m.fit;
+    setBounds(m.handle, box);
+    for(unsigned part : g_parts[m.handle])
+        g_fits[part] = m.fit;
     regLog("reg-fbxonly %s handle=%u box=(%.3f,%.3f,%.3f)-(%.3f,%.3f,%.3f) fit=IDENTITY\n",
            model_path.c_str(), handle, box[0], box[1], box[2], box[3], box[4], box[5]);
     return m.handle;
 }
 
-void Add(unsigned mesh_handle, const matrix& world)
+void Add(unsigned mesh_handle, const matrix& world, const float* outline, const float* clip_above)
 {
     if(!g_flag || mesh_handle == 0 || g_fits.find(mesh_handle) == g_fits.end())
         return;
 
-    g_draws.push_back({ mesh_handle, loadXM(world) });
+    DrawEntry entry{ mesh_handle, loadXM(world) };
+    if(outline != nullptr) {
+        entry.outlined = true;
+        entry.outline  = XMFLOAT3(std::pow(outline[0], 2.2f), std::pow(outline[1], 2.2f), std::pow(outline[2], 2.2f));
+    }
+    if(clip_above != nullptr) {
+        entry.clipped = true;
+        entry.clip    = *clip_above;
+    }
+    g_draws.push_back(entry);
+    auto parts = g_parts.find(mesh_handle);
+    if(parts != g_parts.end()) {
+        for(unsigned part : parts->second) {
+            entry.handle = part;
+            g_draws.push_back(entry);
+        }
+    }
+}
+
+bool HasPending()
+{
+    return !g_draws.empty() || NativeSkinnedRegistry::HasPending();
 }
 
 void DrawPass(Texture* hdr_rt)
@@ -534,8 +620,17 @@ void DrawPass(Texture* hdr_rt)
             // exactly as before, so the sandwich exit needs no extra restore.
             bool shadowsOn = false;
             if(g_shadow && g_pbr && GameRender::Get().HasPbrPS()) {
-                XMMATRIX lightVP = ShadowRenderer::BuildLightVP(g_lightDir, g_shadowExtent, 1.0f, 400.0f);
-                bool beginOk = ShadowRenderer::Get().BeginPass(g_shadowSize, g_shadowBias, lightVP);
+                // Center the map where the camera looks at the ground (y=0).
+                XMFLOAT4X4 vm;
+                XMStoreFloat4x4(&vm, loadXM(cam->GetViewMatrix()));
+                const float3 ep = cam->GetPosition();
+                XMFLOAT3     focus(ep.x, 0.0f, ep.z);
+                if(vm._23 < -0.05f) {    // looking down
+                    const float t = (std::min)(-(float)ep.y / vm._23, 400.0f);
+                    if(t > 0.0f) { focus.x += vm._13 * t; focus.z += vm._33 * t; }
+                }
+                XMMATRIX lightVP = ShadowRenderer::BuildLightVP(PbrShading::kLightTravel, focus, g_shadowExtent, kShadowRange, g_shadowSize);
+                bool beginOk = ShadowRenderer::Get().BeginPass(g_shadowSize, g_shadowBias, kShadowNormalOffset, lightVP);
                 static bool slog = false;
                 if(!slog) {
                     slog = true;
@@ -547,9 +642,14 @@ void DrawPass(Texture* hdr_rt)
                     for(const DrawEntry& d : g_draws) {
                         auto           it = g_mats.find(d.handle);
                         const MatData& md = (it != g_mats.end()) ? it->second : g_matDefault;
-                        if(md.base.w >= 0.995f)    // opaque casters only (scope)
+                        if(md.base.w >= 0.995f) {    // opaque casters only (scope)
+                            if(d.clipped)
+                                GameRender::Get().SetClipAbove(&d.clip);
                             GameRender::Get().DrawDepth(d.handle,
                                 XMMatrixMultiply(g_fits[d.handle], d.world), lightVP);
+                            if(d.clipped)
+                                GameRender::Get().SetClipAbove(nullptr);
+                        }
                     }
                     NativeSkinnedRegistry::DrawDepthPass(lightVP);   // queue NOT consumed
                 }
@@ -601,26 +701,38 @@ void DrawPass(Texture* hdr_rt)
             const bool usePbr = g_pbr && GameRender::Get().HasPbrPS();
             const bool useGlass = g_glass && g_pbrNormal && usePbr &&
                                   GameRender::Get().CrystalGlassReady();
+            auto drawOpaque = [&](unsigned handle, const XMMATRIX& mdl, const MatData& md) {
+                if(usePbr)
+                    GameRender::Get().DrawPbr(handle, mdl, md.base, md.emissive,
+                        XMFLOAT3(cp.x, cp.y, cp.z), md.rough, md.metal, g_pbrAmb, g_pbrLight,
+                        view, proj, md.baseTex, md.emisTex, md.roughTex, md.metalTex,
+                        (g_pbrNormal ? md.normalTex : nullptr),
+                        ShadowRenderer::Get().Srv(), ShadowRenderer::Get().CbShadow(), ShadowRenderer::Get().CmpSampler());
+                else
+                    GameRender::Get().DrawMaterial(handle, mdl, md.base, md.emissive, view, proj,
+                                                   md.baseTex, md.emisTex);    // E4-C maps
+            };
+            std::vector<DrawEntry> outlined;    // drawn after every other opaque mesh
             for(const DrawEntry& d : g_draws) {
                 const XMMATRIX& fit = g_fits[d.handle];
                 XMMATRIX        mdl = XMMatrixMultiply(fit, d.world);
                 auto            it  = g_mats.find(d.handle);
                 const MatData&  md  = (it != g_mats.end()) ? it->second : g_matDefault;
                 if(md.base.w >= 0.995f) {
+                    if(d.outlined) {
+                        outlined.push_back(d);
+                        continue;
+                    }
                     // E4 night29: glass candidates wait for the background copy.
-                    if(useGlass && g_glassHandles.count(d.handle)) {
+                    if(useGlass && !d.clipped && g_glassHandles.count(d.handle)) {    // glass cannot be cut
                         glass.push_back({ d.handle, mdl });
                         continue;
                     }
-                    if(usePbr)
-                        GameRender::Get().DrawPbr(d.handle, mdl, md.base, md.emissive,
-                            XMFLOAT3(cp.x, cp.y, cp.z), md.rough, md.metal, g_pbrAmb, g_pbrLight,
-                            view, proj, md.baseTex, md.emisTex, md.roughTex, md.metalTex,
-                            (g_pbrNormal ? md.normalTex : nullptr),
-                            ShadowRenderer::Get().Srv(), ShadowRenderer::Get().CbShadow(), ShadowRenderer::Get().CmpSampler());
-                    else
-                        GameRender::Get().DrawMaterial(d.handle, mdl, md.base, md.emissive, view, proj,
-                                                       md.baseTex, md.emisTex);    // E4-C maps
+                    if(d.clipped)
+                        GameRender::Get().SetClipAbove(&d.clip);
+                    drawOpaque(d.handle, mdl, md);
+                    if(d.clipped)
+                        GameRender::Get().SetClipAbove(nullptr);
                     continue;
                 }
                 if(md.base.w <= 0.001f)
@@ -644,6 +756,21 @@ void DrawPass(Texture* hdr_rt)
                 t.model  = s.world;
                 t.dist2  = s.dist2;
                 trans.push_back(t);
+            }
+
+            // Outlined meshes: a grown flat-colored copy that writes no depth,
+            // then the mesh itself on top, so only the border stays visible.
+            if(!outlined.empty()) {
+                ctx->OMSetDepthStencilState(g_dsNoWrite.Get(), 0);
+                for(const DrawEntry& d : outlined)
+                    GameRender::Get().DrawMaterial(d.handle, outlineMatrix(d.handle, XMMatrixMultiply(g_fits[d.handle], d.world)),
+                                                   XMFLOAT4(0.0f, 0.0f, 0.0f, 1.0f), XMFLOAT4(d.outline.x, d.outline.y, d.outline.z, 1.0f),
+                                                   view, proj, nullptr, nullptr, true);
+                ctx->OMSetDepthStencilState(g_ds.Get(), 0);
+                for(const DrawEntry& d : outlined) {
+                    auto it = g_mats.find(d.handle);
+                    drawOpaque(d.handle, XMMatrixMultiply(g_fits[d.handle], d.world), (it != g_mats.end()) ? it->second : g_matDefault);
+                }
             }
 
             // E4 night29 Crystal glass pass: the opaque scene (static +

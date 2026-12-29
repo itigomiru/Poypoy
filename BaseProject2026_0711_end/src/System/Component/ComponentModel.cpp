@@ -201,9 +201,15 @@ void ComponentModel::Draw()
     if(native_mesh_ != 0 && animations_desc_.empty() && animation_ == nullptr) {
         if(GetStatus(Component::StatusBit::NoDraw))
             return;
-        NativeModelRegistry::Add(native_mesh_, GetWorldMatrix());
+        const float color[3] = {(float)outline_color_.x, (float)outline_color_.y, (float)outline_color_.z};
+        NativeModelRegistry::Add(native_mesh_, GetWorldMatrix(), outline_ ? color : nullptr, clipped_ ? &clip_above_ : nullptr);
+        outline_ = false;
         return;
     }
+
+    // 自前描画でないモデルは途中で切り取れないので、原点が切り取る高さを抜けるまで描かない
+    if(clipped_ && (float)GetWorldMatrix().translate().y > clip_above_)
+        return;
 
     // Phase 2-B: FBX-only skinned draw queueing (no .mv1, no DxLib draw).
     // Checked before the Initialized gate: the native path never sets it.
@@ -662,6 +668,16 @@ void ComponentModel::PlayAnimation(std::string_view name, bool loop, float blend
             NativeSkinnedRegistry::SetLoop(native_skinned_id_, loop);
         }
     }
+}
+
+void ComponentModel::HoldPose(std::string_view name, float time, const std::vector<std::string>& joints, float fade)
+{
+    NativeSkinnedRegistry::HoldPose(native_skinned_id_, std::string(name).c_str(), time, joints, fade);
+}
+
+void ComponentModel::ReleasePose(float fade)
+{
+    NativeSkinnedRegistry::ReleasePose(native_skinned_id_, fade);
 }
 
 void ComponentModel::PlayAnimationEx(std::string_view name, std::string_view node, bool loop, float blend_time, float start_time)

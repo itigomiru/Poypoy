@@ -33,6 +33,37 @@ struct ParticleConfig {
     //                 (continuous), preserving the pre-e1 behavior.
     int    initialBurst   = 0;
     float  emitDuration   = 0.0f;
+
+    // Flame-like looks. Defaults keep the look of every other preset.
+    // rise       : upward speed added to every particle at spawn.
+    // colorEnd   : color a particle fades to (used only when fadeColor).
+    // scaleShape : Play() scale also applies to speed/spread/rise, not only size.
+    // shell      : spawn distance from the origin along the launch direction
+    //              (0 = at the origin), for flames that sit on a solid surface.
+    // drag       : velocity damping per second (fast start, slow end).
+    // cover      : how much a particle hides what is behind it (0 = pure light).
+    //              Higher values keep reds from turning pink on bright ground.
+    // colorVary  : per-particle random darkening (0 = none, 1 = down to black).
+    // evenSphere : launch directions spread evenly over a sphere (the default
+    //              favors the corners of a cube).
+    float  rise           = 0.0f;
+    // disc       : spawn anywhere on a horizontal disc of this radius (0 = off).
+    float  disc           = 0.0f;
+    // star       : draw a spinning five-pointed star instead of a soft round puff.
+    bool   star           = false;
+    // endSize    : size a particle ends at, relative to its start (>1 = swells).
+    // groundFade : height above y=0 over which a particle fades in, so big soft
+    //              puffs do not end in a hard line on the ground (0 = off).
+    float  endSize        = 0.45f;
+    float  groundFade     = 0.0f;
+    float  colorVary      = 0.0f;
+    bool   evenSphere     = false;
+    float  cover          = 0.35f;
+    float  shell          = 0.0f;
+    float  drag           = 0.0f;
+    DirectX::XMFLOAT3 colorEnd = { 0.0f, 0.0f, 0.0f };
+    bool   fadeColor      = false;
+    bool   scaleShape     = false;
 };
 
 class ParticleSystem {
@@ -55,6 +86,8 @@ public:
     // Used to model looping effects that follow an object (SetEmitterPos each frame).
     int  AddEmitter(const ParticleConfig& cfg, const DirectX::XMFLOAT3& pos, float rate);
     void SetEmitterPos(int id, const DirectX::XMFLOAT3& pos);
+    //! Turn the emitter: its disc faces `axis` and rise pushes along it (unit vector, default up).
+    void SetEmitterAxis(int id, const DirectX::XMFLOAT3& axis);
     void SetEmitterRate(int id, float rate);
     void KillEmitter(int id);
     bool EmitterAlive(int id) const;
@@ -79,21 +112,32 @@ private:
         float maxLife;
         float size;
         DirectX::XMFLOAT3 color;
+        DirectX::XMFLOAT3 colorEnd;
+        float drag;
+        float cover;
+        float endSize;
+        float groundFade;
+        float star;         // 0 = round puff, otherwise the star angle at birth (always > 0)
     };
 
-    struct Instance {   // per-instance GPU payload (32 bytes)
+    struct Instance {   // per-instance GPU payload (44 bytes)
         DirectX::XMFLOAT3 center;
         float             size;
         DirectX::XMFLOAT3 color;
         float             alpha;
+        float             cover;
+        float             groundFade;
+        float             star;
     };
 
     bool EnsureGpu(ID3D11Device* dev);
-    void SpawnOne(const ParticleConfig& cfg, const DirectX::XMFLOAT3& origin);
+    void SpawnOne(const ParticleConfig& cfg, const DirectX::XMFLOAT3& origin,
+                  const DirectX::XMFLOAT3& axis = { 0.0f, 1.0f, 0.0f });
 
     struct Emitter {
         ParticleConfig     cfg;
         DirectX::XMFLOAT3  pos;
+        DirectX::XMFLOAT3  axis = { 0.0f, 1.0f, 0.0f };    // direction of disc normal and rise
         float              rate;
         float              acc;
         float              elapsed = 0.0f;   // e1: seconds since creation (emitDuration auto-kill)

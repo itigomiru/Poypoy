@@ -17,7 +17,7 @@ namespace NativeTextureCache {
 //! @brief Load (cached) an image and return its SRV, or nullptr on failure
 //!        (see LastLoadError). Path resolution is done by the CALLER; this
 //!        function only opens the given file path. Lazy-inits device handles.
-ID3D11ShaderResourceView* Load(const std::string& pathUtf8);
+ID3D11ShaderResourceView* Load(const std::string& pathUtf8, bool srgb = false);
 
 //! @brief Sampler state (linear/filter, wrap addressing), lazily created.
 ID3D11SamplerState* LinearWrap();
@@ -53,7 +53,7 @@ struct MaterialTextures {
 //!        kept). Also reads the metallic/roughness scalar factors. Loads through
 //!        Load() when found. Absent/missing textures stay nullptr and are logged;
 //!        nothing is substituted.
-MaterialTextures LoadFromMaterial(const std::string& fbxPath);
+MaterialTextures LoadFromMaterial(const std::string& fbxPath, unsigned materialIndex = 0);
 
 //! @brief Reason for the most recent Load() failure (empty when success).
 const std::string& LastLoadError();

@@ -27,14 +27,16 @@ public:
     void Shutdown();
 
     //! Depth-map size (power of two, default 2048; recreated only on change).
-    bool BeginPass(UINT size, float bias,
+    bool BeginPass(UINT size, float bias, float normalOffset,
                    const DirectX::XMMATRIX& lightViewProj);
 
-    //! Row-vector light VP (LookToLH + OrthographicLH self-contained; the map
-    //! comparison never mixes with the camera matrices, so camera conventions
-    //! are irrelevant here). eye = dir * radius looking along dir (down-light).
-    static DirectX::XMMATRIX BuildLightVP(const DirectX::XMFLOAT3& dir,
-                                          float orthoExtent, float nearR, float farR);
+    //! Row-vector light VP (LookToLH + OrthographicLH, z in [0,1]). travel =
+    //! direction the light travels. The eye sits UPSTREAM of the light, centered
+    //! on `center`, and is snapped to whole texels so a moving focus does not
+    //! make shadow edges shimmer.
+    static DirectX::XMMATRIX BuildLightVP(const DirectX::XMFLOAT3& travel,
+                                          const DirectX::XMFLOAT3& center,
+                                          float orthoExtent, float range, UINT mapSize);
 
     ID3D11ShaderResourceView* Srv() const { return srv_.Get(); }
     ID3D11Buffer*             CbShadow() const { return cb_.Get(); }   // b1 (b2 on glass)
@@ -48,7 +50,7 @@ private:
         float  bias;                   // depth units (ortho is linear)
         float  flag;                   // 1 = shadowed shading on
         float  invTexel;               // 1/mapSize for the PCF taps
-        float  pad;
+        float  normalOffset;           // world units along N (acne guard)
     };
 
     ID3D11Device*        device_ = nullptr;

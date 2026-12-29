@@ -45,6 +45,11 @@ public:
     bool Loop() const { return loop_; }
     void SetLoop(bool loop) { loop_ = loop; }
 
+    //! Hold a fixed pose over some joints, fading in over fadeSec.
+    void SetLayer(unsigned clip, double time, const std::vector<unsigned char>& mask, float fadeSec);
+    //! Fade the held pose out over fadeSec.
+    void ClearLayer(float fadeSec);
+
     // time (seconds)
     double Time() const { return time_; }
     void SetTime(double t);
@@ -72,5 +77,8 @@ private:
     double   blendT_   = 0.0;
     double   blendDur_ = 0.0;
     float    blendW_   = 1.0f;
+    PoseLayer layer_;
+    float     layerTarget_ = 0.0f;     // weight the layer is moving to
+    float     layerFade_   = 0.0f;     // seconds for a full 0 <-> 1 change
     mutable std::vector<DirectX::XMFLOAT4X4> palette_;
 };

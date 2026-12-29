@@ -88,12 +88,10 @@ static const char* kShadowHdrGlass =
 static const char* kShadowTail =
     "  float shadow = 1.0;\n"
     "  if(shadowOn > 0.5) {\n"
-    "    float4 lp = mul(float4(wpos,1.0), lightVP);\n"
+    "    float4 lp = mul(float4(wpos + N*shadowPad,1.0), lightVP);\n"
     "    float2 uvs = lp.xy / lp.w; uvs = float2(uvs.x*0.5+0.5, 0.5 - uvs.y*0.5);\n"
-    // E4 night30b: ortho clip z is [-1,1] but the depth texture stores [0,1]
-    // (viewport transform at rasterize), so the compare reference must be
-    // remapped; without it every receiver reads LIT and no shadow ever shows.
-    "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w*0.5f+0.5f, shadowBias, shadowTexel);\n"
+    // D3D ortho clip z is already [0,1]: it is compared as is.
+    "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w, shadowBias, shadowTexel);\n"
     "  }\n";
 // E4 night30c (dev flag --native-ibl): IBL cbuffer + cube-map + sampler header.
 // Static/skinned bind the IBL CB at b2, the cube at t6, the sampler at s2; the
@@ -131,11 +129,15 @@ static aiVector3D Perp3(const aiVector3D& n) {   // unit vector perpendicular to
 }
 // E4-C: VS also passes uv through (TEXCOORD2); the original kPsCode ignores
 // it (PS input signatures are prefix-compatible with VS outputs).
+// Optional world-space clip plane (all zero = nothing is cut). The clip
+// distance is the last VS output, so pixel shaders do not need to know it.
+#define CLIP_CB "cbuffer CLIP : register(b4) { float4 clipPlane; };\n"
 static const char* kVsCode =
     "cbuffer CB : register(b0) { float4x4 mvp; float4x4 model; float4 lightDir; float4 baseColor; };\n"
+    CLIP_CB
     "struct VI { float3 pos:POSITION; float3 nrm:NORMAL; float2 uv:TEXCOORD0; };\n"
-    "struct VO { float4 pos:SV_Position; float3 nrm:TEXCOORD0; float3 wpos:TEXCOORD1; float2 uv:TEXCOORD2; };\n"
-    "VO main(VI i){ VO o; o.pos = mul(float4(i.pos,1.0), mvp); float4 wp = mul(float4(i.pos,1.0), model); o.wpos = wp.xyz; o.nrm = normalize(mul(float4(i.nrm,0.0), model).xyz); o.uv = i.uv; return o; }\n";
+    "struct VO { float4 pos:SV_Position; float3 nrm:TEXCOORD0; float3 wpos:TEXCOORD1; float2 uv:TEXCOORD2; float clip:SV_ClipDistance0; };\n"
+    "VO main(VI i){ VO o; o.pos = mul(float4(i.pos,1.0), mvp); float4 wp = mul(float4(i.pos,1.0), model); o.wpos = wp.xyz; o.nrm = normalize(mul(float4(i.nrm,0.0), model).xyz); o.uv = i.uv; o.clip = dot(clipPlane, float4(wp.xyz,1.0)); return o; }\n";
 static const char* kPsCode =
     "cbuffer CB : register(b0) { float4x4 mvp; float4x4 model; float4 lightDir; float4 baseColor; };\n"
     "float4 main(float4 pos:SV_Position, float3 nrm:TEXCOORD0, float3 wpos:TEXCOORD1):SV_Target {\n"
@@ -164,6 +166,7 @@ static const char* kPsMatCode =
     "  float4 tint = baseColor;\n"
     "  if(texFlags.x > 0.5) tint *= tBase.Sample(ss, uv);\n"
     "  float3 c = tint.rgb * (0.32 + 0.60 * d) + rim * 0.25;\n"
+    "  if(texFlags.z > 0.5) return float4(emissive.rgb, 1.0);    // flat color (outlines)\n"
     "  float3 e = emissive.rgb;\n"
     "  if(texFlags.y > 0.5) e *= tEmissive.Sample(ss, uv).rgb;    // tinted HDR glow\n"
     "  return float4(c + e, tint.a);\n"
@@ -214,9 +217,10 @@ static const std::string kPsPbrCode =
 // UV+loader; the TBN's +V (bitangent) direction comes from assimp's MikkTSpace.
 static const char* kVsTbnCode =
     "cbuffer CB : register(b0) { float4x4 mvp; float4x4 model; float4 lightDir; float4 baseColor; };\n"
+    CLIP_CB
     "struct VI { float3 pos:POSITION; float3 nrm:NORMAL; float2 uv:TEXCOORD0; float3 tan:TEXCOORD1; float3 bit:TEXCOORD2; };\n"
-    "struct VO { float4 pos:SV_Position; float3 T:TEXCOORD0; float3 B:TEXCOORD1; float3 N:TEXCOORD2; float3 wpos:TEXCOORD3; float2 uv:TEXCOORD4; };\n"
-    "VO main(VI i){ VO o; o.pos = mul(float4(i.pos,1.0), mvp); float4 wp = mul(float4(i.pos,1.0), model); o.wpos = wp.xyz; float3 N = normalize(mul(float4(i.nrm,0.0), model).xyz); float3 T = normalize(mul(float4(i.tan,0.0), model).xyz); float3 B = normalize(mul(float4(i.bit,0.0), model).xyz); o.T=T; o.B=B; o.N=N; o.uv=i.uv; return o; }\n";
+    "struct VO { float4 pos:SV_Position; float3 T:TEXCOORD0; float3 B:TEXCOORD1; float3 N:TEXCOORD2; float3 wpos:TEXCOORD3; float2 uv:TEXCOORD4; float clip:SV_ClipDistance0; };\n"
+    "VO main(VI i){ VO o; o.pos = mul(float4(i.pos,1.0), mvp); float4 wp = mul(float4(i.pos,1.0), model); o.wpos = wp.xyz; float3 N = normalize(mul(float4(i.nrm,0.0), model).xyz); float3 T = normalize(mul(float4(i.tan,0.0), model).xyz); float3 B = normalize(mul(float4(i.bit,0.0), model).xyz); o.T=T; o.B=B; o.N=N; o.uv=i.uv; o.clip = dot(clipPlane, float4(wp.xyz,1.0)); return o; }\n";
 static const std::string kPsPbrTbnCode =
     std::string(
     "cbuffer CB : register(b0) { float4x4 mvp; float4x4 model; float4 lightDir; float4 eyePos; float4 emissive; float4 baseColor; float4 material; float4 texFlags; };\n"
@@ -379,16 +383,26 @@ bool GameRender::Init(ID3D11Device* device, ID3D11DeviceContext* ctx)
     cbd.ByteWidth = (UINT)sizeof(GR::CBDataPbr);
     if (FAILED(device->CreateBuffer(&cbd, nullptr, &m_cbPbr))) return false;
 
-    D3D11_RASTERIZER_DESC rsd{}; rsd.FillMode = D3D11_FILL_SOLID; rsd.CullMode = D3D11_CULL_NONE;
+    // Clip plane, all zero until SetClipAbove is called.
+    const XMFLOAT4         noClip(0.0f, 0.0f, 0.0f, 0.0f);
+    D3D11_SUBRESOURCE_DATA clipInit{ &noClip, 0, 0 };
+    D3D11_BUFFER_DESC      clipDesc{};
+    clipDesc.ByteWidth = (UINT)sizeof(XMFLOAT4);
+    clipDesc.Usage     = D3D11_USAGE_DEFAULT;
+    clipDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    if (FAILED(device->CreateBuffer(&clipDesc, &clipInit, &m_cbClip))) return false;
+
+    D3D11_RASTERIZER_DESC rsd{}; rsd.FillMode = D3D11_FILL_SOLID; rsd.CullMode = D3D11_CULL_NONE; rsd.DepthClipEnable = TRUE;
     if (FAILED(device->CreateRasterizerState(&rsd, &m_rs))) return false;
 
-    // E4-C: linear/wrap sampler for material textures (single-mip uploads).
+    // Anisotropic/wrap sampler for material textures (full mip chains).
     D3D11_SAMPLER_DESC sd{};
-    sd.Filter    = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sd.Filter    = D3D11_FILTER_ANISOTROPIC;
+    sd.MaxAnisotropy = 8;
     sd.AddressU  = D3D11_TEXTURE_ADDRESS_WRAP;
     sd.AddressV  = D3D11_TEXTURE_ADDRESS_WRAP;
     sd.AddressW  = D3D11_TEXTURE_ADDRESS_WRAP;
-    sd.MaxLOD    = 0.0f;
+    sd.MaxLOD    = D3D11_FLOAT32_MAX;
     if (FAILED(device->CreateSamplerState(&sd, &m_sampler))) return false;
 
     // E4 night26: optional tangent-space PBR variant for normal mapping. Built
@@ -480,7 +494,14 @@ void GameRender::Shutdown()
     m_ready = false;
 }
 
-unsigned GameRender::LoadMesh(const char* path, float* boxOut)
+unsigned GameRender::CountMaterials(const char* path)
+{
+    Assimp::Importer importer;
+    const aiScene* scene = importer.ReadFile(path, aiProcess_ValidateDataStructure);
+    return (scene != nullptr) ? scene->mNumMaterials : 0u;
+}
+
+unsigned GameRender::LoadMesh(const char* path, float* boxOut, int materialIndex)
 {
     if (!m_ready) return 0;
     Assimp::Importer importer;
@@ -502,6 +523,8 @@ unsigned GameRender::LoadMesh(const char* path, float* boxOut)
 
     for (unsigned m = 0; m < scene->mNumMeshes; ++m) {
         const aiMesh* mesh = scene->mMeshes[m];
+        // The box always covers the whole file; geometry only the asked material.
+        const bool wanted = (materialIndex < 0) || ((int)mesh->mMaterialIndex == materialIndex);
         uint32_t base = (uint32_t)verts.size();
         aiMatrix4x4 T = xforms.count(m) ? xforms[m] : aiMatrix4x4();
         aiMatrix3x3 rot(T.a1, T.a2, T.a3, T.b1, T.b2, T.b3, T.c1, T.c2, T.c3);
@@ -514,7 +537,7 @@ unsigned GameRender::LoadMesh(const char* path, float* boxOut)
             v.px = p.x; v.py = p.y; v.pz = p.z;
             if (hasN) { aiVector3D n = rot * mesh->mNormals[i]; n.Normalize(); v.nx = n.x; v.ny = n.y; v.nz = n.z; }
             else      { v.ny = 1.0f; }
-            if (hasUV) { v.u = mesh->mTextureCoords[0][i].x; v.v = mesh->mTextureCoords[0][i].y; }
+            if (hasUV) { v.u = mesh->mTextureCoords[0][i].x; v.v = 1.0f - mesh->mTextureCoords[0][i].y; }    // FBX V is bottom-up, D3D top-down
             // E4 night26: tangent-space basis in loaded/world space for normal
             // mapping (header). assimp's MikkTSpace gives authoritative +U
             // (tangent) / +V (bitangent); rotate both exactly like the normal,
@@ -532,12 +555,12 @@ unsigned GameRender::LoadMesh(const char* path, float* boxOut)
             GR::Norm3(bv);
             v.tx = tv.x; v.ty = tv.y; v.tz = tv.z;
             v.bx = bv.x; v.by = bv.y; v.bz = bv.z;
-            verts.push_back(v);
+            if (wanted) verts.push_back(v);
             mn[0] = std::min(mn[0], v.px); mx[0] = std::max(mx[0], v.px);
             mn[1] = std::min(mn[1], v.py); mx[1] = std::max(mx[1], v.py);
             mn[2] = std::min(mn[2], v.pz); mx[2] = std::max(mx[2], v.pz);
         }
-        for (unsigned f = 0; f < mesh->mNumFaces; ++f) {
+        for (unsigned f = 0; wanted && f < mesh->mNumFaces; ++f) {
             const aiFace& face = mesh->mFaces[f];
             for (unsigned k = 0; k < face.mNumIndices; ++k)
                 inds.push_back(base + face.mIndices[k]);
@@ -575,7 +598,7 @@ void GameRender::Draw(unsigned handle, const DirectX::XMMATRIX& model,
     GR::CBData cb{};
     XMStoreFloat4x4(&cb.mvp,   XMMatrixTranspose(mvp));    // baked convention
     XMStoreFloat4x4(&cb.model, XMMatrixTranspose(model));
-    XMStoreFloat4(&cb.lightDir, XMVector3Normalize(XMVectorSet(0.35f, -1.0f, -0.4f, 0.0f)));
+    XMStoreFloat4(&cb.lightDir, PbrShading::LightToDir());
     cb.baseColor = color;
 
     m_ctx->RSSetState(m_rs.Get());
@@ -584,6 +607,7 @@ void GameRender::Draw(unsigned handle, const DirectX::XMMATRIX& model,
     m_ctx->VSSetShader(m_vs.Get(), nullptr, 0);
     m_ctx->PSSetShader(m_ps.Get(), nullptr, 0);
     m_ctx->VSSetConstantBuffers(0, 1, m_cb.GetAddressOf());
+    BindClip();
     m_ctx->PSSetConstantBuffers(0, 1, m_cb.GetAddressOf());
 
     D3D11_MAPPED_SUBRESOURCE mp{};
@@ -600,7 +624,8 @@ void GameRender::Draw(unsigned handle, const DirectX::XMMATRIX& model,
 void GameRender::DrawMaterial(unsigned handle, const DirectX::XMMATRIX& model,
                               const DirectX::XMFLOAT4& baseColor, const DirectX::XMFLOAT4& emissive,
                               const DirectX::XMMATRIX& view, const DirectX::XMMATRIX& proj,
-                              ID3D11ShaderResourceView* baseSrv, ID3D11ShaderResourceView* emissiveSrv)
+                              ID3D11ShaderResourceView* baseSrv, ID3D11ShaderResourceView* emissiveSrv,
+                              bool flatColor)
 {
     if (!m_ready || handle == 0 || handle >= m_meshes.size()) return;
     MeshData& md = m_meshes[handle];
@@ -609,10 +634,10 @@ void GameRender::DrawMaterial(unsigned handle, const DirectX::XMMATRIX& model,
     GR::CBDataMat cb{};
     XMStoreFloat4x4(&cb.mvp,   XMMatrixTranspose(mvp));    // baked convention
     XMStoreFloat4x4(&cb.model, XMMatrixTranspose(model));
-    XMStoreFloat4(&cb.lightDir, XMVector3Normalize(XMVectorSet(0.35f, -1.0f, -0.4f, 0.0f)));
+    XMStoreFloat4(&cb.lightDir, PbrShading::LightToDir());
     cb.emissive  = emissive;
     cb.baseColor = baseColor;
-    cb.texFlags  = XMFLOAT4(baseSrv ? 1.0f : 0.0f, emissiveSrv ? 1.0f : 0.0f, 0.0f, 0.0f);
+    cb.texFlags  = XMFLOAT4(baseSrv ? 1.0f : 0.0f, emissiveSrv ? 1.0f : 0.0f, flatColor ? 1.0f : 0.0f, 0.0f);
 
     m_ctx->RSSetState(m_rs.Get());
     m_ctx->IASetInputLayout(m_layout.Get());
@@ -620,6 +645,7 @@ void GameRender::DrawMaterial(unsigned handle, const DirectX::XMMATRIX& model,
     m_ctx->VSSetShader(m_vs.Get(), nullptr, 0);
     m_ctx->PSSetShader(m_psMat.Get(), nullptr, 0);
     m_ctx->VSSetConstantBuffers(0, 1, m_cbMat.GetAddressOf());
+    BindClip();
     m_ctx->PSSetConstantBuffers(0, 1, m_cbMat.GetAddressOf());
     // E4-C texture binds (flag-gated sampling; null SRVs are never dereferenced).
     ID3D11ShaderResourceView* srvs[2] = { baseSrv, emissiveSrv };
@@ -656,7 +682,7 @@ void GameRender::DrawPbr(unsigned handle, const DirectX::XMMATRIX& model,
     XMStoreFloat4x4(&cb.mvp,   XMMatrixTranspose(mvp));     // baked convention
     XMStoreFloat4x4(&cb.model, XMMatrixTranspose(model));
     // Same light direction as DrawMaterial so the PBR<->Lambert A/B is fair.
-    XMStoreFloat4(&cb.lightDir, XMVector3Normalize(XMVectorSet(0.35f, -1.0f, -0.4f, 0.0f)));
+    XMStoreFloat4(&cb.lightDir, PbrShading::LightToDir());
     XMStoreFloat4(&cb.eyePos, XMVectorSet(eyePos.x, eyePos.y, eyePos.z, 0.0f));
     cb.emissive  = emissive;
     cb.baseColor = baseColor;
@@ -676,6 +702,7 @@ void GameRender::DrawPbr(unsigned handle, const DirectX::XMMATRIX& model,
     m_ctx->VSSetShader(useTbn ? m_vsTbn.Get() : m_vs.Get(), nullptr, 0);
     m_ctx->PSSetShader(useTbn ? m_psPbrTbn.Get() : m_psPbr.Get(), nullptr, 0);
     m_ctx->VSSetConstantBuffers(0, 1, m_cbPbr.GetAddressOf());
+    BindClip();
     m_ctx->PSSetConstantBuffers(0, 1, m_cbPbr.GetAddressOf());
     // Flag-gated sampling: null SRVs are never dereferenced by the shader. The
     // tangent variant adds t4 (normal map); srvs[4] stays null on the flat path.
@@ -683,7 +710,7 @@ void GameRender::DrawPbr(unsigned handle, const DirectX::XMMATRIX& model,
     // the SHADOW CB is always bound, defaults flag=0 => old math untouched).
     ID3D11ShaderResourceView* srvs[6] = { baseSrv, emissiveSrv, roughnessSrv, metallicSrv,
                                           useTbn ? normalSrv : nullptr, shadowSrv };
-    m_ctx->PSSetShaderResources(0, useTbn ? 6 : 5, srvs);
+    m_ctx->PSSetShaderResources(0, 6, srvs);
     m_ctx->PSSetSamplers(0, 1, m_sampler.GetAddressOf());
     ID3D11SamplerState* smp1 = shadowCmp;
     m_ctx->PSSetSamplers(1, 1, &smp1);
@@ -775,7 +802,7 @@ bool GameRender::DrawPbrGlass(unsigned handle, const DirectX::XMMATRIX& model,
     GR::CBDataPbr cb{};
     XMStoreFloat4x4(&cb.mvp,   XMMatrixTranspose(mvp));     // baked convention
     XMStoreFloat4x4(&cb.model, XMMatrixTranspose(model));
-    XMStoreFloat4(&cb.lightDir, XMVector3Normalize(XMVectorSet(0.35f, -1.0f, -0.4f, 0.0f)));
+    XMStoreFloat4(&cb.lightDir, PbrShading::LightToDir());
     XMStoreFloat4(&cb.eyePos, XMVectorSet(eyePos.x, eyePos.y, eyePos.z, 0.0f));
     cb.emissive  = emissive;
     cb.baseColor = baseColor;
@@ -798,6 +825,7 @@ bool GameRender::DrawPbrGlass(unsigned handle, const DirectX::XMMATRIX& model,
     m_ctx->VSSetShader(m_vsTbn.Get(), nullptr, 0);
     m_ctx->PSSetShader(m_psPbrGlass.Get(), nullptr, 0);
     m_ctx->VSSetConstantBuffers(0, 1, m_cbPbr.GetAddressOf());
+    BindClip();
     m_ctx->PSSetConstantBuffers(0, 1, m_cbPbr.GetAddressOf());
     m_ctx->PSSetConstantBuffers(1, 1, m_cbGlass.GetAddressOf());
     // t0..t4 identical to the TBN PBR pass; t5 = pre-crystal background copy;
@@ -839,6 +867,19 @@ bool GameRender::DrawPbrGlass(unsigned handle, const DirectX::XMMATRIX& model,
 // E4 night30 (dev flag --native-shadow): depth-only static draw. kVsCode reads
 // mvp = model * lightViewProj only; OM state (DSV/DS/VP) is bound by
 // ShadowRenderer::BeginPass and restored by the normal pass afterwards.
+void GameRender::SetClipAbove(const float* height)
+{
+    if (m_ctx == nullptr || m_cbClip == nullptr) return;
+    // distance = height - y, negative (cut) above the plane
+    const XMFLOAT4 plane = height ? XMFLOAT4(0.0f, -1.0f, 0.0f, *height) : XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
+    m_ctx->UpdateSubresource(m_cbClip.Get(), 0, nullptr, &plane, 0, 0);
+}
+
+void GameRender::BindClip()
+{
+    m_ctx->VSSetConstantBuffers(4, 1, m_cbClip.GetAddressOf());
+}
+
 void GameRender::DrawDepth(unsigned handle, const DirectX::XMMATRIX& model,
                            const DirectX::XMMATRIX& lightViewProj)
 {
@@ -847,6 +888,7 @@ void GameRender::DrawDepth(unsigned handle, const DirectX::XMMATRIX& model,
 
     GR::CBData cb{};
     XMStoreFloat4x4(&cb.mvp, XMMatrixTranspose(model * lightViewProj));
+    XMStoreFloat4x4(&cb.model, XMMatrixTranspose(model));    // the clip plane needs the world position
 
     m_ctx->RSSetState(m_rs.Get());
     m_ctx->IASetInputLayout(m_layout.Get());
@@ -854,6 +896,7 @@ void GameRender::DrawDepth(unsigned handle, const DirectX::XMMATRIX& model,
     m_ctx->VSSetShader(m_vs.Get(), nullptr, 0);
     m_ctx->PSSetShader(m_psDepth.Get(), nullptr, 0);
     m_ctx->VSSetConstantBuffers(0, 1, m_cb.GetAddressOf());
+    BindClip();
 
     D3D11_MAPPED_SUBRESOURCE mp{};
     if (FAILED(m_ctx->Map(m_cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;

@@ -89,17 +89,13 @@ public:
 private:
     struct Asset {
         SkinnedMesh* mesh = nullptr;
-        Microsoft::WRL::ComPtr<ID3D11Buffer> vb;          // DYNAMIC, per-vertex
+        Microsoft::WRL::ComPtr<ID3D11Buffer> vb;          // IMMUTABLE bind pose
         Microsoft::WRL::ComPtr<ID3D11Buffer> ib;          // DEFAULT
         UINT indexCount = 0;
-        // Phase3: bind-pose per-vertex tangent/bitangent (CPU-computed from
-        // the triangle UV basis; SkinnedMesh/assimp untouched). Empty if no
-        // valid UVs; skinned PBR then shades flat normals.
-        std::vector<DirectX::XMFLOAT3> tan;
-        std::vector<DirectX::XMFLOAT3> bit;
     };
 
-    bool CreateResources(ID3D11Device* device);
+    bool BindGeometry(const Asset& a, const std::vector<DirectX::XMFLOAT4X4>& palette,
+                      const DirectX::XMMATRIX& model, const DirectX::XMMATRIX& viewProj);
 
     ID3D11Device* device_ = nullptr;
     ID3D11DeviceContext* context_ = nullptr;
@@ -109,13 +105,10 @@ private:
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vs_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader>  ps_;
     Microsoft::WRL::ComPtr<ID3D11InputLayout>  layout_;
-    Microsoft::WRL::ComPtr<ID3D11VertexShader> vsPbr_;     // Phase3 PBR pair
     Microsoft::WRL::ComPtr<ID3D11PixelShader>  psPbr_;
-    Microsoft::WRL::ComPtr<ID3D11InputLayout>  layoutPbr_;
-    Microsoft::WRL::ComPtr<ID3D11VertexShader> vsDepth_;   // E4 night30 depth-only pair
     Microsoft::WRL::ComPtr<ID3D11PixelShader>  psDepth_;
-    Microsoft::WRL::ComPtr<ID3D11InputLayout>  layoutDepth_;
     Microsoft::WRL::ComPtr<ID3D11Buffer>       cbuffer_;   // b0: lightDir+baseColor(+Phase3 eyePos/material)
+    Microsoft::WRL::ComPtr<ID3D11Buffer>       cbSkin_;    // VS b0: matrices + bone palette
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> rs_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> ds_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> dsNoWrite_;   // night28 transparent pass

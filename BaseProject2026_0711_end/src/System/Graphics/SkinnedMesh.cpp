@@ -168,7 +168,7 @@ bool SkinnedMesh::Load(const char* path)
         sv.px = mesh->mVertices[v].x; sv.py = mesh->mVertices[v].y; sv.pz = mesh->mVertices[v].z;
         if (hasN) { sv.nx = mesh->mNormals[v].x; sv.ny = mesh->mNormals[v].y; sv.nz = mesh->mNormals[v].z; }
         else      { sv.ny = 1.0f; }
-        if (hasUV) { sv.u = mesh->mTextureCoords[0][v].x; sv.v = mesh->mTextureCoords[0][v].y; }
+        if (hasUV) { sv.u = mesh->mTextureCoords[0][v].x; sv.v = 1.0f - mesh->mTextureCoords[0][v].y; }    // FBX V is bottom-up
         mn[0] = std::min(mn[0], sv.px); mx[0] = std::max(mx[0], sv.px);
         mn[1] = std::min(mn[1], sv.py); mx[1] = std::max(mx[1], sv.py);
         mn[2] = std::min(mn[2], sv.pz); mx[2] = std::max(mx[2], sv.pz);
@@ -426,14 +426,15 @@ void SkinnedMesh::BuildPalette(unsigned clipIdx, double time, std::vector<XMFLOA
 }
 
 void SkinnedMesh::ComputeGlobalsBlend(unsigned clipA, double tA, unsigned clipB, double tB,
-                                      float w, std::vector<XMMATRIX>& g) const
+                                      float w, std::vector<XMMATRIX>& g, const PoseLayer* layer) const
 {
     g.assign(joints_.size(), XMMatrixIdentity());
     if (joints_.empty() || clips_.empty()) return;
     if (clipA >= clips_.size()) clipA = 0;
     if (clipB >= clips_.size()) clipB = 0;
-    if (w <= 0.0f) { ComputeGlobals(clipA, tA, g); return; }
-    if (w >= 1.0f) { ComputeGlobals(clipB, tB, g); return; }
+    if (layer && (layer->weight <= 0.0f || layer->clip >= clips_.size() || layer->mask.size() != joints_.size())) layer = nullptr;
+    if (!layer && w <= 0.0f) { ComputeGlobals(clipA, tA, g); return; }
+    if (!layer && w >= 1.0f) { ComputeGlobals(clipB, tB, g); return; }
     const Clip& ca = clips_[clipA];
     const Clip& cb = clips_[clipB];
     for (size_t j = 0; j < joints_.size(); ++j) {
@@ -444,20 +445,45 @@ void SkinnedMesh::ComputeGlobalsBlend(unsigned clipA, double tA, unsigned clipB,
         else              DecomposeTrs(joints_[j].localStatic, pa);
         if (tb >= 0)      SampleTrs(cb.tracks[tb], tB, pb);
         else              DecomposeTrs(joints_[j].localStatic, pb);
-        XMMATRIX local = ComposeTrs(LerpTrs(pa, pb, w));
+        Pose p = LerpTrs(pa, pb, w);
+        if (layer && layer->mask[j]) {
+            // Rotation only: bone lengths stay those of the playing clip.
+            const Clip& cl = clips_[layer->clip];
+            int tl = (j < cl.nodeToTrack.size()) ? cl.nodeToTrack[j] : -1;
+            if (tl >= 0) {
+                SkmTrs::Pose pl;
+                SampleTrs(cl.tracks[tl], layer->time, pl);
+                p.rot = LerpTrs(p, pl, layer->weight).rot;
+            }
+        }
+        XMMATRIX local = ComposeTrs(p);
         g[j] = (joints_[j].parent < 0) ? local : local * g[joints_[j].parent];
     }
 }
 
 void SkinnedMesh::BuildPaletteBlend(unsigned clipA, double tA, unsigned clipB, double tB,
-                                    float w, std::vector<XMFLOAT4X4>& out) const
+                                    float w, std::vector<XMFLOAT4X4>& out, const PoseLayer* layer) const
 {
     if (!hasSkeleton_) { out.clear(); return; }
     std::vector<XMMATRIX> g;
-    ComputeGlobalsBlend(clipA, tA, clipB, tB, w, g);
+    ComputeGlobalsBlend(clipA, tA, clipB, tB, w, g, layer);
     out.resize(boneOffset_.size());
     for (size_t b = 0; b < boneOffset_.size(); ++b) {
         XMMATRIX pal = (boneNode_[b] >= 0) ? boneOffset_[b] * g[boneNode_[b]] * correction_ : XMMatrixIdentity();
         XMStoreFloat4x4(&out[b], pal);
     }
+}
+
+bool SkinnedMesh::BuildSubtreeMask(const std::vector<std::string>& roots, std::vector<unsigned char>& out) const
+{
+    out.assign(joints_.size(), 0);
+    for (const std::string& name : roots) {
+        auto it = jointNameToIndex_.find(name);
+        if (it == jointNameToIndex_.end()) return false;
+        out[it->second] = 1;
+    }
+    // parents always come before their children
+    for (size_t j = 0; j < joints_.size(); ++j)
+        if (joints_[j].parent >= 0 && out[joints_[j].parent]) out[j] = 1;
+    return true;
 }

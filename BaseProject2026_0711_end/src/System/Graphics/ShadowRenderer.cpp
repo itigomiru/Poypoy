@@ -7,6 +7,7 @@
 #include "System/Graphics/ShadowRenderer.h"
 #include "System/Graphics/PbrShading.h"
 
+#include <cmath>
 #include <cstring>
 
 using namespace DirectX;
@@ -17,21 +18,19 @@ ShadowRenderer& ShadowRenderer::Get()
     return s_inst;
 }
 
-XMMATRIX ShadowRenderer::BuildLightVP(const XMFLOAT3& dir, float orthoExtent,
-                                      float nearR, float farR)
+XMMATRIX ShadowRenderer::BuildLightVP(const XMFLOAT3& travel, const XMFLOAT3& center,
+                                      float orthoExtent, float range, UINT mapSize)
 {
-    // Row-vector convention (mul(v, M)): LookToLH + OrthographicLH pair.
-    XMVECTOR d = XMVector3Normalize(XMVectorSet(dir.x, dir.y, dir.z, 0.0f));
-    XMVECTOR eye = d * XMVectorReplicate(farR * 0.5f);      // high above origin
-    XMFLOAT3 e; XMStoreFloat3(&e, eye);
-    XMFLOAT3 at; XMStoreFloat3(&at, XMVectorSet(0.0f, 0.0f, 0.0f, 0.0f));
-    XMFLOAT3 fwd; XMStoreFloat3(&fwd, d);                  // LookTo: eye->at = d
-    // Up: most any vector works for this light (down-dominant); pick X to keep
-    // the light-space axes stable.
-    XMMATRIX view = XMMatrixLookToLH(XMLoadFloat3(&e), XMLoadFloat3(&fwd),
-                                     XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f));
-    XMMATRIX proj = XMMatrixOrthographicLH(orthoExtent * 2.0f, orthoExtent * 2.0f,
-                                           nearR, farR);
+    const XMVECTOR d  = XMVector3Normalize(XMVectorSet(travel.x, travel.y, travel.z, 0.0f));
+    const XMVECTOR up = XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f);   // never parallel to a down-light
+    // Snap the focus to the texel grid in light space.
+    const XMMATRIX rot   = XMMatrixLookToLH(XMVectorZero(), d, up);
+    const float    texel = (mapSize > 0) ? (orthoExtent * 2.0f / (float)mapSize) : 1.0f;
+    XMFLOAT3 c; XMStoreFloat3(&c, XMVector3TransformNormal(XMLoadFloat3(&center), rot));
+    c.x = floorf(c.x / texel) * texel;
+    c.y = floorf(c.y / texel) * texel;
+    const XMMATRIX view = rot * XMMatrixTranslation(-c.x, -c.y, -c.z + range * 0.5f);
+    const XMMATRIX proj = XMMatrixOrthographicLH(orthoExtent * 2.0f, orthoExtent * 2.0f, 0.0f, range);
     return view * proj;
 }
 
@@ -68,10 +67,10 @@ bool ShadowRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* ctx)
     // Comparison sampler: PCF taps SampleCmpLevelZero against the stored z.
     // Border (1,1,1,1) = outside the ortho volume reads LIT, so geometry that
     // falls outside the shadow map simply draws unshadowed (documented limit).
-    // D3D11.0-only fields (Filter=plain linear + ComparisonFunc; comparison
-    // filter modes and BORDER naming would need the newer DXGI enums).
+    // The COMPARISON filter is mandatory: SampleCmp through a plain filter is
+    // undefined behaviour.
     D3D11_SAMPLER_DESC sd{};
-    sd.Filter         = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sd.Filter         = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
     sd.AddressU       = D3D11_TEXTURE_ADDRESS_BORDER;
     sd.AddressV       = D3D11_TEXTURE_ADDRESS_BORDER;
     sd.AddressW       = D3D11_TEXTURE_ADDRESS_BORDER;
@@ -89,7 +88,7 @@ void ShadowRenderer::Shutdown()
     device_ = nullptr; ctx_ = nullptr;
 }
 
-bool ShadowRenderer::BeginPass(UINT size, float bias,
+bool ShadowRenderer::BeginPass(UINT size, float bias, float normalOffset,
                                const XMMATRIX& lightViewProj)
 {
     if (device_ == nullptr || ctx_ == nullptr) return false;
@@ -126,10 +125,15 @@ bool ShadowRenderer::BeginPass(UINT size, float bias,
     cb.bias = bias;
     cb.flag = 1.0f;
     cb.invTexel = 1.0f / (float)size;
+    cb.normalOffset = normalOffset;
     D3D11_MAPPED_SUBRESOURCE mp{};
     if (FAILED(ctx_->Map(cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return false;
     memcpy(mp.pData, &cb, sizeof(ShadowCB));
     ctx_->Unmap(cb_.Get(), 0);
+
+    // The map may still be bound for reading from the previous frame.
+    ID3D11ShaderResourceView* none[2] = { nullptr, nullptr };
+    ctx_->PSSetShaderResources(5, 2, none);
 
     // Depth-only OM state: no color target, shadow DSV, cleared to far=1.
     ctx_->OMSetRenderTargets(0, nullptr, dsv_.Get());

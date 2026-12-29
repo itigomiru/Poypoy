@@ -69,6 +69,37 @@ public:
     //! @param path モデル名
     void Load(std::string_view path);
 
+    //! @brief 体の一部だけを、別のアニメーションの1コマの姿勢で固定する(ほかの部分は再生中のアニメーションのまま。自前描画のみ対応)
+    //! @param name   姿勢を取り出すアニメーション名
+    //! @param time   取り出す時刻(秒)
+    //! @param joints 固定する関節名(その先につながる関節も含む)
+    //! @param fade   姿勢へ移るまでの時間(秒)
+    void HoldPose(std::string_view name, float time, const std::vector<std::string>& joints, float fade);
+
+    //! @brief HoldPose() で固定した姿勢を解く
+    //! @param fade 元の動きへ戻るまでの時間(秒)
+    void ReleasePose(float fade);
+
+    //! @brief 次に描くときだけモデルを縁取る(縁取りを続ける間は毎フレーム呼ぶ。自前描画の静的モデルのみ対応)
+    //! @param color 縁取りの色(RGB 0.0～1.0)
+    void OutlineOnce(const float3& color)
+    {
+        outline_color_ = color;
+        outline_       = true;
+    }
+
+    //! @brief 指定した高さより上を描かないようにする(魔法陣などから抜け出してくる演出用)
+    //! @param height 高さ(ワールド座標)
+    //! @details 自前描画の静的モデルは切り口どおりに切り取る。それ以外は、原点がこの高さより上にある間は描かない
+    void SetClipAbove(float height)
+    {
+        clip_above_ = height;
+        clipped_    = true;
+    }
+
+    //! @brief SetClipAbove() をやめて全体を描く
+    void ClearClipAbove() { clipped_ = false; }
+
     virtual void Init() override;      //!< 初期化
     virtual void Update() override;    //!< 更新
     virtual void Draw() override;      //!< 描画
@@ -339,6 +370,11 @@ private:
 
     // E4: native(GameRender) mesh handle (0 = DxLib path). Native pass is default.
     unsigned native_mesh_ = 0;
+
+    float3 outline_color_ = {0.0f, 0.0f, 0.0f};    //!< 縁取りの色
+    bool   outline_       = false;                 //!< 次に描くときに縁取るか
+    float  clip_above_    = 0.0f;                  //!< これより上を描かない高さ
+    bool   clipped_       = false;                 //!< clip_above_ を使うか
 
     // E4-B: native skinned instance id (0 = DxLib path). Native pass is default.
     // The DxLib animation_ stays the logic source; this id only mirrors state.

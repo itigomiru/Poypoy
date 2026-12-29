@@ -8,16 +8,25 @@
 #include <windows.h>
 #include <cwchar>
 #include <cstdlib>
+#include <DirectXMath.h>
 
 namespace PbrShading {
 
-// Unified light/material defaults. Phase2 raised ambient 0.35 -> 0.55: at
-// 0.35 the PBR floor nearly crushes to black (meanLum ~55 vs Lambert ~104);
-// 0.55 lands ~72 with the least black-clipping and no white clipping.
-inline constexpr float kDefaultAmb   = 0.55f;
-inline constexpr float kDefaultLight = 4.0f;
-inline constexpr float kDefaultRough = 0.35f;
+// Unified light/material defaults, in LINEAR light. The flat ambient is only
+// used when image-based lighting is off.
+inline constexpr float kDefaultAmb   = 0.25f;
+inline constexpr float kDefaultLight = 3.0f;
+inline constexpr float kDefaultRough = 0.6f;
 inline constexpr float kDefaultMetal = 0.0f;
+
+// Single directional light shared by every native pass. kLightTravel is the
+// direction the light TRAVELS (world is Y-up, so it points down). Shaders need
+// the opposite vector (surface -> light): always go through LightToDir().
+inline constexpr DirectX::XMFLOAT3 kLightTravel = { 0.35f, -1.0f, -0.4f };
+inline DirectX::XMVECTOR LightToDir()
+{
+  return DirectX::XMVector3Normalize(DirectX::XMVectorSet(-kLightTravel.x, -kLightTravel.y, -kLightTravel.z, 0.0f));
+}
 
 inline float FlagFloat(const wchar_t* name, float def)
 {
@@ -40,11 +49,10 @@ inline constexpr const wchar_t* kFlagLight = L"--native-pbr-light=";
 inline constexpr const wchar_t* kFlagRough = L"--native-pbr-rough=";
 inline constexpr const wchar_t* kFlagMetal = L"--native-pbr-metal=";
 
-// E4 night30c (dev flags): image-based lighting. --native-ibl turns environment
-// lighting on (default OFF => byte-identical PBR); --ibl-intensity= scales the
-// IBL energy; --ibl-amb= scales the scalar ambient when IBL is on (avoids the
-// double-add of a flat ambient plus an environment diffuse).
-inline constexpr const wchar_t* kFlagIbl          = L"--native-ibl";
+// Image-based lighting is on by default (--no-native-ibl turns it off).
+// --ibl-intensity= scales it; --ibl-amb= keeps part of the flat ambient on top.
+inline constexpr const wchar_t* kFlagIbl          = L"--native-ibl";      // accepted, now the default
+inline constexpr const wchar_t* kFlagNoIbl        = L"--no-native-ibl";
 inline constexpr const wchar_t* kFlagIblIntensity = L"--ibl-intensity=";
 inline constexpr const wchar_t* kFlagIblAmb       = L"--ibl-amb=";
 
@@ -82,17 +90,17 @@ inline const char* FragLib()
     // that does not opt into shadows compiles to the exact previous math.
     "float3 PbrShadeDirectS(float3 N,float3 V,float3 L,float3 baseCol,float rough,float metal,float amb,float lightI,float shadow){ float3 H=normalize(L+V); float3 F0=lerp(0.04,baseCol,metal); float3 diffuse=baseCol*(1.0-metal); float NdotL=max(dot(N,L),0.0); float NdotV=max(dot(N,V),0.001); float NdotH=max(dot(N,H),0.0); float VdotH=max(dot(V,H),0.0); float3 F=FSchlick(F0,VdotH); float3 spec=F*D_GGX(NdotH,rough)*V_Smith(NdotV,NdotL,rough); return (diffuse/PI+spec)*NdotL*lightI*shadow+baseCol*amb; }\n"
     "float3 PbrShadeDirect(float3 N,float3 V,float3 L,float3 baseCol,float rough,float metal,float amb,float lightI){ return PbrShadeDirectS(N,V,L,baseCol,rough,metal,amb,lightI,1.0); }\n"
-    // E4 night30 shadow helpers: 3x3 PCF over a D32 map through a comparison
+    // Shadow helper: 5x5 PCF over a D32 map through a comparison
     // sampler (SampleCmpLevelZero). `texel` = 1/mapSize. Receivers compute
     // uvs/zc from the SHADOW cbuffer's lightVP themselves. Parameter typed
     // Texture2D<float> to match the tShadow declarations (no implicit
     // element-type conversion exists in HLSL).
-    "float ShadowVis(Texture2D<float> shadowMap,SamplerComparisonState cmp,float2 uvs,float zc,float bias,float texel){ float vis=0.0; for(int y=-1;y<=1;++y){ for(int x=-1;x<=1;++x){ vis += shadowMap.SampleCmpLevelZero(cmp, uvs+float2(x,y)*texel, zc+bias); } } return 1.0 - vis*(1.0/9.0); }\n"
+    "float ShadowVis(Texture2D<float> shadowMap,SamplerComparisonState cmp,float2 uvs,float zc,float bias,float texel){ if(zc>=1.0||zc<=0.0) return 1.0; float vis=0.0; for(int y=-2;y<=2;++y){ for(int x=-2;x<=2;++x){ vis += shadowMap.SampleCmpLevelZero(cmp, uvs+float2(x,y)*texel, zc-bias); } } return vis*(1.0/25.0); }\n"
     // E4 night30c IBL combine: diffuse (albedo & metallic aware) + specular
     // (Fresnel through the shared FSchlick/F0). The caller samples the env
     // cube-map (diffuse at N, specular at reflect(-V,N) by roughness mip) and
     // passes the two radiance colours in; this keeps the BRDF math shared.
-    "float3 IblCombine(float3 N,float3 V,float3 baseCol,float metal,float3 diffCol,float3 specCol,float intensity){ float3 F0=lerp(0.04,baseCol,metal); float3 F=FSchlick(F0,max(dot(N,V),0.001)); float3 diff=diffCol*baseCol*(1.0-metal); return (diff+specCol*F)*intensity; }\n";
+    "float3 IblCombine(float3 N,float3 V,float3 baseCol,float rough,float metal,float3 diffCol,float3 specCol,float intensity){ float3 F0=lerp(0.04,baseCol,metal); float nv=max(dot(N,V),0.001); float4 r=rough*float4(-1.0,-0.0275,-0.572,0.022)+float4(1.0,0.0425,1.04,-0.04); float a=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y; float2 ab=float2(-1.04,1.04)*a+r.zw; float3 diff=diffCol*baseCol*(1.0-metal); return (diff+specCol*(F0*ab.x+ab.y))*intensity; }\n";
 }
 
 // E4 night30c (dev flag --native-ibl): shared IBL tail injected into every PBR
@@ -112,7 +120,7 @@ inline const char* IblTail()
     "    float3 R = reflect(-V, N);\n"
     "    float3 specCol = tEnv.SampleLevel(sEnv, R, rough * envMipMax).rgb;\n"
     "    float3 diffCol = tEnv.SampleLevel(sEnv, N, max(envMipMax - 2.0, 0.0)).rgb;\n"
-    "    ibl = IblCombine(N, V, baseCol, metal, diffCol, specCol, iblIntensity);\n"
+    "    ibl = IblCombine(N, V, baseCol, rough, metal, diffCol, specCol, iblIntensity);\n"
     "  }\n";
 }
 

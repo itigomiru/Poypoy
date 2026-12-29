@@ -538,7 +538,15 @@ void SystemDraw()
     // HDRの描画先を指定
     //----------------------------------------------------------
     SetRenderTarget(texture_hdr_.get(), GetDepthStencil());
-    ClearColor(texture_hdr_.get(), float4(clear_color, 0.0f));
+    // ネイティブ描画のあるフレームはリニア色で合成するため、クリア色もリニアに変換する
+    static bool linear_frame = false;    // 直前のフレームの状態
+    float3 clear = clear_color;
+    if(linear_frame) {
+        clear.x = powf(clear.x, 2.2f);
+        clear.y = powf(clear.y, 2.2f);
+        clear.z = powf(clear.z, 2.2f);
+    }
+    ClearColor(texture_hdr_.get(), float4(clear, 0.0f));
 
     //----------------------------------------------------------
     // グリッドを描画
@@ -563,6 +571,7 @@ void SystemDraw()
 
     // シーンの描画
     Scene::Draw();
+    linear_frame = NativeModelRegistry::HasPending();    // DrawPassで予約が消える前に調べる
 
     // E4: native static-model pass (DEFAULT; inert with --no-native-models).
     // Drawn on the HDR target right after the scene (same OM binding
@@ -590,7 +599,7 @@ void SystemDraw()
     SetRenderTarget(GetBackBuffer(), GetDepthStencil());
 
     // トーンマッピング適用 (E3: native seam、Stage4以降native既定、`--no-native-tonemap`で旧DxLib blit)
-    if(!Tonemap::Blit(GetBackBuffer(), texture_hdr_.get())) {
+    if(!Tonemap::Blit(GetBackBuffer(), texture_hdr_.get(), linear_frame)) {
         CopyToRenderTarget(GetBackBuffer(), texture_hdr_.get(), *shader_ps_tonemapping_);
     }
 

@@ -39,7 +39,9 @@ public:
     //! Load an FBX (mesh vertices transformed by absolute node transform).
     //! Returns handle (>=1) or 0 on failure. boxOut (optional) receives
     //! [minx,miny,minz,maxx,maxy,maxz] in raw loaded space.
-    unsigned LoadMesh(const char* path, float* boxOut = nullptr);
+    unsigned LoadMesh(const char* path, float* boxOut = nullptr, int materialIndex = -1);
+    //! Number of materials in the file (0 = unreadable).
+    static unsigned CountMaterials(const char* path);
     //! Reason for the most recent LoadMesh failure (empty when success).
     static const std::string& LastLoadError();
 
@@ -58,7 +60,8 @@ public:
                       const DirectX::XMFLOAT4& baseColor, const DirectX::XMFLOAT4& emissive,
                       const DirectX::XMMATRIX& view, const DirectX::XMMATRIX& proj,
                       ID3D11ShaderResourceView* baseSrv = nullptr,
-                      ID3D11ShaderResourceView* emissiveSrv = nullptr);
+                      ID3D11ShaderResourceView* emissiveSrv = nullptr,
+                      bool flatColor = false);
 
     //! E4 Phase2 (PBR): Cook-Torrance GGX + Smith + Schlick, ported from the
     //! `--pbr-probe` reference math but driven by REAL vertex normals and the
@@ -95,6 +98,9 @@ public:
                  ID3D11SamplerState* shadowCmp = nullptr);
 
     //! PBR PS available? (true after successful Init)
+    //! Cut away everything above a world height in the following draws (nullptr = off).
+    void SetClipAbove(const float* height);
+
     bool HasPbrPS() const { return m_psPbr != nullptr; }
 
     // E4 night29 (Crystal glass, dev flag --native-crystal-glass):
@@ -170,6 +176,8 @@ private:
     ComPtr<ID3D11Buffer>       m_cb;
     ComPtr<ID3D11Buffer>       m_cbMat;    // E4-B-B material variant
     ComPtr<ID3D11Buffer>       m_cbPbr;    // E4 Phase2 PBR variant
+    void BindClip();
+    ComPtr<ID3D11Buffer>       m_cbClip;   // world clip plane (VS b4)
     ComPtr<ID3D11Buffer>       m_cbGlass;  // E4 night29 glass params (b1)
     ComPtr<ID3D11RasterizerState> m_rs;
     ComPtr<ID3D11SamplerState>    m_sampler;   // E4-C texture sampling (linear/wrap)

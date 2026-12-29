@@ -32,6 +32,14 @@ namespace SkmTrs {
     };
 }
 
+//! A fixed pose of one clip laid over some joints (e.g. arms) of the playing pose.
+struct PoseLayer {
+    unsigned clip   = 0;
+    double   time   = 0.0;
+    float    weight = 0.0f;                // 0 = playing pose, 1 = layer pose
+    std::vector<unsigned char> mask;       // per joint, nonzero = affected
+};
+
 class SkinnedMesh {
 public:
     static const int MAX_BONES = 72;
@@ -94,7 +102,12 @@ public:
     //! clipB@tB (w=0 -> A, w=1 -> B; shortest-path rot slerp) BEFORE the
     //! hierarchy/palette is built, so one blended pose drives one palette.
     void BuildPaletteBlend(unsigned clipA, double tA, unsigned clipB, double tB,
-                           float w, std::vector<DirectX::XMFLOAT4X4>& out) const;
+                           float w, std::vector<DirectX::XMFLOAT4X4>& out,
+                           const PoseLayer* layer = nullptr) const;
+
+    //! Per-joint mask: 1 for the named joints and everything below them.
+    //! False when a name matches no joint.
+    bool BuildSubtreeMask(const std::vector<std::string>& roots, std::vector<unsigned char>& out) const;
 
     //! Raw (pre-skin) bounding box: [minx,miny,minz,maxx,maxy,maxz].
     void GetRawBounds(float* out) const;
@@ -119,7 +132,7 @@ private:
     static void SampleTrs(const NodeTrack& tr, double t, SkmTrs::Pose& out);
     //! E4-C-D: hierarchy globals from a TRS-blended local pose per joint.
     void ComputeGlobalsBlend(unsigned clipA, double tA, unsigned clipB, double tB,
-                             float w, std::vector<DirectX::XMMATRIX>& g) const;
+                             float w, std::vector<DirectX::XMMATRIX>& g, const PoseLayer* layer) const;
     //! Copy one aiAnimation into a Clip against the current joint tree.
     bool ExtractClip(const struct aiAnimation* an, Clip& out);
     //! Rest-pose globals from static joint transforms only.

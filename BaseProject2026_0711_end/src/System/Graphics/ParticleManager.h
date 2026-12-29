@@ -25,6 +25,7 @@ public:
     int  Play(int handle, double x, double y, double z, double scale);
     void Stop(int instanceId);
     void SetPos(int instanceId, double x, double y, double z);
+    void SetAxis(int instanceId, const DirectX::XMFLOAT3& axis);
     void SetScale(int instanceId, double x, double y, double z);
     void SetRotation(int instanceId, double x, double y, double z);
     void SetSpeed(int instanceId, double speed);

@@ -13,6 +13,7 @@
 #include "System/Scene.h"
 
 #include <cstdio>
+#include <vector>
 #include <cstdarg>
 
 using Microsoft::WRL::ComPtr;
@@ -75,6 +76,22 @@ int  g_test12_mode = [] {    // 0=cycle(hanabi,hit) 1=hanabi only 2=hit only
 }();
 
 bool             g_inited     = false;
+// Blast domes: swell quickly, stay long enough to read the range, then fade.
+constexpr float DOME_GROW_TIME = 0.28f;
+constexpr float DOME_FADE_FROM = 0.30f;
+constexpr float DOME_LIFE      = 0.55f;
+
+struct Dome {
+    XMFLOAT3 center;
+    float    radius;
+    float    ground_y;
+    float    time;
+};
+std::vector<Dome>       g_domes;
+std::vector<SphereLook> g_spheres;    // submitted for this frame
+std::vector<CircleLook> g_circles;    // submitted for this frame
+std::vector<WallLook>   g_walls;      // submitted for this frame
+
 const void*      g_last_scene = nullptr;    // scene-change particle reset
 
 //! @brief Row-major engine matrix -> XMMATRIX (same as NativeModelRegistry).
@@ -129,6 +146,9 @@ void Update(float dt)
     if(Scene::IsPause())
         return;    // paused: particles freeze with the game
     pm.Update(dt);
+
+    for(Dome& dome : g_domes) dome.time += dt;
+    std::erase_if(g_domes, [](const Dome& dome) { return dome.time >= DOME_LIFE; });
 
     // Dev-only visual scaffold (`--e1-autofire`): a timed Explosion/Hit/Spark
     // cycle at a fixed distance in front of the current game camera, so the
@@ -206,16 +226,23 @@ void DrawPass(Texture* hdr_rt)
     if(!pm.Enabled())
         return;
 
+    std::vector<SphereLook> spheres;
+    std::vector<CircleLook> circles;
+    std::vector<WallLook>   walls;
+    walls.swap(g_walls);
+    circles.swap(g_circles);
+    spheres.swap(g_spheres);    // valid for one frame even when nothing can be drawn
+
     // Safety: on scene change, drop leftover particles so nothing leaks across
     // scenes (they also expire on their own within a second, but this is clean).
     const Scene::Base* cur = Scene::GetCurrentScene();
     if(cur != g_last_scene) {
         g_last_scene = cur;
         if(hdr_rt != nullptr)
-            pm.Reset();    // skip the very first frame's clear (no particles yet anyway)
+            Reset();       // skip the very first frame's clear (no particles yet anyway)
     }
 
-    if(pm.ActiveCount() == 0)
+    if(pm.ActiveCount() == 0 && spheres.empty() && circles.empty() && walls.empty() && g_domes.empty())
         return;    // nothing to draw
 
     ID3D11Device*        dev = GetD3DDevice();
@@ -256,7 +283,35 @@ void DrawPass(Texture* hdr_rt)
     D3D11_RECT sc{ 0, 0, (LONG)w, (LONG)h };
     ctx->RSSetScissorRects(1, &sc);
 
-    pm.Render(dev, ctx, vp, camRight, camUp);
+    const float3   ep = cam->GetPosition();
+    const XMFLOAT3 eye(ep.x, ep.y, ep.z);
+
+    for(const WallLook& look : walls) NativeWall::Draw(dev, ctx, vp, camRight, camUp, look);
+
+    // Circles lie under the dust they give off.
+    for(const CircleLook& look : circles) NativeCircle::Draw(dev, ctx, vp, look);
+
+    // Particles first: glass balls and domes must stay readable through the fire.
+    if(pm.ActiveCount() > 0)
+        pm.Render(dev, ctx, vp, camRight, camUp);
+    for(const SphereLook& look : spheres) NativeSphere::Draw(dev, ctx, vp, eye, look);
+    for(const Dome& dome : g_domes) {
+        const float grow = (std::min)(dome.time / DOME_GROW_TIME, 1.0f);
+        const float rest = 1.0f - grow;
+        const float fade = (dome.time - DOME_FADE_FROM) / (DOME_LIFE - DOME_FADE_FROM);
+
+        SphereLook look;
+        look.center    = dome.center;
+        look.radius    = dome.radius * (1.0f - rest * rest * rest);    // fast start, slow end
+        look.color     = XMFLOAT3(1.0f, 0.62f, 0.25f);
+        look.opacity   = 1.0f - (std::max)(fade, 0.0f);
+        look.body      = 0.10f;
+        look.rim       = 0.55f;
+        look.band      = 0.75f;
+        look.groundY   = dome.ground_y;
+        look.bandWidth = dome.radius * 0.05f;
+        NativeSphere::Draw(dev, ctx, vp, eye, look);
+    }
 
     DxLib::RefreshDxLibDirect3DSetting();    // E0: restore DxLib state
 }
@@ -266,6 +321,7 @@ void Reset()
     if(!g_flag)
         return;
     ParticleManager::Get().Reset();
+    g_domes.clear();
 }
 
 void Shutdown()
@@ -273,6 +329,13 @@ void Shutdown()
     if(!g_flag)
         return;
     ParticleManager::Get().Disable();
+    NativeSphere::Shutdown();
+    NativeCircle::Shutdown();
+    NativeWall::Shutdown();
+    g_domes.clear();
+    g_spheres.clear();
+    g_circles.clear();
+    g_walls.clear();
     g_inited = false;
 }
 
@@ -288,6 +351,53 @@ int Play(int preset_handle, const DirectX::XMFLOAT3& pos, float scale)
     if(!g_flag || preset_handle == 0)
         return -1;
     return ParticleManager::Get().Play(preset_handle, pos.x, pos.y, pos.z, scale);
+}
+
+void SetPosition(int instance, const DirectX::XMFLOAT3& pos)
+{
+    if(g_flag)
+        ParticleManager::Get().SetPos(instance, pos.x, pos.y, pos.z);
+}
+
+void SetAxis(int instance, const DirectX::XMFLOAT3& axis)
+{
+    if(g_flag)
+        ParticleManager::Get().SetAxis(instance, axis);
+}
+
+void Stop(int instance)
+{
+    if(g_flag)
+        ParticleManager::Get().Stop(instance);
+}
+
+bool IsPlaying(int instance)
+{
+    return g_flag && ParticleManager::Get().IsPlaying(instance) != 0;
+}
+
+void DrawSphere(const SphereLook& look)
+{
+    if(g_flag)
+        g_spheres.push_back(look);
+}
+
+void DrawCircle(const CircleLook& look)
+{
+    if(g_flag)
+        g_circles.push_back(look);
+}
+
+void DrawWall(const WallLook& look)
+{
+    if(g_flag)
+        g_walls.push_back(look);
+}
+
+void PlayDome(const DirectX::XMFLOAT3& center, float radius, float ground_y)
+{
+    if(g_flag && radius > 0.0f)
+        g_domes.push_back({ center, radius, ground_y, 0.0f });
 }
 
 }    // namespace NativeEffects
