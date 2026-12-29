@@ -54,6 +54,9 @@ const Level LEVELS[] = {
 };
 static_assert(std::size(LEVELS) == static_cast<size_t>(PoyPoy::NpcLevel::Max));
 
+const Param PSYCHO_WAIT_MIN("Npc", "PsychoWaitMin", 0.5f, 0.0f);    //!< 必殺技を構えてから放つまでの間の下限(秒)
+const Param PSYCHO_WAIT_MAX("Npc", "PsychoWaitMax", 2.0f, 0.0f);    //!< 必殺技を構えてから放つまでの間の上限(秒)
+
 constexpr float HALF_TURN     = 3.14159265f;    //!< 半回転(ラジアン)
 constexpr float DIRECTION_MIN = 0.3827f;      //!< 方向ボタンを倒す成分の下限(sin22.5度。8方向のうち一番近い向きになる)
 constexpr float TURN_AHEAD    = HALF_TURN * 0.25f;   //!< 体を回すとき、狙う向きのどれだけ先へ倒すか(手前へ倒すと狙う向きまで回らない)
@@ -68,7 +71,7 @@ constexpr float CHARGE_LIMIT = 0.85f;    //!< ジャスト溜めを狙わない�
 constexpr float THROW_NEAR   = 16.0f;    //!< これより近い相手からは離れる
 constexpr float SLAM_RANGE   = 22.0f;    //!< 叩きつけを使う距離
 constexpr float AIM_FACING   = 0.7f;     //!< 溜め始めるとき、相手のほうを向いているとみなす範囲(内積)
-constexpr float SLAM_FACING  = 0.9f;     //!< 叩きつけるとき、正面とみなす範囲(内積)
+constexpr float SLAM_FACING  = 0.82f;    //!< 叩きつけるとき、正面とみなす範囲(内積)
 constexpr float PSYCHO_NEAR  = 20.0f;    //!< まっすぐ飛ぶ必殺技を使う一番近い距離
 constexpr float PSYCHO_FAR   = 120.0f;   //!< まっすぐ飛ぶ必殺技を使う一番遠い距離
 
@@ -86,8 +89,12 @@ constexpr float DODGE_LENGTH    = 0.12f;    //!< 避ける操作にかける時�
 constexpr float MIN_THREAT      = 10.0f;    //!< 避ける物の、一番遅い速さ
 constexpr float BLAST_MARGIN    = 12.0f;    //!< 時限爆弾の爆風から余分に離れる距離
 constexpr float WALL_MARGIN     = 20.0f;    //!< 外周の壁に近づきすぎないように空ける距離
-constexpr float WALK_KEEP       = 0.15f;    //!< 同じ方向ボタンを使い続ける時間(秒)
-constexpr float WALK_TURN_DOT   = 0.6f;     //!< これより大きく向きが変わったら、すぐ方向ボタンを変える(内積)
+constexpr float WALL_RELEASE    = 12.0f;    //!< 壁に沿って逃げるのをやめるまでに、壁ぎわから離れる距離
+constexpr float WALL_INWARD     = 0.3f;     //!< 壁に沿って逃げるとき、内側へ寄せる割合
+constexpr float WALK_TURN_DOT   = 0.85f;    //!< 今の方向ボタンと行きたい向きが、これより離れたら押し直す(内積。約32度。となりの方向と行き来しないように、22.5度より広くする)
+constexpr float FLEE_MARGIN     = 10.0f;    //!< 時限爆弾から逃げ始めたあと、余分に離れる距離
+constexpr float BACK_MARGIN     = 8.0f;     //!< 近すぎて離れ始めたあと、余分に離れる距離
+constexpr float ITEM_HEIGHT_MAX = 10.0f;    //!< 取りに行く物の高さの上限(足元から物の下側まで。だれかの頭に乗った物は拾えない)
 
 //! @brief 今の強さの数値の取得
 const Level& GetLevel()
@@ -167,22 +174,60 @@ void ComponentAIInput::PressDirection(const float3& dir)
 
 void ComponentAIInput::Walk(const float3& dir)
 {
-    float3 want = Direction(Flat(dir));
-
-    // 壁ぎわでは、外へ向かう成分を消して内側へ戻る
-    const float3 pos = Flat(GetPosition());
-    if(Length(pos) > PoyPoy::Ring::GetRadius() - WALL_MARGIN) {
-        const float3 out     = Direction(pos);
-        const float  outward = (float)dot(want, out);
-        if(outward > 0.0f)
-            want = Direction(want - out * (outward + 0.3f));
-    }
-
-    if(walk_left_ <= 0.0f || (float)dot(walk_dir_, want) < WALK_TURN_DOT) {
-        walk_dir_  = want;
-        walk_left_ = WALK_KEEP;
+    // 8方向のうち一番近い向きへ歩き、はっきりずれるまでは変えない
+    const float3 want = Direction(Flat(dir));
+    if((float)dot(walk_dir_, want) < WALK_TURN_DOT) {
+        const float step  = HALF_TURN * 0.25f;
+        const float angle = roundf(atan2f(want.x, want.z) / step) * step;
+        walk_dir_         = {sinf(angle), 0.0f, cosf(angle)};
     }
     PressDirection(walk_dir_);
+}
+
+void ComponentAIInput::Retreat(const float3& dir)
+{
+    // 壁ぎわまで来たら左右どちらへ逃げるかを1回だけ決めて、壁から十分に離れるまで変えない
+    const float3 pos   = Flat(GetPosition());
+    const float3 out   = Direction(pos);
+    const float3 side  = {out.z, 0.0f, -out.x};
+    const float  limit = PoyPoy::Ring::GetRadius() - WALL_MARGIN;
+    const float3 want  = Direction(Flat(dir));
+    const bool   blocked = (float)dot(want, out) > 0.0f;
+    if(Length(pos) < limit - WALL_RELEASE)
+        wall_side_ = 0.0f;
+    else if(wall_side_ == 0.0f && blocked && Length(pos) > limit)
+        wall_side_ = (float)dot(want, side) >= 0.0f ? 1.0f : -1.0f;
+
+    Walk(blocked && wall_side_ != 0.0f ? side * wall_side_ - out * WALL_INWARD : want);
+}
+
+void ComponentAIInput::Drift()
+{
+    // 壁ぎわまで来たら、歩く向きそのものを内側へ折り返す
+    const float3 pos     = Flat(GetPosition());
+    const float3 out     = Direction(pos);
+    const float  outward = (float)dot(drift_dir_, out);
+    if(Length(pos) > PoyPoy::Ring::GetRadius() - WALL_MARGIN && outward > -WALL_INWARD)
+        drift_dir_ = Direction(drift_dir_ - out * (outward + (std::max)(outward, WALL_INWARD)));
+    Walk(drift_dir_);
+}
+
+bool ComponentAIInput::CanApproach(const PoyPoy::ThrowablePtr& item) const
+{
+    if(!IsFree(item))
+        return false;
+    const auto  foot   = item->GetFootprint();
+    const float bottom = (std::min)((float)foot.start.y, (float)foot.end.y) - foot.radius;
+    if(bottom - (float)GetPosition().y > ITEM_HEIGHT_MAX)
+        return false;
+
+    // 時限爆弾のそばの物は、逃げるのと取りに行くのを繰り返してしまうので選ばない
+    const float3 pos = item->GetWorldMatrix().translate();
+    for(const auto& bomb : Scene::Object::GetArray<PoyPoy::TimeBomb>()) {
+        if(Length(Flat(pos - bomb->GetWorldMatrix().translate())) < bomb->GetBlastRadius() + BLAST_MARGIN + FLEE_MARGIN)
+            return false;
+    }
+    return true;
 }
 
 float3 ComponentAIInput::GetPosition() const
@@ -203,7 +248,6 @@ void ComponentAIInput::PreUpdate()
         return;
 
     const float dt = GetDeltaTime();
-    walk_left_     = (std::max)(walk_left_ - dt, 0.0f);
     think_left_    = (std::max)(think_left_ - dt, 0.0f);
 
     if(knock->IsKnockingBack()) {
@@ -364,7 +408,7 @@ void ComponentAIInput::ChooseItem()
     item_.reset();
     item_time_ = 0.0f;
     for(const auto& item : Scene::Object::GetArray<PoyPoy::Throwable>()) {
-        if(item == last || !IsFree(item) || !item->GetComponent<ComponentThrowable>()->IsGrounded())
+        if(item == last || !CanApproach(item) || !item->GetComponent<ComponentThrowable>()->IsGrounded())
             continue;
         if(std::dynamic_pointer_cast<PoyPoy::TimeBomb>(item) || std::dynamic_pointer_cast<PoyPoy::FlipInputItem>(item))
             continue;    // 時限爆弾と、操作が逆になるアイテムには近づかない
@@ -384,11 +428,13 @@ void ComponentAIInput::UpdateEmpty(ComponentPickUp& pick_up, float dt)
     // 時限爆弾の爆風が届く所にいたら、ほかのことより先に離れる
     for(const auto& bomb : Scene::Object::GetArray<PoyPoy::TimeBomb>()) {
         const float3 away = Flat(pos - bomb->GetWorldMatrix().translate());
-        if(Length(away) < bomb->GetBlastRadius() + BLAST_MARGIN) {
-            Walk(away);
+        if(Length(away) < bomb->GetBlastRadius() + BLAST_MARGIN + (fleeing_ ? FLEE_MARGIN : 0.0f)) {
+            fleeing_ = true;
+            Retreat(away);
             return;
         }
     }
+    fleeing_ = false;
 
     // 近くで相手がダウンしたら、掴みに行くかを1回だけ決める
     auto down = down_.lock();
@@ -420,12 +466,12 @@ void ComponentAIInput::UpdateEmpty(ComponentPickUp& pick_up, float dt)
 
     // 投げた直後などは、少し歩きながら間を取る
     if(think_left_ > 0.0f) {
-        Walk(drift_dir_);
+        Drift();
         return;
     }
 
     item_time_ += dt;
-    if(!IsFree(item_.lock()) || item_time_ > ITEM_TIME_MAX)
+    if(!CanApproach(item_.lock()) || item_time_ > ITEM_TIME_MAX)
         ChooseItem();
     auto item = item_.lock();
     if(!item) {
@@ -470,7 +516,7 @@ void ComponentAIInput::UpdateHolding(ComponentPickUp& pick_up)
         if(hurry || character)
             StartCharge();
         else
-            Walk(drift_dir_);
+            Drift();
         return;
     }
 
@@ -479,7 +525,7 @@ void ComponentAIInput::UpdateHolding(ComponentPickUp& pick_up)
     const float  distance = Length(to);
 
     if(think_left_ > 0.0f && !hurry) {
-        Walk(drift_dir_);
+        Drift();
         return;
     }
 
@@ -506,14 +552,18 @@ void ComponentAIInput::UpdateHolding(ComponentPickUp& pick_up)
         far_range  = pick_up.GetThrowRange(1.0f) * FAR_RATE;
     }
 
+    // 近すぎるときは、少し余分に離れてから相手のほうを向く(境目で行ったり来たりしないように)
+    backing_ = distance < near_range + (backing_ ? BACK_MARGIN : 0.0f);
     if(distance > far_range)
         Walk(to);
-    else if(distance < near_range)
-        Walk(-to);
+    else if(backing_)
+        Retreat(-to);
     else if((float)dot(pick_up.GetForward(), Direction(to)) < AIM_FACING)
         Walk(to);    // 溜め始めると向きがゆっくりしか変わらないので、先に相手のほうを向いておく
-    else if(use_psycho_)
+    else if(use_psycho_) {
         Tap(PadButton::RB);
+        psycho_wait_ = hurry ? 0.0f : PSYCHO_WAIT_MIN + (PSYCHO_WAIT_MAX - PSYCHO_WAIT_MIN) * Random();
+    }
     else
         StartCharge();
 }
@@ -559,7 +609,22 @@ void ComponentAIInput::UpdateCharging(ComponentPickUp& pick_up)
 
 void ComponentAIInput::UpdatePsychoAim(ComponentPickUp& pick_up)
 {
-    if(KeepTarget(pick_up) && TurnToTarget(pick_up))
+    // 狙われた人が気づいて動けるよう、狙いを付けたまま少し待ってから放つ
+    psycho_wait_ -= GetDeltaTime();
+    if(!KeepTarget(pick_up))
+        return;
+
+    // 相手を追う必殺技は、カーソルが狙いたい相手に来るまで送る(その人が無敵で選べないときは、今の相手でよい)
+    if(auto aimed = pick_up.GetAimTarget()) {
+        auto target = target_.lock();
+        if(aimed != target && ComponentPsycho::CanAimAt(*target))
+            Tap(PadButton::Right);
+        else if(psycho_wait_ <= 0.0f)
+            Tap(PadButton::RB);
+        return;
+    }
+
+    if(TurnToTarget(pick_up) && psycho_wait_ <= 0.0f)
         Tap(PadButton::RB);
 }
 

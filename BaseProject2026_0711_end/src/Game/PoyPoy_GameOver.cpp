@@ -41,7 +41,7 @@ constexpr float TABLE_WIN_X = 350.0f;    //!< 成績表の左端(勝者を左に
 constexpr float TABLE_Y     = 330.0f;    //!< 成績表の上端
 constexpr float TABLE_W     = 900.0f;    //!< 成績表の幅
 constexpr float TABLE_ROW_H = 52.0f;     //!< 成績表の1行の高さ
-constexpr float TABLE_TEXT  = 32.0f;     //!< 成績表の文字の高さ
+constexpr float TABLE_TEXT  = 28.0f;     //!< 成績表の文字の高さ
 
 const float3    WINNER_POSITION = {-34.0f, 0.0f, -18.0f};    //!< 勝者を立たせる位置(成績表の左)
 constexpr float CHEER_START     = 0.4f;     //!< 勝者が両腕を挙げ始める時間(秒)
@@ -59,7 +59,7 @@ void DrawStandings()
     const float table_x = result.winner_id != GameManager::InvalidPlayerID ? TABLE_WIN_X : TABLE_X;
 
     const u32 white  = GetColor(255, 255, 255);
-    const u32 gray   = GetColor(140, 180, 255);
+    const u32 gray   = GetColor(236, 204, 128);
     const u32 yellow = GetColor(255, 200, 40);
 
     // 列の中央位置(名前・命中・ラッキー・順位・合計)
@@ -68,12 +68,14 @@ void DrawStandings()
         for(size_t i = 0; i < cells.size(); ++i) UIDraw::TextCenter(table_x + COLUMNS[i], y, TABLE_TEXT, color, cells[i]);
     };
 
-    UIDraw::Box(table_x, TABLE_Y, TABLE_W, TABLE_ROW_H * (result.standings.size() + 1) + 16.0f, GetColor(16, 24, 64));
+    UIDraw::Panel(table_x, TABLE_Y, TABLE_W, TABLE_ROW_H * (result.standings.size() + 1) + 16.0f, yellow);
 
     float y = TABLE_Y + 12.0f;
     drawRow(y, gray, {"NAME", "HIT", "LUCKY", "ROUND", "TOTAL"});
     for(const auto& s : result.standings) {
         y += TABLE_ROW_H;
+        if(s.id == result.winner_id)
+            UIDraw::Box(table_x + 14.0f, y - 6.0f, TABLE_W - 24.0f, TABLE_ROW_H - 6.0f, yellow, 0.2f);
         drawRow(y, s.id == result.winner_id ? yellow : white,
                 {s.name, std::to_string(s.direct_points), std::to_string(s.lucky_points), std::to_string(s.round_points), std::to_string(s.Total())});
     }
@@ -112,15 +114,15 @@ void PoyPoy_GameOver::Update()
 void PoyPoy_GameOver::LateDraw()
 {
     const u32 white = GetColor(255, 255, 255);
-    UIDraw::TextCenter(static_cast<float>(x_), static_cast<float>(y_), static_cast<float>(size_), white, "GameOver");
+    UIDraw::TextCenterShadow(static_cast<float>(x_), static_cast<float>(y_), static_cast<float>(size_), white, "GameOver");
 
     // 勝敗結果行(GameManager の直近試合結果。ASCIIのみ=HUDフォントグリフ範囲)
-    UIDraw::TextCenter(static_cast<float>(x_), static_cast<float>(y_ + size_ + 6), 60.0f, white, FormatMatchResultLine());
+    UIDraw::TextCenterShadow(static_cast<float>(x_), static_cast<float>(y_ + size_ + 6), 60.0f, GetColor(255, 200, 40), FormatMatchResultLine());
 
     DrawStandings();
 
     if(GetSceneTime() >= SKIP_WAIT_TIME)
-        UIDraw::TextCenter(static_cast<float>(x_), 660.0f, 30.0f, white, "Press " + KeyBinds::GetDecideHelp());
+        UIDraw::TextCenterShadow(static_cast<float>(x_), 660.0f, 30.0f, white, "Press " + KeyBinds::GetDecideHelp());
 }
 
 void PoyPoy_GameOver::GUI()

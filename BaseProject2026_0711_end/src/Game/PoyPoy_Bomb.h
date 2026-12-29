@@ -3,6 +3,7 @@
 //! @brief	PoyPoy_Bomb
 //---------------------------------------------------------------------------
 #pragma once
+#include <Game/Component/ComponentThrowable.h>
 #include <Game/PoyPoy_ThrowableObject.h>
 
 namespace PoyPoy {
@@ -143,8 +144,13 @@ public:
     //! @param thrower         投げ主(爆風の影響を受けない)
     //! @param knockback_scale ノックバック倍率(爆弾は2倍)
     //! @param chain_victims   この爆発連鎖で当たり済みの対象(shared。誘爆の爆風は元爆風から受け継ぐ)
-    static void Spawn(const float3& pos, float radius, float damage, const std::weak_ptr<Object>& thrower, float knockback_scale = 1.0f,
-                      const std::shared_ptr<std::vector<void*>>& chain_victims = nullptr);
+    //! @return 発生させた爆風
+    static std::shared_ptr<Blast> Spawn(const float3& pos, float radius, float damage, const std::weak_ptr<Object>& thrower, float knockback_scale = 1.0f,
+                                        const std::shared_ptr<std::vector<void*>>& chain_victims = nullptr);
+
+    //! @brief 爆風が相手に当たったときに、一緒に壊す投げ物の設定(必殺技用)
+    //! @param source 爆風を起こした投げ物
+    void SetSource(const std::weak_ptr<ComponentThrowable>& source) { source_ = source; }
 
     //! @brief 初期化(大きい球コリジョンを生成する)
     //! @return 初期化終了
@@ -165,6 +171,7 @@ private:
     float                 damage_          = 0.0f;     //!< 爆風ダメージ(Spawnで設定)
     float                 knockback_scale_ = 1.0f;     //!< ノックバック倍率(Spawnで設定、爆弾は2倍)
     std::weak_ptr<Object> thrower_;                    //!< 投げ主(爆風除外用、Spawnで設定)
+    std::weak_ptr<ComponentThrowable> source_;         //!< 相手に当たったら一緒に壊す投げ物(なければ空)
     float                 life_left_       = 0.1f;     //!< 消えるまでの残り時間(秒)
     std::shared_ptr<std::vector<void*>> victims_ = std::make_shared<std::vector<void*>>();    //!< 処理済みの対象ID(対象ごとに一回だけ適用。誘爆した爆風とは同一のリストを共有し二重ダメージを防ぐ)
 };

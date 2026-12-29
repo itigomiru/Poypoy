@@ -47,6 +47,7 @@ constexpr float JUST_RING_ALPHA  = 0.55f;   //!< 縮んでくる輪の、一番�
 constexpr float JUST_NOTICE_TIME = 0.7f;    //!< 文字を出す時間(秒)
 constexpr float JUST_STAR_SCALE  = 9.0f;    //!< 投げた所から飛び散る星の広がり
 
+constexpr float AIM_SHIFT_WAIT = 0.12f;    //!< 狙う相手を変えたあと、次に変えられるまでの時間(秒。スティックの震えで2人ぶん動かないように)
 const PoyPoy::Param PSYCHO_AIM_TIME("PickUp", "PsychoAimTime", 3.0f, 0.1f);    //!< 必殺技の向きを決められる時間(秒。過ぎたら自動で放つ)
 constexpr float PSYCHO_AIM_LENGTH = 80.0f;    //!< まっすぐ飛ぶ必殺技を狙うときに、道筋を見せる長さ
 constexpr float PSYCHO_AIM_HEIGHT = 12.0f;    //!< まっすぐ飛ぶ必殺技の道筋を見せる高さ(飛ぶ高さと同じ)
@@ -263,6 +264,34 @@ bool ComponentPickUp::IsAimLanding() const
 {
     auto psycho = state_ == PickUpState::PsychoAim ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
     return !psycho || !psycho->IsStraight();
+}
+
+std::shared_ptr<PoyPoy::Character> ComponentPickUp::GetAimTarget() const
+{
+    auto psycho = state_ == PickUpState::PsychoAim && GetHeld() ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
+    if(!psycho || !psycho->IsHoming())
+        return nullptr;
+    return aim_target_.lock();
+}
+
+void ComponentPickUp::ShiftAimTarget(int step)
+{
+    auto target = GetAimTarget();
+    if(!target || shift_wait_ > 0.0f)
+        return;
+    shift_wait_ = AIM_SHIFT_WAIT;
+    aim_target_ = ComponentPsycho::FindNext(target, step, GetOwner());
+}
+
+void ComponentPickUp::UpdateAimTarget()
+{
+    // 構えたときは向いている方向の人、狙っていた人がダウンしたときは一番近い人にする
+    const float3 pos    = GetOwner()->GetWorldMatrix().translate();
+    auto         target = aim_target_.lock();
+    if(!target)
+        aim_target_ = ComponentPsycho::FindTarget(pos, GetForward(), GetOwner());
+    else if(!ComponentPsycho::CanAimAt(*target))
+        aim_target_ = ComponentPsycho::FindNearest(pos, GetOwner());
 }
 
 bool ComponentPickUp::GetAimPoint(float3* point, float rate) const
@@ -498,9 +527,10 @@ void ComponentPickUp::FirePsycho()
     }
     // 投げたぶんの回復のあとに消費して、必殺技で投げたときはエネルギーが溜まらないようにする
     // (放てるのは満タンのときだけなので、回復しても増えない)
+    const auto target = GetAimTarget();    // 投げると狙い終わるので、先に取っておく
     ExecuteThrow();
     psycho->Consume();
-    psycho->Launch(throwable);
+    psycho->Launch(throwable, target);
     PoyPoy::Sound::Play(PoyPoy::Sound::SE::Psycho);
 }
 
@@ -618,6 +648,9 @@ void ComponentPickUp::Update()
             auto psycho = GetHeld() ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
             if(psycho && psycho->CanUse()) {
                 psycho_time_ = 0.0f;
+                shift_wait_  = 0.0f;
+                aim_target_.reset();
+                UpdateAimTarget();
                 state_       = PickUpState::PsychoAim;
             }
         }
@@ -658,6 +691,8 @@ void ComponentPickUp::Update()
         }
 
         psycho_time_ += dt;
+        shift_wait_   = (std::max)(shift_wait_ - dt, 0.0f);
+        UpdateAimTarget();
 
         // もう一度押すか、時間が来たら、向いている方向へ放つ
         if(Input::IsKeyDown(key_psycho_) || Input::IsKeyDown(key_action_) || psycho_time_ >= PSYCHO_AIM_TIME)

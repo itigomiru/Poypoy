@@ -66,6 +66,25 @@ void ComponentStateIdleWalk::Update()
         aiming     = psycho_aim || state == ComponentPickUp::PickUpState::Charging;
     }
 
+    // 相手を追う必殺技は、左右を押すたびに隣の人へ狙いを移し、体は狙っている人のほうを向く
+    if(auto pick_up = psycho_aim ? owner->GetComponent<ComponentPickUp>() : nullptr; pick_up && pick_up->GetAimTarget()) {
+        const int right = flip_dir_ ? -1 : 1;
+        if(IsKeyDown(key_right_))
+            pick_up->ShiftAimTarget(right);
+        else if(IsKeyDown(key_left_))
+            pick_up->ShiftAimTarget(-right);
+
+        float3 to = pick_up->GetAimTarget()->GetWorldMatrix().translate() - owner->GetWorldMatrix().translate();
+        to.y      = 0.0f;
+        if(auto mdl = owner->GetComponent<ComponentModel>()) {
+            auto rot = quaternion::rotation_axis({0, 1, 0}, front_rot_ * DegToRad);
+            if((float)length(to) > 0.01f)
+                mdl->SetRotationToVectorWithLimit(mul(normalize(to), rot), rot_speed_);
+            mdl->PlayAnimationNoSame("idle", true);
+        }
+        return;
+    }
+
     // 移動方向
     float3 dir{0, 0, 0};
     if(IsKey(key_up_))

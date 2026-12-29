@@ -9,6 +9,7 @@
 #include "Component/ComponentThrowable.h"
 #include "Component/ComponentCrouch.h"
 #include "Component/ComponentKnockback.h"
+#include "Component/ComponentPsycho.h"
 #include "PoyPoy_Character.h"
 #include <System/Component/ComponentCollisionSphere.h>
 #include <System/Graphics/DebugDraw3D.h>
@@ -26,6 +27,7 @@ constexpr float GROUND_HEIGHT         = 0.0f;     //!< 地面の高さ(爆風の
 constexpr float TIME_BOMB_SCALE       = 5.0f;     //!< 時限爆弾の大きさ(半径)
 constexpr float TIME_BOMB_PULSE_SIZE  = 0.15f;    //!< 時限爆弾が膨らむ割合
 constexpr float TIME_BOMB_PULSE_SPEED = 20.0f;    //!< 時限爆弾が膨らむ速さ
+constexpr float FUSE_WAIT             = 0.01f;    //!< メテオで落としている間、これより短くしない残り時間(秒)
 
 //! @brief ガラス玉の中で光る芯の大きさの倍率を取得
 //! @return 半径に対する倍率(エフェクト無効時はガラス玉が描かれないので、芯を本体の大きさにする)
@@ -214,6 +216,7 @@ void Bomb::InitSettings()
     SetSpin(120.0f);
     SetDamage(30.0f);     // 爆風ダメージ(しゃがみ中は倍率軽減)
     SetLiftTime(3.0f);    // 投げてすぐ着弾爆発するので短く持つ
+    SetMeteorRadius(30.0f);
     LoadBombParams("Bomb");    // Params.ini の値で上書きする
 }
 
@@ -232,6 +235,7 @@ void SmallBomb::InitSettings()
     SetDamage(15.0f);
     SetLiftTime(4.0f);
     SetBlastRadius(25.0f);
+    SetMeteorRadius(20.0f);
     LoadBombParams("SmallBomb");    // Params.ini の値で上書きする
 }
 
@@ -245,6 +249,7 @@ void TimeBomb::InitSettings()
     SetDamage(35.0f);
     SetLiftTime(-1.0f);    // 導火線が時間制限の代わりになる
     SetBlastRadius(60.0f);
+    SetMeteorRadius(36.0f);
     LoadBombParams("TimeBomb");    // Params.ini の値で上書きする
     fuse_left_ = Params::Get("TimeBomb", "Fuse", fuse_left_, 0.1f);
 }
@@ -255,6 +260,10 @@ void TimeBomb::Update()
     Super::Update();
 
     fuse_left_ -= GetDeltaTime();
+    // メテオで落としている間に時間が切れたら、地面に着くまで待つ
+    auto shot = GetComponent<ComponentPsychoShot>();
+    if(shot && shot->IsMeteor())
+        fuse_left_ = (std::max)(fuse_left_, FUSE_WAIT);
     if(fuse_left_ <= 0.0f) {
         Explode();
         return;
@@ -287,8 +296,8 @@ void Bomb::Explode(const std::shared_ptr<std::vector<void*>>& chain_victims)
 }
 
 //! @brief 爆風を発生させる(指定位置に指定半径の球コリジョンを作り、数フレームで消える)
-void Blast::Spawn(const float3& pos, float radius, float damage, const std::weak_ptr<Object>& thrower, float knockback_scale,
-                  const std::shared_ptr<std::vector<void*>>& chain_victims)
+std::shared_ptr<Blast> Blast::Spawn(const float3& pos, float radius, float damage, const std::weak_ptr<Object>& thrower, float knockback_scale,
+                                    const std::shared_ptr<std::vector<void*>>& chain_victims)
 {
     auto blast              = Scene::Object::Create<Blast>();
     blast->radius_          = radius;
@@ -312,6 +321,7 @@ void Blast::Spawn(const float3& pos, float radius, float damage, const std::weak
     NativeEffects::Play(smoke, center, radius);
     NativeEffects::Play(fire, center, radius);
     NativeEffects::PlayDome(center, radius, GROUND_HEIGHT);
+    return blast;
 }
 
 //! @brief 初期化(大きい球コリジョンを生成する)
@@ -386,6 +396,8 @@ void Blast::OnHit(const ComponentCollision::HitInfo& hit_info)
     if(std::find(victims_->begin(), victims_->end(), id) != victims_->end())
         return;
     victims_->push_back(id);
+    if(auto source = source_.lock())
+        source->Shatter();
 
     // ダメージ(しゃがみ中は倍率軽減/HP0ならダウン体になる)
     float damage = damage_;

@@ -21,7 +21,10 @@ constexpr float PANEL_X   = 28.0f;     //!< 1Pの枠の左端
 constexpr float PANEL_Y   = 96.0f;     //!< 枠の上端
 constexpr float PANEL_GAP = 18.67f;    //!< 枠どうしの間隔
 constexpr float PADDING   = 18.0f;     //!< 枠の内側の余白
-constexpr float STAT_H    = 38.0f;     //!< 能力1行の高さ
+constexpr float STAT_H    = 36.0f;     //!< 能力1行の高さ
+constexpr float STAT_X    = 128.0f;    //!< 能力の目盛りの左端(枠の左端から)
+constexpr float GEM_SIZE  = 10.0f;     //!< 能力の目盛りの宝石の大きさ(中心から角まで)
+constexpr float STAT_STEP = 25.0f;     //!< 能力の目盛り1つの幅
 constexpr float HELP_H    = 21.0f;     //!< 操作説明1行の高さ
 
 //! 操作説明の項目
@@ -152,7 +155,7 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
     const bool  ready = entry.joined && ready_[index];
 
     const u32 white  = GetColor(255, 255, 255);
-    const u32 gray   = GetColor(140, 150, 180);
+    const u32 gray   = GetColor(176, 166, 214);
     const u32 yellow = GetColor(255, 200, 40);
     const u32 back   = GetColor(50, 60, 100);
     const u32 color  = UIDraw::PlayerColor(index);
@@ -161,9 +164,8 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
     const float y      = PANEL_Y;
     const float left   = x + PADDING;
     const float center = x + PANEL_W * 0.5f;
-    UIDraw::Box(x, y, PANEL_W, PANEL_H, GetColor(16, 24, 64));
-    UIDraw::Frame(x, y, PANEL_W, PANEL_H, ready ? yellow : entry.joined ? color : back);
-    UIDraw::Text(left, y + 12.0f, 36.0f, color, std::format("{}P", index + 1));
+    UIDraw::Panel(x, y, PANEL_W, PANEL_H, ready ? yellow : entry.joined ? color : back);
+    UIDraw::Text(left, y + 10.0f, 36.0f, entry.joined ? color : gray, std::format("{}P", index + 1));
 
     if(!entry.joined) {
         UIDraw::TextCenter(center, y + 150.0f, 44.0f, gray, "NPC");
@@ -193,10 +195,15 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
 
     UIDraw::Text(x + 78.0f, y + 10.0f, 20.0f, white, "PLAYER");
     UIDraw::Text(x + 78.0f, y + 32.0f, 18.0f, gray, KeyBinds::GetDeviceName(entry.device));
-    if(ready)
-        UIDraw::Text(x + PANEL_W - 84.0f, y + 16.0f, 26.0f, yellow, "READY");
 
-    UIDraw::TextCenter(center, y + 72.0f, 36.0f, UIDraw::FromLinear(float3(spec.color.x, spec.color.y, spec.color.z)), std::format("<  {}  >", spec.name));
+    // 選んでいる間は左右の矢印を出し、決定したら帯に変える
+    const u32 body = UIDraw::FromLinear(float3(spec.color.x, spec.color.y, spec.color.z));
+    if(ready) {
+        UIDraw::Box(x + PANEL_W - 92.0f, y + 14.0f, 80.0f, 28.0f, yellow);
+        UIDraw::TextCenter(x + PANEL_W - 52.0f, y + 16.0f, 23.0f, GetColor(20, 20, 44), "READY");
+    }
+    UIDraw::Box(x + 14.0f, y + 66.0f, PANEL_W - 26.0f, 46.0f, body, 0.28f);
+    UIDraw::TextCenter(center, y + 72.0f, 33.0f, UIDraw::Mix(body, white, 0.35f), ready ? std::string(spec.name) : std::format("< {} >", spec.name));
 
     // 能力のゲージ
     const std::pair<const char*, s32> stats[] = {
@@ -207,36 +214,41 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
     };
     float row = y + 128.0f;
     for(const auto& [name, value] : stats) {
-        UIDraw::Text(left, row, 20.0f, gray, name);
-        UIDraw::Bar(x + 122.0f, row + 5.0f, 122.0f, 11.0f, value / static_cast<float>(CharacterSpec::STAT_MAX), yellow, back);
-        UIDraw::Text(x + 258.0f, row, 20.0f, white, std::format("{}", value));
+        UIDraw::Text(left, row + 1.0f, 17.0f, gray, name);
+        for(s32 i = 0; i < CharacterSpec::STAT_MAX; ++i) UIDraw::Gem(x + STAT_X + STAT_STEP * (i + 0.5f), row + 11.0f, GEM_SIZE, body, i < value);
         row += STAT_H;
     }
 
-    UIDraw::Text(left, y + 290.0f, 20.0f, gray, "PSYCHO");
-    UIDraw::TextCenter(center, y + 312.0f, 26.0f, white, std::format("{}  (PSY {:.0f})", ComponentPsycho::GetTypeName(entry.psycho), ComponentPsycho::GetCost(entry.psycho)));
+    // 必殺技は技の色で、名前・消費量・短い説明を出す
+    const u32 type = UIDraw::Mix(UIDraw::FromLinear(ComponentPsycho::GetTypeColor(entry.psycho)), white, 0.2f);
+    UIDraw::Box(x + 14.0f, y + 276.0f, PANEL_W - 26.0f, 72.0f, type, 0.16f);
+    UIDraw::Text(left, y + 279.0f, 14.0f, gray, "PSYCHO");
+    UIDraw::TextRight(x + PANEL_W - PADDING, y + 279.0f, 14.0f, gray, std::format("PSY {:.0f}", ComponentPsycho::GetCost(entry.psycho)));
+    UIDraw::TextCenter(center, y + 294.0f, 27.0f, type, ComponentPsycho::GetTypeName(entry.psycho));
+    UIDraw::TextCenter(center, y + 321.0f, 21.0f, white, ComponentPsycho::GetTypeHelp(entry.psycho));
 
     // 操作説明
     float line = y + 358.0f;
-    UIDraw::Text(left, line, 18.0f, gray, "MOVE");
-    UIDraw::Text(x + 160.0f, line, 18.0f, white, KeyBinds::GetMoveName(entry.device));
+    UIDraw::Text(left, line, 16.0f, gray, "MOVE");
+    UIDraw::Text(x + 160.0f, line, 16.0f, white, KeyBinds::GetMoveName(entry.device));
     for(const auto& [name, item] : HELPS) {
         line += HELP_H;
-        UIDraw::Text(left, line, 18.0f, gray, name);
-        UIDraw::Text(x + 160.0f, line, 18.0f, white, KeyBinds::GetKeyName(KeyBinds::GetKey(entry.device, item)));
+        UIDraw::Text(left, line, 16.0f, gray, name);
+        UIDraw::Text(x + 160.0f, line, 16.0f, white, KeyBinds::GetKeyName(KeyBinds::GetKey(entry.device, item)));
     }
 }
 
 void PoyPoy_CharacterSelect::LateDraw()
 {
     const u32 white = GetColor(255, 255, 255);
-    UIDraw::TextCenter(640.0f, 28.0f, 48.0f, white, "CHARACTER SELECT");
+    UIDraw::TextCenterShadow(640.0f, 20.0f, 56.0f, white, "CHARACTER SELECT");
 
     for(u32 i = 0; i < MatchSetup::PARTICIPANTS; ++i) DrawPlayer(i);
 
     if(IsAllReady())
-        UIDraw::TextCenter(640.0f, 628.0f, 40.0f, GetColor(255, 200, 40), "PRESS PICK BUTTON TO START");
-    UIDraw::TextCenter(640.0f, 676.0f, 22.0f, white, "LEFT/RIGHT: character   UP/DOWN: psycho   PICK: OK   CROUCH: cancel / back to NPC   BACKSPACE: title   P / START: pause (in game)");
+        UIDraw::MenuItem(640.0f, 626.0f, 700.0f, 46.0f, "PRESS PICK BUTTON TO START", true);
+    UIDraw::Box(20.0f, 684.0f, 1240.0f, 26.0f, GetColor(24, 14, 58), 0.75f);
+    UIDraw::TextCenter(640.0f, 687.0f, 19.0f, white, "LEFT/RIGHT: character   UP/DOWN: psycho   PICK: OK   CROUCH: cancel   BACKSPACE: title   P/START: pause");
 }
 
 }    // namespace PoyPoy

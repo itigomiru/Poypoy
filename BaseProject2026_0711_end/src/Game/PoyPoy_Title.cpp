@@ -19,12 +19,13 @@ enum Item : u32 {
 };
 constexpr const char* ITEM_NAMES[ItemMax] = {"START", "KEY CONFIG"};
 
-constexpr float ITEM_Y    = 606.0f;    //!< 最初の項目の上端
-constexpr float ITEM_H    = 36.0f;     //!< 項目1つの高さ
-constexpr float ITEM_TEXT = 34.0f;     //!< 項目の文字の大きさ
-constexpr float SHADOW    = 2.0f;      //!< 項目の文字の影のずれ
-constexpr float HELP_Y    = 684.0f;    //!< 決定キーの案内の上端
-constexpr float HELP_TEXT = 22.0f;     //!< 決定キーの案内の文字の大きさ
+constexpr float CIRCLE_R  = 175.0f;    //!< 題名の後ろの魔法陣の半径
+constexpr float ITEM_Y    = 594.0f;    //!< 最初の項目の上端
+constexpr float ITEM_W    = 300.0f;    //!< 項目1つの幅
+constexpr float ITEM_H    = 44.0f;     //!< 項目1つの高さ
+constexpr float ITEM_STEP = 49.0f;     //!< 項目どうしの間隔
+constexpr float HELP_Y    = 690.0f;    //!< 決定キーの案内の上端
+constexpr float HELP_TEXT = 20.0f;     //!< 決定キーの案内の文字の大きさ
 }    // namespace
 
 bool PoyPoy_Title::Init()
@@ -66,20 +67,19 @@ void PoyPoy_Title::Update()
 void PoyPoy_Title::LateDraw()
 {
     const u32 white = GetColor(255, 255, 255);
-    UIDraw::TextCenter(static_cast<float>(title_x_), static_cast<float>(title_y_), static_cast<float>(title_size_), white, "PoyPoy");
+    const float center = title_y_ + title_size_ * 0.5f;
+    UIDraw::MagicCircle(static_cast<float>(title_x_), center, CIRCLE_R, GetColor(190, 140, 255), 0.6f, 0.15f);
+    UIDraw::TextCenterShadow(static_cast<float>(title_x_), static_cast<float>(title_y_), static_cast<float>(title_size_), GetColor(255, 214, 70), "PoyPoy");
+    UIDraw::Sparkles(title_x_ - CIRCLE_R * 2.0f, center - CIRCLE_R * 0.7f, CIRCLE_R * 4.0f, CIRCLE_R * 1.4f, 16, GetColor(255, 244, 214));
 
     for(u32 i = 0; i < ItemMax; ++i) {
         const bool selected = i == select_;
-        const std::string text = selected ? std::string("> ") + ITEM_NAMES[i] + " <" : ITEM_NAMES[i];
-        const float       x    = static_cast<float>(title_x_);
-        const float       y    = ITEM_Y + ITEM_H * i;
-        UIDraw::TextCenter(x + SHADOW, y + SHADOW, ITEM_TEXT, GetColor(0, 0, 0), text);
-        UIDraw::TextCenter(x, y, ITEM_TEXT, selected ? GetColor(255, 200, 40) : white, text);
+        UIDraw::MenuItem(static_cast<float>(title_x_), ITEM_Y + ITEM_STEP * i, ITEM_W, ITEM_H, ITEM_NAMES[i], selected);
     }
 
     // 決定キーの案内(1秒周期で点滅)
     if(static_cast<int>(GetSceneTime() * 2.0f) % 2 == 0)
-        UIDraw::TextCenter(static_cast<float>(title_x_), HELP_Y, HELP_TEXT, white, "Press " + KeyBinds::GetDecideHelp());
+        UIDraw::TextCenterShadow(static_cast<float>(title_x_), HELP_Y, HELP_TEXT, white, "Press " + KeyBinds::GetDecideHelp());
 }
 
 void PoyPoy_Title::GUI()

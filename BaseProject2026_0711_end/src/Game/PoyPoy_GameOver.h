@@ -27,8 +27,8 @@ private:
     bool                  cheered_ = false;    //!< 勝者が両腕を挙げたか
 
     int x_    = 640;    //!< 見出しの中央
-    int y_    = 40;     //!< 見出しの上端
-    int size_ = 180;    //!< 見出しの文字の高さ
+    int y_    = 50;     //!< 見出しの上端
+    int size_ = 128;    //!< 見出しの文字の高さ
 };
 
 }    // namespace PoyPoy

@@ -127,7 +127,6 @@ constexpr float     COUNT_MAX_STEP = 0.1f;                              //!< 1�
 constexpr float     COUNT_X        = 640.0f;                            //!< 数字の中央
 constexpr float     COUNT_Y        = 170.0f;                            //!< 数字の上端
 constexpr float     COUNT_SIZE     = 220.0f;                            //!< 数字の高さ
-constexpr float     COUNT_SHADOW   = 6.0f;                              //!< 数字の影のずれ
 
 const PoyPoy::Param FINISH_TIME("Match", "FinishTime", 3.6f, 0.5f, 10.0f);    //!< 試合が決まってから、結果画面へ移るまでの時間(秒)
 constexpr float     CLOSE_UP_START  = 1.0f;      //!< 試合が決まってから、勝者に寄り始めるまでの時間(秒)
@@ -136,7 +135,7 @@ constexpr float     CLOSE_UP_FRONT  = 100.0f;    //!< 勝者に寄ったとき�
 constexpr float     CLOSE_UP_SIDE   = 30.0f;     //!< 勝者に寄ったとき、手前の物を隠す左右の幅
 constexpr float     FINISH_POP      = 0.18f;     //!< 文字が大きく現れてから、元の大きさになるまでの時間(秒)
 constexpr float     FINISH_POP_SIZE = 1.0f;      //!< 現れた瞬間に大きくする割合
-constexpr float     WINNER_Y        = 60.0f;     //!< 勝者を知らせる文字の上端
+constexpr float     WINNER_Y        = 78.0f;     //!< 勝者を知らせる文字の上端
 constexpr float     WINNER_SIZE     = 110.0f;    //!< 勝者を知らせる文字の高さ
 constexpr float     FINISH_SAFE     = 60.0f;     //!< 勝者を無敵にする時間(秒。結果画面へ移るまで続けばよい)
 constexpr float     CHEER_POSE_TIME = 1.46f;     //!< 持ち上げアニメーションの中で、両腕が一番高く挙がる時刻(秒)
@@ -477,15 +476,13 @@ void InGame::LateDraw()
         const float       base   = ending ? WINNER_SIZE : time_up_ ? COUNT_SIZE * 0.7f : COUNT_SIZE;
         const float       size   = base * pop;
         const float       y      = (ending ? WINNER_Y : COUNT_Y) - (size - base) * 0.5f;
-        UIDraw::TextCenter(COUNT_X + COUNT_SHADOW, y + COUNT_SHADOW, size, GetColor(0, 0, 0), text);
-        UIDraw::TextCenter(COUNT_X, y, size, ending ? GetColor(255, 200, 40) : GetColor(255, 80, 60), text);
+        UIDraw::TextCenterShadow(COUNT_X, y, size, ending ? GetColor(255, 200, 40) : GetColor(255, 80, 60), text);
         return;
     }
     if(countdown_ <= 0.0f && go_time_ <= 0.0f)
         return;
     const std::string text = countdown_ > 0.0f ? std::to_string(static_cast<int>(ceilf(countdown_))) : "GO!";
-    UIDraw::TextCenter(COUNT_X + COUNT_SHADOW, COUNT_Y + COUNT_SHADOW, COUNT_SIZE, GetColor(0, 0, 0), text);
-    UIDraw::TextCenter(COUNT_X, COUNT_Y, COUNT_SIZE, GetColor(255, 200, 40), text);
+    UIDraw::TextCenterShadow(COUNT_X, COUNT_Y, COUNT_SIZE, GetColor(255, 200, 40), text);
 }
 
 void InGame::Exit()

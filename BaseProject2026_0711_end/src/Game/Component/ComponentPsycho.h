@@ -10,12 +10,16 @@
 USING_PTR(ComponentPsycho);
 USING_PTR(ComponentPsychoShot);
 
+namespace PoyPoy {
+class Character;
+}
+
 //! @brief 必殺技の種類
 enum class PsychoType : u32 {
     Thunder,    //!< 一直線に高速で飛ぶ(消費が少ない)
     Bomber,     //!< 着弾した場所で大きく爆発する
     Chaser,     //!< 相手を追いかけて飛ぶ
-    Hopper,     //!< 跳ねながら相手を追いかける
+    Meteor,     //!< 空へ昇り、相手の真上から落ちて爆発する
     Max,
 };
 
@@ -56,6 +60,9 @@ public:
     //! @brief 種類ごとの表示名の取得(HUDフォントに合わせてASCIIのみ)
     //! @param type 種類
     static const char* GetTypeName(PsychoType type);
+    //! @brief 種類ごとの短い説明の取得(日本語。UTF-8)
+    //! @param type 種類
+    static const char* GetTypeHelp(PsychoType type);
 
     //! @brief 種類ごとの色の取得(弾の光と、構えている間の魔法陣に使う)
     //! @param type 種類
@@ -74,13 +81,41 @@ public:
     //! @brief 放つと、下へ落ちずにまっすぐ飛んでいく種類か(falseなら通常の投げと同じ放物線)
     bool IsStraight() const { return type_ != PsychoType::Bomber; }
 
+    //! @brief 狙った相手を追う種類か(狙っている間は、相手にカーソルを出す)
+    bool IsHoming() const { return type_ == PsychoType::Chaser || type_ == PsychoType::Meteor; }
+
+    //! @brief 狙う相手を選ぶ(向いている方向に近い相手。ダウン中や無敵中で狙えなければ、一番近い相手)
+    //! @param pos     狙う人の位置
+    //! @param dir     向いている水平方向(単位ベクトル)
+    //! @param thrower 狙う人(自分は選ばない)
+    //! @return 狙える相手がいなければ空
+    static std::shared_ptr<PoyPoy::Character> FindTarget(const float3& pos, const float3& dir, const Object* thrower);
+
+    //! @brief 今狙っている相手の、画面で右隣か左隣にいる狙える相手を選ぶ(端まで行ったら反対の端へ回る)
+    //! @param current 今狙っている相手
+    //! @param step    1なら右、-1なら左
+    //! @param thrower 狙う人(選ばない)
+    //! @return ほかに狙える相手がいなければcurrent
+    static std::shared_ptr<PoyPoy::Character> FindNext(const std::shared_ptr<PoyPoy::Character>& current, int step, const Object* thrower);
+
+    //! @brief 必殺技で狙える相手か(ダウン中や、起き上がった直後の無敵の間は、当たらないので狙わない)
+    //! @param character 相手
+    static bool CanAimAt(const PoyPoy::Character& character);
+
+    //! @brief 狙える相手のうち、一番近い人を選ぶ
+    //! @param pos     位置
+    //! @param thrower 投げた人(選ばない)
+    //! @return 狙える相手がいなければ空
+    static std::shared_ptr<PoyPoy::Character> FindNearest(const float3& pos, const Object* thrower);
+
     //! @brief 必殺技1回ぶんのエネルギーを消費する
     //! @return 足りて消費できたならtrue(足りなければ何もしない)
     bool Consume();
 
     //! @brief 投げた直後の投げ物を必殺技にする
     //! @param throwable 対象の投げ物(投げ済みであること)
-    void Launch(const ComponentThrowablePtr& throwable);
+    //! @param target    追いかける相手(なければ、投げた向きから選ぶ)
+    void Launch(const ComponentThrowablePtr& throwable, const std::shared_ptr<PoyPoy::Character>& target = nullptr);
 
 private:
     PsychoType type_       = PsychoType::Thunder;    //!< 必殺技の種類
@@ -115,9 +150,13 @@ public:
     //! @brief 必殺技として飛んでいるか
     bool IsActive() const { return active_; }
 
+    //! @brief メテオとして飛んでいるか
+    bool IsMeteor() const { return active_ && type_ == PsychoType::Meteor; }
+
     //! @brief 必殺技の動きを開始する
-    //! @param type 種類
-    void Start(PsychoType type);
+    //! @param type   種類
+    //! @param target 追いかける相手(なければ、投げた向きから選ぶ)
+    void Start(PsychoType type, const std::shared_ptr<PoyPoy::Character>& target);
 
     //! @brief 壁に跳ね返って、進む向きを変える
     //! @param normal 壁の法線(壁から離れる向きの単位ベクトル)
@@ -128,7 +167,11 @@ private:
     //! @param throwable 自分の投げ物
     void Stop(const ComponentThrowablePtr& throwable);
 
-    //! @brief 追いかける相手を選び直して水平方向の向きを曲げる
+    //! @brief 追いかけている相手の取得(ダウンや無敵で狙えなくなっていたら、一番近い相手に変える)
+    //! @param throwable 自分の投げ物
+    std::shared_ptr<PoyPoy::Character> UpdateTarget(const ComponentThrowablePtr& throwable);
+
+    //! @brief 追いかけている相手へ、水平方向の向きを曲げる
     //! @param throwable 自分の投げ物
     //! @param turn_rate 1秒あたりに曲がれる角度(度)
     //! @param dt        経過時間(秒)
@@ -138,18 +181,31 @@ private:
     //! @param dt 経過時間(秒)
     void UpdateLook(float dt);
 
+    //! @brief 投げ物の当たり判定を付けるか消す
+    //! @param enabled 付けるならtrue
+    void SetHitEnabled(bool enabled);
+
     //! @brief 飛んでいない状態にして、軌跡を止める
     void EndFlight();
 
-    //! @brief 着弾地点で爆発する(ボンバー用)
+    //! @brief メテオの動き(昇る→相手の真上で追う→落ちる)
+    //! @param throwable 自分の投げ物
+    //! @param dt        経過時間(秒)
+    //! @return 地面まで落ちたならtrue
+    bool UpdateMeteor(const ComponentThrowablePtr& throwable, float dt);
+
+    //! @brief 着弾地点で爆発する(ボンバーとメテオ用)
     //! @param throwable 自分の投げ物
     void Explode(const ComponentThrowablePtr& throwable);
 
     bool       active_     = false;                  //!< 必殺技として飛んでいるか
     PsychoType type_       = PsychoType::Thunder;    //!< 種類
+    float      meteor_radius_ = 15.0f;               //!< メテオの爆風の半径(投げた物で決まる)
     float3     dir_        = {0.0f, 0.0f, -1.0f};    //!< 進む水平方向
     float      time_       = 0.0f;                   //!< 開始からの経過時間(秒)
     float      trail_left_ = 0.0f;                   //!< 次の軌跡エフェクトまでの残り(秒。自前のエフェクトが無効のときだけ使う)
+    float3     drop_point_ = {0.0f, 0.0f, 0.0f};     //!< メテオが落ちる場所
+    std::weak_ptr<PoyPoy::Character> target_;       //!< 追いかける相手(チェイサーとメテオ)
     int        trail_      = -1;                     //!< 軌跡の再生番号(-1は未再生)
 
     //--------------------------------------------------------------------

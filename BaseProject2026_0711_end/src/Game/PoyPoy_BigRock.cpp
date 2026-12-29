@@ -33,6 +33,7 @@ void BigRock::Setup()
     SetDamage(28.0f);
     SetLiftTime(2.0f);
     SetMaxThrows(1);    // 大きい物は1回投げると砕ける
+    SetMeteorRadius(26.0f);
     LoadParams("BigRock");    // Params.ini の値で上書きする
 }
 

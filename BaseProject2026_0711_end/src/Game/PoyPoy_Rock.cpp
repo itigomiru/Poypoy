@@ -27,6 +27,7 @@ void Rock::Setup()
     SetLiftTime(2.0f);    // 重いぶん短く持つ(上限が来ると自動で投げる。パワーで伸びる)
 
     SetMaxThrows(4);      // 頑丈なので、4回投げると砕ける
+    SetMeteorRadius(15.0f);
     LoadParams("Rock");    // Params.ini の値で上書きする
 }
 

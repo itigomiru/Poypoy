@@ -39,7 +39,6 @@ constexpr float NOTICE_TIME  = 2.5f;      //!< 狭まり始めたことを知ら
 constexpr float NOTICE_X     = 640.0f;    //!< 知らせる文字の中央
 constexpr float NOTICE_Y     = 130.0f;    //!< 知らせる文字の上端
 constexpr float NOTICE_SIZE  = 56.0f;     //!< 知らせる文字の大きさ
-constexpr float NOTICE_SHADOW = 3.0f;     //!< 知らせる文字の影のずれ
 
 constexpr float OUT_MARGIN   = 20.0f;     //!< 壁を突き抜けたとみなす、壁からはみ出た距離
 constexpr float OUT_SPEED    = 150.0f;    //!< 処理落ちで一度に進んだぶんを脱落にしないための余裕(1秒あたりの距離)
@@ -242,7 +241,7 @@ void Ring::SeparateThrowables(float dt)
     }
 }
 
-//! @brief 投げ物を壁で跳ね返す
+//! @brief 投げ物を壁で跳ね返す(投げられた爆弾は爆発させる)
 void Ring::UpdateThrowables()
 {
     for(auto& item : Scene::Object::GetArray<Throwable>()) {
@@ -267,11 +266,19 @@ void Ring::UpdateThrowables()
         const float  speed    = (float)dot(velocity, out);
         if(speed <= 0.0f)
             continue;
+
+        // 投げられた爆弾は、跳ね返らずにその場で爆発する(高く昇るメテオは、壁では当たったことにしない)
+        auto shot = item->GetComponent<ComponentPsychoShot>();
+        if(item->ExplodesOnHit() && throwable->IsArmed() && !(shot && shot->IsMeteor())) {
+            throwable->HitWall();
+            continue;
+        }
+
         float3 bounced = velocity - out * (speed * (1.0f + BOUNCE_RATE));
         throwable->SetVelocity(bounced);
 
         // 飛んでいる必殺技は、速さを落とさずに跳ね返る
-        if(auto shot = item->GetComponent<ComponentPsychoShot>(); shot && shot->IsActive()) {
+        if(shot && shot->IsActive()) {
             shot->Reflect(-out);
             bounced = velocity - out * (speed * 2.0f);
         }
@@ -279,7 +286,7 @@ void Ring::UpdateThrowables()
     }
 }
 
-//! @brief 投げ物をまっすぐ投げたとき、壁で跳ね返って着く場所を求める
+//! @brief 投げ物をまっすぐ投げたとき、壁で跳ね返って着く場所を求める(爆弾は壁で爆発する場所)
 float3 Ring::PredictBounce(Object* item, const float3& from, const float3& to, bool keep_speed)
 {
     const float3 move = Flat(to) - Flat(from);
@@ -298,6 +305,10 @@ float3 Ring::PredictBounce(Object* item, const float3& from, const float3& to, b
     const float  rate = std::clamp((-b + sqrtf((std::max)(b * b - a * c, 0.0f))) / a, 0.0f, 1.0f);
     const float3 hit  = start + move * rate;
     const float3 out  = normalize(hit);
+
+    // 爆弾は壁で爆発するので、そこで止める
+    if(auto throwable = dynamic_cast<const Throwable*>(item); throwable && throwable->ExplodesOnHit())
+        return float3(hit.x, from.y, hit.z);
 
     float3 rest = move * (1.0f - rate);
     rest       -= out * ((float)dot(rest, out) * (1.0f + (keep_speed ? 1.0f : BOUNCE_RATE.Get())));
@@ -341,8 +352,7 @@ void Ring::LateDraw()
     if(shrink_time_ <= 0.0f || shrink_time_ > NOTICE_TIME)
         return;
     const std::string text = "WALL CLOSING!";
-    UIDraw::TextCenter(NOTICE_X + NOTICE_SHADOW, NOTICE_Y + NOTICE_SHADOW, NOTICE_SIZE, GetColor(0, 0, 0), text);
-    UIDraw::TextCenter(NOTICE_X, NOTICE_Y, NOTICE_SIZE, GetColor(255, 80, 60), text);
+    UIDraw::TextCenterShadow(NOTICE_X, NOTICE_Y, NOTICE_SIZE, GetColor(255, 80, 60), text);
 }
 
 //! @brief 描画

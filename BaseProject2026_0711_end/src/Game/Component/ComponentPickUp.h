@@ -10,6 +10,10 @@
 USING_PTR(ComponentPickUp);
 USING_PTR(ComponentKnockback);
 
+namespace PoyPoy {
+class Character;
+}
+
 //! @brief 投げ物を拾って頭上に持ち、投げるコンポーネント。
 //!        拾うキーを長押しすると力を溜め、離すと溜めたぶん遠くへ投げる(溜めている間は落下地点が分かる)。
 //!        投げ方は「通常」「叩きつけ」の2種類で、必殺技は ComponentPsycho があるときに使える。
@@ -73,6 +77,14 @@ public:
 
     //! @brief 道筋の先が落下地点か(まっすぐ飛ぶ必殺技を狙っている間は、飛んでいく方向だけを示すのでfalse)
     bool IsAimLanding() const;
+
+    //! @brief 相手を追う必殺技を狙っている間の、狙っている相手の取得
+    //! @return 狙っていない、または狙える相手がいなければ空
+    std::shared_ptr<PoyPoy::Character> GetAimTarget() const;
+
+    //! @brief 狙っている相手を、画面で右隣か左隣の人に変える
+    //! @param step 1なら右、-1なら左
+    void ShiftAimTarget(int step);
 
     //! @brief 必殺技の向きを決めている途中か
     bool IsPsychoAiming() const { return state_ == PickUpState::PsychoAim; }
@@ -164,6 +176,9 @@ private:
     //! @brief 持っている投げ物を必殺技として放つ
     void FirePsycho();
 
+    //! @brief 狙っている相手が狙えなくなっていたら、選び直す
+    void UpdateAimTarget();
+
     //! @brief 投げ終わった状態にする
     void FinishThrow();
 
@@ -196,6 +211,8 @@ private:
     float throw_left_ = 0.0f;     //!< 投げアニメーションの残り(秒)
     float stun_left_  = 0.0f;     //!< 投げた直後の硬直の残り(秒)
     float charge_time_ = 0.0f;    //!< 溜めている時間(秒)
+    std::weak_ptr<PoyPoy::Character> aim_target_;    //!< 相手を追う必殺技で狙っている相手
+    float shift_wait_  = 0.0f;    //!< 狙う相手を次に変えられるまでの残り(秒)
     float psycho_time_ = 0.0f;    //!< 必殺技の向きを決めている時間(秒)
     float just_left_ = 0.0f;      //!< ジャスト溜めの文字を出す残り(秒)
     float hold_limit_ = -1.0f;    //!< 溜めていられる時間の上限(秒。-1は無制限)

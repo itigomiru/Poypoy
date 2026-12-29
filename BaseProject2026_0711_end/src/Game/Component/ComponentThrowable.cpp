@@ -14,6 +14,7 @@
 #include <cmath>
 
 namespace {
+constexpr float CLASH_SHOCK    = 14.0f;    //!< 投げた物どうしがぶつかったときの、衝撃の輪の半径
 constexpr float PICK_SPEED_MAX = 15.0f;    //!< 拾える物の速さの上限(着地した直後の、まだ滑っている物をそのまま拾えないように)
 const PoyPoy::Param BOUNCE_TURN_TIME("Ring", "BounceTurnTime", 0.15f, 0.01f);    //!< 壁で跳ね返ったとき、向きが変わりきるまでの時間(秒)
 constexpr float TURN_MIN_SPEED = 5.0f;    //!< 壁で跳ね返ったときに向きを変える、一番遅い速さ
@@ -85,13 +86,13 @@ void ComponentThrowable::Update()
 
     // 攻撃判定は当たったフレームのノックバック処理より先に消えないよう、Updateのこの時点(当たり処理の前)で消す
     if(disarm_pending_) {
-        armed_          = keep_armed_;
+        armed_          = false;
         disarm_pending_ = false;
         hit_target_.reset();
 
         // 決められた回数を投げ終えて着弾したら砕ける。着弾で発動する必殺技が先に済むよう、次の更新まで待つ
         auto item      = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr());
-        break_pending_ = !armed_ && item && item->GetMaxThrows() > 0 && throw_count_ >= item->GetMaxThrows();
+        break_pending_ = item && item->GetMaxThrows() > 0 && throw_count_ >= item->GetMaxThrows();
     }
     else if(break_pending_ && !held_) {
         break_pending_ = false;
@@ -185,6 +186,40 @@ bool ComponentThrowable::CanPickUp() const
     return !held_ && !armed_ && !break_pending_ && (float)length(velocity_) <= PICK_SPEED_MAX;
 }
 
+void ComponentThrowable::Clash(const ComponentThrowable& other, const float3& position)
+{
+    auto item       = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr());
+    auto other_item = dynamic_cast<const PoyPoy::Throwable*>(other.GetOwner());
+    if(!item || item->IsBroken())
+        return;
+
+    // 衝撃の輪は、先に処理されたほうが1回だけ出す
+    if(other_item && !other_item->IsBroken())
+        NativeEffects::PlayShock(DirectX::XMFLOAT3(position.x, position.y, position.z), CLASH_SHOCK);
+
+    Shatter();
+}
+
+void ComponentThrowable::Shatter()
+{
+    auto item = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr());
+    if(!item || item->IsBroken())
+        return;
+
+    if(item->ExplodesOnHit() && contact_func_)
+        contact_func_();
+    else
+        item->Break();
+}
+
+void ComponentThrowable::HitWall()
+{
+    velocity_       = {0.0f, 0.0f, 0.0f};
+    disarm_pending_ = true;
+    if(contact_func_)
+        contact_func_();
+}
+
 void ComponentThrowable::OnContact(const ComponentCollision::HitInfo& hitInfo)
 {
     if(held_ || !hitInfo.hit_ || !hitInfo.collision_ || !hitInfo.hit_collision_)
@@ -195,6 +230,13 @@ void ComponentThrowable::OnContact(const ComponentCollision::HitInfo& hitInfo)
         auto thrower = thrower_.lock();
         if(thrower && thrower == hitInfo.hit_collision_->GetOwnerPtr())
             return;
+
+        // 投げた物どうしが空中でぶつかったら、どちらも壊れる(相手の側でも同じ処理が呼ばれる)
+        auto other = hitInfo.hit_collision_->GetOwner()->GetComponent<ComponentThrowable>();
+        if(other && other->IsArmed()) {
+            Clash(*other, hitInfo.hit_position_);
+            return;
+        }
 
         // 当たりは1つずつ処理され、そのたびに押し戻される。体に先に当たると受け用の判定まで届かないので、ここで当たったことを伝える
         auto knock = hitInfo.hit_collision_->GetOwner()->GetComponent<ComponentKnockback>();
@@ -359,7 +401,6 @@ void ComponentThrowable::PickUp()
     // 持っている間は攻撃判定なし。前回の必殺技の効果も残さない
     armed_          = false;
     disarm_pending_ = false;
-    keep_armed_     = false;
     bonus_damage_   = 0.0f;
     damage_rate_    = 1.0f;
 }
@@ -381,6 +422,7 @@ void ComponentThrowable::Throw(const float3& dir, float speed_rate)
     // 投げた瞬間から攻撃判定ON(当たって消えるか拾い直されるまで)
     armed_          = true;
     disarm_pending_ = false;
+    hit_character_  = false;
     hit_target_.reset();
     break_pending_  = false;
     ++throw_count_;

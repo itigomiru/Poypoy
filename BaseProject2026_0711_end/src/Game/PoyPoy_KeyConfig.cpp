@@ -133,11 +133,10 @@ void PoyPoy_KeyConfig::Update()
 void PoyPoy_KeyConfig::LateDraw()
 {
     const u32 white  = GetColor(255, 255, 255);
-    const u32 gray   = GetColor(140, 150, 180);
+    const u32 gray   = GetColor(176, 166, 214);
     const u32 yellow = GetColor(255, 200, 40);
-    UIDraw::TextCenter(CENTER_X, 22.0f, 48.0f, white, "KEY CONFIG");
-    UIDraw::Box(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, GetColor(16, 24, 64));
-    UIDraw::Frame(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, gray);
+    UIDraw::TextCenterShadow(CENTER_X, 16.0f, 54.0f, white, "KEY CONFIG");
+    UIDraw::Panel(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, GetColor(236, 204, 128));
     UIDraw::TextCenter(CENTER_X, PANEL_Y + 18.0f, 38.0f, yellow, std::format("<  {}  >", KeyBinds::GetDeviceName(g_device)));
 
     float y = ROW_Y;
@@ -145,6 +144,8 @@ void PoyPoy_KeyConfig::LateDraw()
         const u32  item     = FirstItem() + i;
         const bool selected = i == select_;
         const bool wait     = selected && waiting_;
+        if(selected)
+            UIDraw::Box(PANEL_X + 14.0f, y - 3.0f, PANEL_W - 24.0f, ROW_H - 2.0f, yellow, 0.18f);
         UIDraw::Text(NAME_X, y, ROW_TEXT, selected ? yellow : gray, ITEM_NAMES[item]);
         if(!wait)
             UIDraw::TextCenter(KEY_X, y, ROW_TEXT, selected ? yellow : white, KeyBinds::GetKeyName(KeyBinds::GetKey(g_device, static_cast<KeyBinds::Item>(item))));
@@ -155,7 +156,7 @@ void PoyPoy_KeyConfig::LateDraw()
     const char* commands[] = {"RESET TO DEFAULT", "BACK TO TITLE"};
     for(u32 i = 0; i < std::size(commands); ++i, y += ROW_H) UIDraw::TextCenter(CENTER_X, y + 12.0f, ROW_TEXT, ItemRows() + i == select_ ? yellow : gray, commands[i]);
 
-    UIDraw::TextCenter(CENTER_X, 662.0f, 24.0f, white,
+    UIDraw::TextCenterShadow(CENTER_X, 670.0f, 20.0f, white,
                        waiting_ ? "BACKSPACE / PAD BACK: keep the current key" : "W S / UP DOWN: select    A D / LEFT RIGHT: device    SPACE / PAD A: change    BACKSPACE: title");
 }
 

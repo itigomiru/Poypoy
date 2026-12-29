@@ -131,6 +131,12 @@ public:
         return std::static_pointer_cast<Throwable>(SharedThis());
     }
 
+    //! @brief 必殺技のメテオで落としたときの、爆風の半径の取得
+    inline float GetMeteorRadius() const { return meteor_radius_; }
+
+    //! @brief 必殺技のメテオで落としたときの、爆風の半径の設定
+    void SetMeteorRadius(float radius) { meteor_radius_ = radius; }
+
     //! @brief 投げて壊れるまでの回数取得(0で壊れない)
     inline int GetMaxThrows() const { return max_throws_; }
 
@@ -206,6 +212,7 @@ protected:
     float       spin_          = 180.0f;                                   //!< 飛行中のY軸回り回転速度の大きさ(度/秒 0でなし)
     float       damage_        = 0.0f;                                     //!< 投げ命中時のダメージ(0でなし)
     float       lift_time_     = -1.0f;                                    //!< 重さによる溜めていられる時間の上限(秒 -1で無制限)
+    float       meteor_radius_ = 15.0f;                                    //!< 必殺技のメテオで落としたときの、爆風の半径
     int         max_throws_    = 0;                                        //!< 投げて壊れるまでの回数(0で壊れない)
     bool        broken_        = false;                                    //!< 破壊済みか(多重呼び出しガード)
 };

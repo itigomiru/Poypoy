@@ -29,7 +29,9 @@ constexpr float BAR_W     = 640.0f;    //!< ゲージの幅
 constexpr float BAR_H     = 18.0f;     //!< ゲージの高さ
 constexpr float BAR_Y     = 400.0f;    //!< ゲージの上端
 constexpr float CENTER_X  = 640.0f;    //!< 画面の中央
-constexpr float DOT_X     = 768.0f;    //!< 文字の後ろの点の左端
+constexpr float CIRCLE_Y  = 360.0f;    //!< 後ろの魔法陣の中心の高さ
+constexpr float CIRCLE_R  = 270.0f;    //!< 後ろの魔法陣の半径
+constexpr float DOT_X     = 858.0f;    //!< 文字の後ろの点の左端
 constexpr float DOT_SPEED = 3.0f;      //!< 文字の後ろの点が増える速さ(1秒あたりの数)
 
 //! 試合に出る物のモデルを置くフォルダ(ここに置いたモデルは、自動で全部先に読む)
@@ -184,12 +186,13 @@ float PoyPoy_Loading::GetProgress() const
 void PoyPoy_Loading::LateDraw()
 {
     const u32 white = GetColor(255, 255, 255);
-    UIDraw::Box(-20.0f, -20.0f, 1320.0f, 760.0f, GetColor(16, 24, 64));    // 角丸が見えないよう、画面より大きく塗る
+    UIDraw::Backdrop();
+    UIDraw::MagicCircle(CENTER_X, CIRCLE_Y, CIRCLE_R, GetColor(200, 160, 255), 0.5f);
 
     // 点の数で文字がずれないよう、点は別に描く
-    UIDraw::TextCenter(CENTER_X, 320.0f, 48.0f, white, "NOW LOADING");
+    UIDraw::TextCenterShadow(CENTER_X, 320.0f, 48.0f, GetColor(255, 224, 150), "NOW LOADING");
     UIDraw::Text(DOT_X, 320.0f, 48.0f, white, std::string(static_cast<size_t>(time_ * DOT_SPEED) % 4, '.'));
-    UIDraw::Bar(CENTER_X - BAR_W * 0.5f, BAR_Y, BAR_W, BAR_H, bar_, GetColor(255, 200, 40), GetColor(50, 60, 100));
+    UIDraw::Bar(CENTER_X - BAR_W * 0.5f, BAR_Y, BAR_W, BAR_H, bar_, GetColor(255, 200, 40), GetColor(48, 34, 96));
     drawn_ = true;
 }
 

@@ -135,21 +135,22 @@ ParticleConfig NativePresetFor(const std::string& path)
         c.initialBurst = 0;
         c.emitDuration = 0.0f;
     }
-    else if(l.find("psyhopper") != std::string::npos) {
-        // green stars scattered by a bouncing shot
-        c.speedMin = 0.8f;  c.speedMax = 2.2f;
-        c.drag     = 1.5f;
-        c.lifetimeMin = 0.50f; c.lifetimeMax = 0.90f;
-        c.size = 0.90f;
-        c.endSize = 0.50f;
-        c.color    = DirectX::XMFLOAT3(0.25f, 1.40f, 0.30f);
-        c.star       = true;
+    else if(l.find("psymeteor") != std::string::npos) {
+        // blue flame streaming off a shot that climbs and then crashes down
+        c.speedMin = 0.1f;  c.speedMax = 0.7f;
+        c.lifetimeMin = 0.35f; c.lifetimeMax = 0.60f;
+        c.size = 1.50f;
+        c.endSize = 0.30f;
+        c.color    = DirectX::XMFLOAT3(0.45f, 1.20f, 2.00f);
+        c.colorEnd = DirectX::XMFLOAT3(0.05f, 0.20f, 1.20f);
+        c.fadeColor  = true;
         c.scaleShape = true;
         c.evenSphere = true;
-        c.spread       = 0.50f;
-        c.gravity      = DirectX::XMFLOAT3(0.0f, -6.0f, 0.0f);
-        c.rate         = 60.0f;
-        c.initialBurst = 10;
+        c.cover      = 0.60f;
+        c.spread       = 0.40f;
+        c.gravity      = DirectX::XMFLOAT3(0.0f, 0.0f, 0.0f);
+        c.rate         = 240.0f;
+        c.initialBurst = 0;
         c.emitDuration = 0.0f;
     }
     else if(l.find("fireorb") != std::string::npos) {

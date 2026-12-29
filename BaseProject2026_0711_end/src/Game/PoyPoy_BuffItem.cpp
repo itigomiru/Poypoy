@@ -46,6 +46,7 @@ void BuffItem::InitSettings()
     SetSpin(180.0f);
     SetDamage(0.0f);        // 直撃ではダメージを与えず、効果を適用する
     SetLiftTime(-1.0f);
+    SetMeteorRadius(12.0f);
     LoadParams("BuffItem");    // Params.ini の値で上書きする
 }
 

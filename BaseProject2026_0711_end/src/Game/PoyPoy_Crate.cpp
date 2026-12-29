@@ -65,6 +65,7 @@ bool Crate::Init()
     SetDamage(0.0f);      // 箱なので直撃しても攻撃力なし(壊れた時だけ中身が落ちる)
     SetLiftTime(3.0f);
     footprint_rate_ = 1.4143f;    // 判定は球だが見た目は立方体なので、角まで含める(√2倍)
+    SetMeteorRadius(14.0f);
     LoadParams("Crate");    // Params.ini の値で上書きする
 
     Super::Init();

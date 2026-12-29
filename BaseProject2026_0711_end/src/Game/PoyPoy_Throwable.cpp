@@ -31,6 +31,7 @@ void Throwable::LoadParams(const char* section)
     spin_          = Params::Get(section, "Spin", spin_, 0.0f);
     damage_        = Params::Get(section, "Damage", damage_, 0.0f);
     lift_time_     = Params::Get(section, "LiftTime", lift_time_, -1.0f);
+    meteor_radius_ = Params::Get(section, "MeteorRadius", meteor_radius_, 0.1f);
     max_throws_    = static_cast<int>(Params::Get(section, "MaxThrows", static_cast<float>(max_throws_), 0.0f));
 }
 

@@ -23,6 +23,9 @@ public:
     //! @param hitInfo 当たった情報
     void OnContact(const ComponentCollision::HitInfo& hitInfo);
 
+    //! @brief 外周の壁に当たったときの処理(跳ね返らず、その場で着弾したことにする)
+    void HitWall();
+
     //! @brief オーバーラップでない実ヒット時に呼ばれるコールバックの設定(爆発などのトリガー用)
     //! @param func コールバック
     void SetContactFunc(std::function<void()> func) { contact_func_ = std::move(func); }
@@ -102,9 +105,16 @@ public:
     {
         if(hit_target_.lock() == target)
             return false;
-        hit_target_ = target;
+        hit_target_    = target;
+        hit_character_ = true;
         return true;
     }
+
+    //! @brief 投げてから、相手に1回でも当たったか
+    bool HasHitCharacter() const { return hit_character_; }
+
+    //! @brief その場で壊す(当たると爆発する物は爆発し、それ以外は砕ける)
+    void Shatter();
 
     //! @brief 拾える状態かを取得(持たれている・投げられて飛んでいる・勢いよく動いている・砕ける直前の物は拾えない)
     bool CanPickUp() const;
@@ -115,10 +125,6 @@ public:
 
     //! @brief 投げずに手放す(持ち主が吹き飛んだ・倒れたとき用。攻撃判定は付かずその場に落ちる)
     void Drop();
-
-    //! @brief 着弾しても攻撃判定を残すかの設定(跳ね続ける必殺技用。拾い直すと解除される)
-    //! @param keep 残すならtrue
-    void SetKeepArmed(bool keep) { keep_armed_ = keep; }
 
     //! @brief 直撃ダメージへの加算量の設定(必殺技用。拾い直すと0に戻る)
     //! @param damage 加算ダメージ
@@ -166,7 +172,6 @@ private:
     bool   held_     = false;                 //!< 持ち上げ状態か
     bool   grounded_ = false;                 //!< 今フレームの当たりで接地したか
     bool   was_grounded_ = false;             //!< 直前の更新時点で接地していたか
-    bool   keep_armed_   = false;             //!< 着弾しても攻撃判定を残すか
     float  bonus_damage_ = 0.0f;              //!< 直撃ダメージへの加算量
     float  damage_rate_  = 1.0f;              //!< ダメージに掛ける倍率
 
@@ -177,6 +182,7 @@ private:
     bool break_pending_ = false;    //!< 次の更新で砕けるか
 
     std::weak_ptr<Object> thrower_;    //!< 最後に投げた者(爆風の投げ主除外用)
+    bool                  hit_character_ = false;    //!< 投げてから、相手に当たったか
     std::weak_ptr<Object> hit_target_;    //!< 今の当たりで、もう当たった相手
 
     float  ground_height_  = 0.0f;                  //!< 接地時の地面の高さ推定値
@@ -193,6 +199,11 @@ private:
     //! @brief 跳ね返りで変わる向きを、残りの時間に合わせて少し進める
     //! @param dt 経過時間(秒)
     void UpdateTurn(float dt);
+
+    //! @brief 飛んでいる投げ物どうしがぶつかったときに、自分が壊れる
+    //! @param other    ぶつかった相手
+    //! @param position ぶつかった位置
+    void Clash(const ComponentThrowable& other, const float3& position);
 
     //! @brief 投げられて飛んでいる間、通ったあとに光の筋を残す
     void UpdateTrail();

@@ -26,6 +26,7 @@ bool SmallCrystal::Init()
     SetLiftTime(6.0f);    // 軽いぶん長く持てる
     SetMaxThrows(2);      // 小さくてもろいので、2回投げると砕ける
     SetBreakHits(static_cast<int>(Params::Get("SmallCrystal", "BreakHits", 2.0f, 0.0f)));    // ほかの投げ物を実ヒット2回受けると壊れて消える
+    SetMeteorRadius(11.0f);
     LoadParams("SmallCrystal");    // Params.ini の値で上書きする
 
     Super::Init();

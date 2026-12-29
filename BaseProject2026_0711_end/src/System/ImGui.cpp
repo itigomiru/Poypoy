@@ -152,7 +152,25 @@ void ImGuiInit(bool use_keyboard)
         // texture (max ~4096x2048, pre multi-page); overflow silently drops glyph baking
         // and mis-renders text, so sizes/glyph-ranges are kept within budget
         // (old fonts ~3.0M + 48px ASCII ~0.4M + 256px title set ~2.2M px < 8.4M).
-        g_font_hud = io.Fonts->AddFontFromFileTTF(font_path_meiryo.c_str(), 48.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
+        // Classic serif face for the game screens; falls back when it is not installed.
+        auto font_path_game = std::string(font_path) + "/palab.ttf";
+        if(GetFileAttributesA(font_path_game.c_str()) == INVALID_FILE_ATTRIBUTES)
+            font_path_game = font_path_meiryo;
+        g_font_hud = io.Fonts->AddFontFromFileTTF(font_path_game.c_str(), 48.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
+
+        // Japanese glyphs for short HUD texts: all kana, plus only the kanji listed here
+        // (the full kanji set does not fit in the atlas at this size). Add new kanji to this list.
+        static const char* const  g_hud_kanji = u8"速飛着弾大爆発近相手追真上落";
+        static ImVector<ImWchar>  g_hud_ranges;
+        static const ImWchar      kana[] = {0x3000, 0x30FF, 0};
+        ImFontGlyphRangesBuilder  builder;
+        builder.AddRanges(kana);
+        builder.AddText(g_hud_kanji);
+        builder.BuildRanges(&g_hud_ranges);
+        auto font_path_kanji = std::string(font_path) + "/meiryob.ttc";
+        if(GetFileAttributesA(font_path_kanji.c_str()) == INVALID_FILE_ATTRIBUTES)
+            font_path_kanji = font_path_meiryo;
+        io.Fonts->AddFontFromFileTTF(font_path_kanji.c_str(), 48.0f, &config, g_hud_ranges.Data);
 
         // Big title font: only the exact glyphs used by the big-screen texts
         // ("PoyPoy", "GameOver", "3" "2" "1" "GO!", "K.O.!", "TIME UP!", "1P WINS!", "DRAW!", plus space). Keep this list in sync with those strings.
@@ -168,7 +186,7 @@ void ImGuiInit(bool use_keyboard)
             0x0072, 0x0072, 0x0076, 0x0076,
             0x0079, 0x0079,
             0x0000, 0x0000 };
-        g_font_title = io.Fonts->AddFontFromFileTTF(font_path_meiryo.c_str(), 256.0f, nullptr, g_title_ranges);
+        g_font_title = io.Fonts->AddFontFromFileTTF(font_path_game.c_str(), 256.0f, nullptr, g_title_ranges);
 
         // 中国簡体字 Chinese
         //auto font_path_consolas = std::string(font_path) + "/consola.ttf";

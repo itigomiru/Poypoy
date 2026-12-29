@@ -44,8 +44,19 @@ private:
     //! @param dir 水平の向き(ワールド座標)
     void PressDirection(const float3& dir);
 
-    //! @brief 向きへ歩く(向きが細かく震えないよう、少しの間は同じ方向ボタンを使う)
+    //! @brief 向きに一番近い方向ボタンを押して歩く
+    //! @param dir 歩く向き(長さは問わない)
     void Walk(const float3& dir);
+
+    //! @brief 何かから離れるように歩く(外周の壁ぎわでは、壁に沿って逃げる)
+    //! @param dir 離れる向き
+    void Retreat(const float3& dir);
+
+    //! @brief 間を取っている間、決めた向きへ歩く(外周の壁ぎわでは内側へ折り返す)
+    void Drift();
+
+    //! @brief 取りに行ける物か(拾えない高さにある物と、時限爆弾のそばの物には行かない)
+    bool CanApproach(const PoyPoy::ThrowablePtr& item) const;
 
     //! @brief 飛んでくる物に気づいたら、横へ前転する
     //! @return 避けている途中ならtrue(ほかの行動はしない)
@@ -112,10 +123,13 @@ private:
     bool  planned_     = false;    //!< 持っている物の投げ方を決めたか
     bool  use_just_    = false;    //!< ジャスト溜めを狙うか
     bool  use_psycho_  = false;    //!< 必殺技を使うか
+    bool  backing_     = false;    //!< 近すぎる相手から離れているところか
+    bool  fleeing_     = false;    //!< 時限爆弾から逃げているところか
     float aim_error_   = 0.0f;     //!< 狙いのずれ(ラジアン)
+    float psycho_wait_ = 0.0f;     //!< 構えた必殺技を放つまでの残り(秒)
     float think_left_  = 0.0f;     //!< 次の行動までの残り(秒)
     float item_time_   = 0.0f;     //!< 今の物を取りに行っている時間(秒)
-    float walk_left_   = 0.0f;     //!< 今の向きで歩き続ける残り(秒)
+    float wall_side_   = 0.0f;     //!< 壁に沿って逃げる向き(1か-1。0なら壁ぎわではない)
     float dodge_wait_  = 0.0f;     //!< 避け始めるまでの残り(秒)
     float dodge_left_  = 0.0f;     //!< 避けている残り(秒)
     float mash_left_   = 0.0f;     //!< 抜け出すために、次に押すまでの残り(秒)

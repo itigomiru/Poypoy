@@ -25,6 +25,7 @@ bool Crystal::Init()
     SetDamage(10.0f);    // クリスタルの直撃ダメージ
     SetMaxThrows(1);     // 大きい物は1回投げると砕ける
     SetBreakHits(static_cast<int>(Params::Get("Crystal", "BreakHits", 2.0f, 0.0f)));    // ほかの投げ物を実ヒット2回受けると壊れて消える
+    SetMeteorRadius(20.0f);
     LoadParams("Crystal");    // Params.ini の値で上書きする
 
     Super::Init();

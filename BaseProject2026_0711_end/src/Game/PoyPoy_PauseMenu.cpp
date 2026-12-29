@@ -25,7 +25,9 @@ constexpr float PANEL_X  = 360.0f;    //!< 枠の左端
 constexpr float PANEL_Y  = 170.0f;    //!< 枠の上端
 constexpr float CENTER_X = 640.0f;    //!< 画面の中央
 constexpr float ITEM_Y   = 294.0f;    //!< 最初の項目の上端
-constexpr float ITEM_H   = 58.0f;     //!< 項目1つの高さ
+constexpr float ITEM_H   = 62.0f;     //!< 項目どうしの間隔
+constexpr float ITEM_W   = 440.0f;    //!< 項目1つの幅
+constexpr float DIM      = 0.45f;     //!< 後ろの試合の画面を暗くする割合
 
 //! @brief ポーズのキーが今押されたか
 bool IsPauseKeyDown()
@@ -61,7 +63,7 @@ void PauseMenu::Decide()
 {
     const u32 item = select_;
     SetOpen(false);
-    if(item == Character)
+    if(item == Item::Character)
         Scene::Change(Scene::GetScene<PoyPoy_CharacterSelect>());
     if(item == Title)
         Scene::Change(Scene::GetScene<PoyPoy_Title>());
@@ -97,15 +99,9 @@ void PauseMenu::LateDraw()
     if(!open_)
         return;
 
-    const u32 white  = GetColor(255, 255, 255);
-    const u32 gray   = GetColor(140, 150, 180);
-    const u32 yellow = GetColor(255, 200, 40);
-    UIDraw::Box(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, GetColor(16, 24, 64));
-    UIDraw::Frame(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, gray);
-    UIDraw::TextCenter(CENTER_X, PANEL_Y + 24.0f, 64.0f, white, "PAUSE");
-    for(u32 i = 0; i < ItemMax; ++i) {
-        const bool selected = i == select_;
-        UIDraw::TextCenter(CENTER_X, ITEM_Y + ITEM_H * i, 40.0f, selected ? yellow : gray, selected ? std::string("> ") + ITEM_NAMES[i] + " <" : ITEM_NAMES[i]);
-    }
+    UIDraw::Dim(DIM);
+    UIDraw::Panel(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, GetColor(236, 204, 128));
+    UIDraw::TextCenterShadow(CENTER_X, PANEL_Y + 18.0f, 72.0f, GetColor(255, 255, 255), "PAUSE");
+    for(u32 i = 0; i < ItemMax; ++i) UIDraw::MenuItem(CENTER_X, ITEM_Y + ITEM_H * i, ITEM_W, ITEM_H - 10.0f, ITEM_NAMES[i], i == select_);
 }
 }    // namespace PoyPoy
