@@ -65,7 +65,8 @@ public:
     //! @brief 投擲実行(同上)
     //! @param [in] kind       投げ方
     //! @param [in] speed_rate 初速度に掛ける倍率(叩きつけには影響しない)
-    void ExecuteThrow(ThrowKind kind = ThrowKind::Normal, float speed_rate = 1.0f);
+    //! @param [in] damage_rate ダメージに掛ける倍率
+    void ExecuteThrow(ThrowKind kind = ThrowKind::Normal, float speed_rate = 1.0f, float damage_rate = 1.0f);
 
     //! @brief 溜めている投げ、または狙っている必殺技が飛ぶ道筋の取得
     //! @param [out] point 道筋の上の位置(1.0なら落下地点。足元と同じ高さの地面)
@@ -82,6 +83,10 @@ public:
     //! @brief 溜め具合の取得
     //! @return 0.0～1.0
     float GetChargeRate() const;
+
+    //! @brief ジャスト溜めで投げたことを知らせる文字の、残りの割合の取得
+    //! @return 1.0(投げた瞬間)～0.0(出さない)
+    float GetJustNotice() const;
 
     //! @brief 持っている物を投げずにその場へ落とす
     void DropHeld();
@@ -134,7 +139,11 @@ private:
     //! @brief 持っている相手キャラクターを投げる
     //! @param kind       投げ方
     //! @param speed_rate 初速度に掛ける倍率
-    void ThrowCharacter(ThrowKind kind, float speed_rate);
+    //! @param damage_rate ダメージに掛ける倍率
+    void ThrowCharacter(ThrowKind kind, float speed_rate, float damage_rate);
+
+    //! @brief 今離すとジャスト溜めになるか(溜めきった瞬間の前後だけtrue)
+    bool IsJustTiming() const;
 
     //! @brief 持っている投げ物を必殺技として放つ
     void FirePsycho();
@@ -174,6 +183,7 @@ private:
     float throw_left_ = 0.0f;     //!< 投げアニメーションの残り(秒)
     float charge_time_ = 0.0f;    //!< 溜めている時間(秒)
     float psycho_time_ = 0.0f;    //!< 必殺技の向きを決めている時間(秒)
+    float just_left_ = 0.0f;      //!< ジャスト溜めの文字を出す残り(秒)
     float hold_limit_ = -1.0f;    //!< 溜めていられる時間の上限(秒。-1は無制限)
     float hold_time_  = -1.0f;    //!< 溜めていられる残り(秒。-1は無制限。0で自動で投げる)
 

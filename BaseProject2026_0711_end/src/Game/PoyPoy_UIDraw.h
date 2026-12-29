@@ -37,6 +37,12 @@ void Frame(float x, float y, float w, float h, u32 color);
 //! @param rate 0.0～1.0
 void Bar(float x, float y, float w, float h, float rate, u32 color, u32 back_color);
 
+//! @brief ハートを描く
+//! @param x,y  左上
+//! @param size 幅
+//! @param rate 左から何割までを描くか(0.0～1.0)
+void Heart(float x, float y, float size, u32 color, float rate = 1.0f);
+
 //! @brief 地面に置いた円形の目印を描く(物の陰でも見えるよう手前に描く)
 //! @param center 円の中心(ワールド座標)
 //! @param radius 半径(ワールド座標での長さ)

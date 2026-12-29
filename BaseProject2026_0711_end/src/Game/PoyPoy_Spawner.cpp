@@ -8,6 +8,7 @@
 #include "PoyPoy_Crystal.h"
 #include "PoyPoy_SmallCrystal.h"
 #include "PoyPoy_Rock.h"
+#include "PoyPoy_BigRock.h"
 #include "PoyPoy_Crate.h"
 #include "PoyPoy_Bomb.h"
 #include "Component/ComponentThrowable.h"
@@ -109,6 +110,7 @@ bool Spawner::Init()
     spawn_types_.push_back({"Crystal", []() -> ObjectPtr { return Scene::Object::Create<Crystal>(); }});
     spawn_types_.push_back({"SmallCrystal", []() -> ObjectPtr { return Scene::Object::Create<SmallCrystal>(); }});
     spawn_types_.push_back({"Rock", []() -> ObjectPtr { return Scene::Object::Create<Rock>(); }});
+    spawn_types_.push_back({"BigRock", []() -> ObjectPtr { return Scene::Object::Create<BigRock>(); }});
     spawn_types_.push_back({"Crate", []() -> ObjectPtr { return Scene::Object::Create<Crate>(); }});
     spawn_types_.push_back({"Bomb", []() -> ObjectPtr { return Scene::Object::Create<Bomb>(); }});
     spawn_types_.push_back({"SmallBomb", []() -> ObjectPtr { return Scene::Object::Create<SmallBomb>(); }});
@@ -139,13 +141,16 @@ void Spawner::Update()
 
     // 壊れて消えた物をプールから除き、残りが半分以下の間は急いで補充する
     std::erase_if(pool_, [](const std::weak_ptr<Object>& item) { return item.expired(); });
-    const auto  pool_size = static_cast<size_t>(POOL_SIZE);
+    // 壁が狭まったら、足の踏み場がなくならないよう数も減らす(出ている物は消さず、補充を止める)
+    const auto  pool_size = static_cast<size_t>(POOL_SIZE * Ring::GetRadiusRate());
     const bool  rush     = pool_.size() <= pool_size * RUSH_RATE;
     const float cooldown = rush ? RUSH_COOLDOWN : SPAWN_COOLDOWN;
 
     // 移動先へ移動し続ける(到着したら新しいランダム地点を作る)。投げ物を出している間は止まる
     const bool busy = std::any_of(emerging_.begin(), emerging_.end(), [](const Emerging& e) { return e.follow; });
     float3     pos  = GetWorldMatrix().translate();
+    if((float)length(target_ - float3(0.0f, wander_height_, 0.0f)) > wander_radius_ * Ring::GetRadiusRate())
+        target_ = RandomTarget();    // 壁が狭まって、移動先が外になった
     float3     dir  = target_ - pos;
 
     if(busy) {
@@ -272,7 +277,7 @@ float3 Spawner::FindFreePoint(float radius) const
     float3 best;
     float  best_space = -FLT_MAX;
     for(int i = 0; i < PLACE_TRIES && best_space < 0.0f; ++i) {
-        const float3 point = RandomPoint(initial_radius_);
+        const float3 point = RandomPoint(initial_radius_ * Ring::GetRadiusRate());
 
         // 一番近い魔法陣との、縁から縁までのすき間
         float space = (float)length(point - GetWorldMatrix().translate()) - radius - CIRCLE_RADIUS;
@@ -291,7 +296,7 @@ float3 Spawner::FindFreePoint(float radius) const
 //! @brief 移動先のランダム地点を作る
 float3 Spawner::RandomTarget()
 {
-    return RandomPoint(wander_radius_);
+    return RandomPoint(wander_radius_ * Ring::GetRadiusRate());
 }
 
 //! @brief spawn_types_ からランダムに1つ選んで生成し、魔法陣から抜け出させる。プールにも覚える

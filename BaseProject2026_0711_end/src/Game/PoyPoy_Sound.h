@@ -16,6 +16,7 @@ enum class SE : u32 {
     Go,         //!< 試合開始
     PickUp,     //!< 物や人を拾う
     Throw,      //!< 投げる
+    Just,       //!< ジャスト溜めで投げた
     Psycho,     //!< 必殺技
     Hit,        //!< ダメージを受ける
     KnockOut,   //!< 倒れる

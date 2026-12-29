@@ -24,6 +24,11 @@ const PoyPoy::Param ZOOM_OUT("Camera", "ZoomOutSpeed", 6.0f);     //!< 引く速
 const PoyPoy::Param ZOOM_IN("Camera", "ZoomInSpeed", 1.5f);       //!< 寄る速さ(引くより遅くして、画面が行ったり来たりしないようにする)
 const PoyPoy::Param FOLLOW_SPEED("Camera", "FollowSpeed", 6.0f);    //!< 中心を追う速さ(大きいほど速い)
 
+const PoyPoy::Param CLOSE_DISTANCE("Camera", "CloseUpDistance", 85.0f, 40.0f);    //!< 勝者に寄ったときの距離
+const PoyPoy::Param CLOSE_PITCH("Camera", "CloseUpPitch", 12.0f, 8.0f, 80.0f);    //!< 勝者に寄ったときの、見下ろす角度(度)
+constexpr float CLOSE_HEIGHT = 11.0f;     //!< 勝者に寄ったときに画面の中央にする、足元からの高さ(下の枠に足が隠れないよう低めにする)
+constexpr float CLOSE_SPEED = 3.5f;       //!< 勝者に寄る速さ(大きいほど速い)
+
 constexpr float SCREEN_W    = 1280.0f;    //!< 余白の基準にする画面の幅
 constexpr float SCREEN_H    = 720.0f;     //!< 余白の基準にする画面の高さ
 constexpr float BODY_HEIGHT = 36.0f;      //!< 画面に収める、足元からの高さ(頭の上の番号まで)
@@ -92,6 +97,18 @@ void ComponentCameraAutoFocus::Update()
     const float  tan_y = tanf(cam->GetFovy() * 0.5f * DegToRad);
     const float2 shake = PoyPoy::HitFeel::GetShake();
     topdown->SetShake(float2(shake.x, shake.y) * (2.0f * tan_y / SCREEN_H));
+
+    // 試合が決まったら、勝者だけを正面の低い所から大きく映す
+    if(auto target = close_up_.lock()) {
+        const float  rate = SmoothRate(CLOSE_SPEED, GetDeltaTime());
+        const float3 pos  = target->GetWorldMatrix().translate();
+        distance_        += (CLOSE_DISTANCE - distance_) * rate;
+        topdown->SetPitch(topdown->GetPitch() + (CLOSE_PITCH - topdown->GetPitch()) * rate);
+        topdown->SetFocusCenter(pos + float3(0.0f, CLOSE_HEIGHT, 0.0f));
+        topdown->SetHeight(distance_);
+        topdown->SetSmooth(CLOSE_SPEED);
+        return;
+    }
 
     const auto points = CollectPoints();
     if(points.empty())

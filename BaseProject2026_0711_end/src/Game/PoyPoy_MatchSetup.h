@@ -16,7 +16,6 @@ struct CharacterSpec
     s32         stamina;        //!< スタミナ(体力)
     s32         speed;          //!< スピード(足の速さ)
     s32         power;          //!< パワー(持ち上げる速さと、溜めていられる長さ)
-    s32         psycho_max;     //!< 必殺技エネルギーの最大値
     s32         psycho_recover; //!< 必殺技エネルギーの回復力
     DirectX::XMFLOAT3 color;    //!< 服の色(リニアの値。元の布が暗いので、明るい色は1を超えてよい)
 
@@ -25,7 +24,6 @@ struct CharacterSpec
     float MaxHP() const;
     float MoveSpeed() const;
     float Power() const;
-    float PsychoMax() const;
     float PsychoRecover() const;
 };
 

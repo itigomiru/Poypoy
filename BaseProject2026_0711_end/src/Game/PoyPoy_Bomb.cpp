@@ -280,7 +280,7 @@ void Bomb::Explode(const std::shared_ptr<std::vector<void*>>& chain_victims)
     // 爆風(一瞬だけ大きい球コリジョン。ダメージとノックバックはBlast側が処理/投げ主は除外/爆弾はノックバック2倍)
     // 誘爆の爆風は元爆風の当たり済みリストを共有するので、同じキャラにダメージが二重にかからない
     auto throwable = GetComponent<ComponentThrowable>();
-    Blast::Spawn(pos, blast_radius_, GetDamage(), throwable ? throwable->GetThrower() : std::weak_ptr<Object>{}, GetKnockbackScale(), chain_victims);
+    Blast::Spawn(pos, blast_radius_, GetDamage() * (throwable ? throwable->GetDamageRate() : 1.0f), throwable ? throwable->GetThrower() : std::weak_ptr<Object>{}, GetKnockbackScale(), chain_victims);
 
     // 爆発した爆弾は消える
     Scene::Object::Release(SharedThis());

@@ -15,6 +15,8 @@
 #include <cmath>
 
 namespace {
+const PoyPoy::Param SHOCK_BASE("HitFeel", "ShockRadius", 9.0f);             //!< 当たったときの衝撃の輪の、一番小さい半径
+const PoyPoy::Param SHOCK_PER_DAMAGE("HitFeel", "ShockPerDamage", 0.6f);    //!< ダメージ1ごとに大きくなる、衝撃の輪の半径
 const PoyPoy::Param LAUNCH_RISE("Knockback", "LaunchRise", 26.0f);    //!< 飛び上がる速さ(倍率1のとき)
 constexpr float LAUNCH_FORWARD  = 0.7f;      //!< 飛んでいる間の水平の速さ(knock_speed_に対する割合)
 constexpr float KNOCK_GRAVITY   = 98.0f;     //!< 落ちる加速度
@@ -191,7 +193,7 @@ void ComponentKnockback::OnKnockHit(const ComponentCollision::HitInfo& hitInfo)
 
     // 爆弾の直撃は爆発側の範囲ダメージのみ適用するため、ここでの直撃ダメージとヒットエフェクトは重ねない。
     // 吹き飛びは投げ物側のGetKnockbackScale()で直撃も2倍(爆風側も同倍率)
-    const float damage = thrower && !explodes ? thrower->GetDamage() + throwable->GetBonusDamage() : 0.0f;
+    const float damage = thrower && !explodes ? (thrower->GetDamage() + throwable->GetBonusDamage()) * throwable->GetDamageRate() : 0.0f;
     const float power  = HitPower(speed, throwable->GetThrowSpeed()) * (thrower ? thrower->GetKnockbackScale() : 1.0f);
     TakeHit(vel / speed, damage, power, thrower_obj, hitInfo.hit_position_, hitInfo.push_, !explodes);
 }
@@ -215,6 +217,10 @@ void ComponentKnockback::TakeHit(const float3& dir, float damage, float power, c
         const float yaw = atan2f(toward.x, toward.z) / DegToRad + hit_effect_yaw_offset_;
         ComponentEffect::Object::Create(hit_effect_path_, position, float3(0.0f, yaw, 0.0f), float3(hit_effect_scale_, hit_effect_scale_, hit_effect_scale_));
     }
+
+    // 痛い攻撃ほど大きな衝撃の輪を広げる(爆発で当たったときは、爆風の見た目があるので出さない)
+    if(effect)
+        NativeEffects::PlayShock(DirectX::XMFLOAT3(position.x, position.y, position.z), SHOCK_BASE + SHOCK_PER_DAMAGE * damage);
 
     // しゃがみ中はノックバックしない(軽減したダメージのみ適用)
     if(!crouching)
@@ -482,7 +488,7 @@ void ComponentKnockback::SetHeldPose(const float3& pos, float height, const floa
     ApplyKnockPose();
 }
 
-void ComponentKnockback::ThrowHeld(const float3& pos, float height, const float3& velocity)
+void ComponentKnockback::ThrowHeld(const float3& pos, float height, const float3& velocity, float damage_rate)
 {
     knock_phase_      = KnockPhase::Flying;
     phase_time_       = 0.0f;
@@ -493,6 +499,7 @@ void ComponentKnockback::ThrowHeld(const float3& pos, float height, const float3
     bounced_          = false;
     thrown_           = true;
     thrown_hit_       = false;
+    thrown_rate_      = damage_rate;
     shake_            = 0.0f;
     knock_elapsed_    = (std::max)(knock_elapsed_, TILT_TIME);    // 横たわったまま飛ばす
     GetOwner()->SetTranslate(pos);
@@ -546,7 +553,7 @@ void ComponentKnockback::LandThrown()
     if(auto attacker = std::dynamic_pointer_cast<PoyPoy::Character>(holder_.lock()))
         attacker->AddDirectHit();
     if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(GetOwnerPtr()))
-        character->ApplyDamage(THROWN_DAMAGE);
+        character->ApplyDamage(THROWN_DAMAGE * thrown_rate_);
 }
 
 float3 ComponentKnockback::GetClosestPoint(const float3& pos) const

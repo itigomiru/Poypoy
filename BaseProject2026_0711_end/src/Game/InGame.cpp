@@ -16,6 +16,10 @@
 #include "PoyPoy_NPC.h"
 #include "PoyPoy_Ground.h"
 #include "PoyPoy_Ring.h"
+#include "PoyPoy_Sky.h"
+#include "Component/ComponentBodyMotion.h"
+#include "Component/ComponentCameraAutoFocus.h"
+#include "Component/ComponentKnockback.h"
 #include "PoyPoy_Camera.h"
 #include "PoyPoy_ThrowableObject.h"
 #include "PoyPoy_UI.h"
@@ -126,6 +130,21 @@ constexpr float     COUNT_Y        = 170.0f;                            //!< 数
 constexpr float     COUNT_SIZE     = 220.0f;                            //!< 数字の高さ
 constexpr float     COUNT_SHADOW   = 6.0f;                              //!< 数字の影のずれ
 
+const PoyPoy::Param FINISH_TIME("Match", "FinishTime", 3.6f, 0.5f, 10.0f);    //!< 試合が決まってから、結果画面へ移るまでの時間(秒)
+constexpr float     CLOSE_UP_START  = 1.0f;      //!< 試合が決まってから、勝者に寄り始めるまでの時間(秒)
+constexpr float     CHEER_START     = 1.4f;      //!< 試合が決まってから、勝者が喜び始めるまでの時間(秒)
+constexpr float     CLOSE_UP_FRONT  = 100.0f;    //!< 勝者に寄ったとき、手前の物を隠す奥行き(カメラまでの距離より長くする)
+constexpr float     CLOSE_UP_SIDE   = 30.0f;     //!< 勝者に寄ったとき、手前の物を隠す左右の幅
+constexpr float     FINISH_POP      = 0.18f;     //!< 文字が大きく現れてから、元の大きさになるまでの時間(秒)
+constexpr float     FINISH_POP_SIZE = 1.0f;      //!< 現れた瞬間に大きくする割合
+constexpr float     WINNER_Y        = 60.0f;     //!< 勝者を知らせる文字の上端
+constexpr float     WINNER_SIZE     = 110.0f;    //!< 勝者を知らせる文字の高さ
+constexpr float     FINISH_SAFE     = 60.0f;     //!< 勝者を無敵にする時間(秒。結果画面へ移るまで続けばよい)
+constexpr float     CHEER_POSE_TIME = 1.46f;     //!< 持ち上げアニメーションの中で、両腕が一番高く挙がる時刻(秒)
+constexpr float     CHEER_POSE_FADE = 0.3f;      //!< 両腕を挙げきるまでの時間(秒)
+const std::vector<std::string> CHEER_JOINTS = {"mixamorig:Spine"};    //!< 両腕を挙げるときに固定する関節
+const float3        EARTH_DIRECTION = {-0.42f, 0.20f, -1.0f};    //!< 地球が見える方向(カメラが向く側の空)
+
 int g_t1_kill_step  = 0;        // 現在適用中のノックアウト進行
 float g_t1_kill_time = 0.0f;    // ノックアウト間隔タイマ(秒)
 
@@ -219,6 +238,10 @@ bool InGame::Init()
     players_.fill({});
     participants_.clear();
     finished_ = false;
+    finish_time_ = 0.0f;
+    finish_text_ = "DRAW!";
+    celebrated_  = false;
+    winner_.reset();
     GameManager::SetLastResult(GameManager::MatchResult{});
     g_t1_kill_step = 0;
     g_t1_kill_time = 0.0f;
@@ -277,6 +300,7 @@ bool InGame::Init()
 
     // ゲーム画面にUIを表示する
     Scene::Object::Create<PoyPoy_UI>();
+    Scene::Object::Create<Sky>()->SetEarthDirection(EARTH_DIRECTION);
     Scene::Object::Create<PauseMenu>();
 
     // 試合進行: Finished 時に勝敗結果を保存して GameOver へ遷移する
@@ -362,6 +386,9 @@ void InGame::SetCanAct(bool can_act)
         auto character = participant.character_.lock();
         if(!character)
             continue;
+        // 前転の途中で止めると、転がった姿勢のまま固まるので、終わってから止める
+        if(auto dodge = character->GetComponent<ComponentDodge>(); dodge && dodge->IsDodging() && !can_act)
+            continue;
         set(character->GetComponent<ComponentPlayerState>());
         set(character->GetComponent<ComponentStateIdleWalk>());
         set(character->GetComponent<ComponentPickUp>());
@@ -392,8 +419,57 @@ void InGame::UpdateCountdown()
         Sound::Play(Sound::SE::Count);
 }
 
+void InGame::UpdateFinish()
+{
+    if(Scene::IsPause())
+        return;
+    // ゆっくりになっている間も同じ長さで進むよう、実際の時間で数える
+    finish_time_ += (std::min)(GetRealDeltaTime(), COUNT_MAX_STEP);
+    SetCanAct(false);
+
+    auto winner = winner_.lock();
+    if(winner && finish_time_ >= CLOSE_UP_START) {
+        if(auto camera = Scene::Object::Get<Camera>())
+            camera->GetComponent<ComponentCameraAutoFocus>()->CloseUp(winner);
+
+        // カメラと勝者の間にある物は、勝者を隠してしまうので描かない(カメラは勝者の+Z側にいる)
+        const float3 center = winner->GetWorldMatrix().translate();
+        for(const auto& object : Scene::Object::GetArray<Object>()) {
+            if(!object->GetComponent<ComponentThrowable>() || std::dynamic_pointer_cast<Character>(object))
+                continue;
+            const float3 offset = object->GetWorldMatrix().translate() - center;
+            if(offset.z > 0.0f && offset.z < CLOSE_UP_FRONT && fabsf(offset.x) < CLOSE_UP_SIDE)
+                object->SetStatus(Object::StatusBit::NoDraw, true);
+        }
+    }
+    auto knock = winner ? winner->GetComponent<ComponentKnockback>() : nullptr;
+    if(winner && !celebrated_ && finish_time_ >= CHEER_START && !(knock && knock->IsKnockingBack())) {
+        celebrated_ = true;
+        if(auto motion = winner->GetComponent<ComponentBodyMotion>())
+            motion->Cheer(float3(0.0f, 0.0f, 1.0f));    // カメラのほうを向く
+        if(auto model = winner->GetComponent<ComponentModel>())
+            model->HoldPose("PickUp", CHEER_POSE_TIME, CHEER_JOINTS, CHEER_POSE_FADE);
+    }
+
+    if(finish_time_ >= FINISH_TIME)
+        Scene::Change(Scene::GetScene<PoyPoy_GameOver>());
+}
+
 void InGame::LateDraw()
 {
+    if(finished_) {
+        // 決まった瞬間は「K.O.!」、勝者に寄ったら誰が勝ったかを出す
+        const bool        ending = finish_time_ >= CLOSE_UP_START;
+        const std::string text   = ending ? finish_text_ : time_up_ ? "TIME UP!" : "K.O.!";
+        const float       age    = ending ? finish_time_ - CLOSE_UP_START : finish_time_;
+        const float       pop    = 1.0f + FINISH_POP_SIZE * (std::max)(1.0f - age / FINISH_POP, 0.0f);
+        const float       base   = ending ? WINNER_SIZE : time_up_ ? COUNT_SIZE * 0.7f : COUNT_SIZE;
+        const float       size   = base * pop;
+        const float       y      = (ending ? WINNER_Y : COUNT_Y) - (size - base) * 0.5f;
+        UIDraw::TextCenter(COUNT_X + COUNT_SHADOW, y + COUNT_SHADOW, size, GetColor(0, 0, 0), text);
+        UIDraw::TextCenter(COUNT_X, y, size, ending ? GetColor(255, 200, 40) : GetColor(255, 80, 60), text);
+        return;
+    }
     if(countdown_ <= 0.0f && go_time_ <= 0.0f)
         return;
     const std::string text = countdown_ > 0.0f ? std::to_string(static_cast<int>(ceilf(countdown_))) : "GO!";
@@ -419,6 +495,11 @@ void InGame::Update()
         return;
     }
     go_time_ = (std::max)(go_time_ - GetDeltaTime(), 0.0f);
+
+    if(finished_) {
+        UpdateFinish();
+        return;
+    }
 
     // 死亡検知-> GameManager 通知(勝敗判定はこの中に含まれる)
     CheckDeaths();
@@ -678,18 +759,30 @@ void InGame::OnMatchFinished(u32 winner_id)
         for(const auto& participant : participants_) {
             if(participant.id == winner_id) {
                 result.winner_name = participant.name;
-                if(auto character = participant.character_.lock())
+                if(auto character = participant.character_.lock()) {
                     result.winner_color = character->GetBodyColor();
+                    winner_             = character;
+                }
+                finish_text_ = std::format("{}P WINS!", &participant - participants_.data() + 1);
                 break;
             }
         }
     }
     GameManager::SetLastResult(result);
 
+    // 決着の瞬間を見せてから結果画面へ移る。その間は誰も動けず、勝者はもう何も受けない
+    time_up_ = result.time_up;
+    if(auto winner = winner_.lock()) {
+        if(auto knock = winner->GetComponent<ComponentKnockback>())
+            knock->StartSilentInvincible(FINISH_SAFE);
+        if(auto pick_up = winner->GetComponent<ComponentPickUp>())
+            pick_up->DropHeld();
+    }
+    HitFeel::OnFinish();
+
     t1Log("match finished: winner_id=%u winner='%s' time_up=%d\n",
           winner_id, result.winner_name.c_str(), result.time_up ? 1 : 0);
 
-    Scene::Change(Scene::GetScene<PoyPoy_GameOver>());
 }
 
 }    // namespace PoyPoy

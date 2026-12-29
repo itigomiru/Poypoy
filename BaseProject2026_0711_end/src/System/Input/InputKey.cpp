@@ -134,6 +134,13 @@ const unsigned char* dik_to_vk()
     t[KEY_INPUT_LEFT]   = VK_LEFT;
     t[KEY_INPUT_RIGHT]  = VK_RIGHT;
     t[KEY_INPUT_DOWN]   = VK_DOWN;
+
+    // Any key can be bound in the key config, so ask Windows about the codes not listed above
+    // (codes from 0x80 are the extended keys, which take the 0xE0 prefix).
+    for(UINT i = 1; i < std::size(t); ++i) {
+        if(t[i] == 0)
+            t[i] = static_cast<unsigned char>(MapVirtualKeyW(i < 0x80 ? i : 0xE000 | (i & 0x7F), MAPVK_VSC_TO_VK_EX));
+    }
     return t;
 }
 

@@ -80,6 +80,8 @@ bool             g_inited     = false;
 constexpr float DOME_GROW_TIME = 0.28f;
 constexpr float DOME_FADE_FROM = 0.30f;
 constexpr float DOME_LIFE      = 0.55f;
+// Hit bubbles: gone almost as soon as they are seen.
+constexpr float SHOCK_LIFE     = 0.22f;
 
 struct Dome {
     XMFLOAT3 center;
@@ -88,6 +90,13 @@ struct Dome {
     float    time;
 };
 std::vector<Dome>       g_domes;
+struct Shock {
+    XMFLOAT3 center;
+    float    radius;
+    float    time;
+};
+std::vector<Shock>      g_shocks;
+std::vector<SkyLook>    g_skies;      // submitted for this frame
 std::vector<SphereLook> g_spheres;    // submitted for this frame
 std::vector<CircleLook> g_circles;    // submitted for this frame
 std::vector<WallLook>   g_walls;      // submitted for this frame
@@ -149,6 +158,8 @@ void Update(float dt)
 
     for(Dome& dome : g_domes) dome.time += dt;
     std::erase_if(g_domes, [](const Dome& dome) { return dome.time >= DOME_LIFE; });
+    for(Shock& shock : g_shocks) shock.time += dt;
+    std::erase_if(g_shocks, [](const Shock& shock) { return shock.time >= SHOCK_LIFE; });
 
     // Dev-only visual scaffold (`--e1-autofire`): a timed Explosion/Hit/Spark
     // cycle at a fixed distance in front of the current game camera, so the
@@ -229,6 +240,8 @@ void DrawPass(Texture* hdr_rt)
     std::vector<SphereLook> spheres;
     std::vector<CircleLook> circles;
     std::vector<WallLook>   walls;
+    std::vector<SkyLook>    skies;
+    skies.swap(g_skies);
     walls.swap(g_walls);
     circles.swap(g_circles);
     spheres.swap(g_spheres);    // valid for one frame even when nothing can be drawn
@@ -242,7 +255,7 @@ void DrawPass(Texture* hdr_rt)
             Reset();       // skip the very first frame's clear (no particles yet anyway)
     }
 
-    if(pm.ActiveCount() == 0 && spheres.empty() && circles.empty() && walls.empty() && g_domes.empty())
+    if(pm.ActiveCount() == 0 && spheres.empty() && circles.empty() && walls.empty() && g_domes.empty() && g_shocks.empty() && skies.empty())
         return;    // nothing to draw
 
     ID3D11Device*        dev = GetD3DDevice();
@@ -286,6 +299,8 @@ void DrawPass(Texture* hdr_rt)
     const float3   ep = cam->GetPosition();
     const XMFLOAT3 eye(ep.x, ep.y, ep.z);
 
+    for(const SkyLook& look : skies) NativeSky::Draw(dev, ctx, vp, eye, look);    // behind everything
+
     for(const WallLook& look : walls) NativeWall::Draw(dev, ctx, vp, camRight, camUp, look);
 
     // Circles lie under the dust they give off.
@@ -295,6 +310,19 @@ void DrawPass(Texture* hdr_rt)
     if(pm.ActiveCount() > 0)
         pm.Render(dev, ctx, vp, camRight, camUp);
     for(const SphereLook& look : spheres) NativeSphere::Draw(dev, ctx, vp, eye, look);
+    for(const Shock& shock : g_shocks) {
+        const float rate = shock.time / SHOCK_LIFE;
+        const float rest = 1.0f - rate;
+
+        SphereLook look;
+        look.center  = shock.center;
+        look.radius  = shock.radius * (1.0f - rest * rest * rest);
+        look.color   = XMFLOAT3(1.0f, 0.95f, 0.80f);
+        look.opacity = rest;
+        look.body    = 0.02f;
+        look.rim     = 1.1f;
+        NativeSphere::Draw(dev, ctx, vp, eye, look);
+    }
     for(const Dome& dome : g_domes) {
         const float grow = (std::min)(dome.time / DOME_GROW_TIME, 1.0f);
         const float rest = 1.0f - grow;
@@ -322,6 +350,7 @@ void Reset()
         return;
     ParticleManager::Get().Reset();
     g_domes.clear();
+    g_shocks.clear();
 }
 
 void Shutdown()
@@ -332,6 +361,9 @@ void Shutdown()
     NativeSphere::Shutdown();
     NativeCircle::Shutdown();
     NativeWall::Shutdown();
+    NativeSky::Shutdown();
+    g_shocks.clear();
+    g_skies.clear();
     g_domes.clear();
     g_spheres.clear();
     g_circles.clear();
@@ -398,6 +430,18 @@ void PlayDome(const DirectX::XMFLOAT3& center, float radius, float ground_y)
 {
     if(g_flag && radius > 0.0f)
         g_domes.push_back({ center, radius, ground_y, 0.0f });
+}
+
+void PlayShock(const DirectX::XMFLOAT3& center, float radius)
+{
+    if(g_flag && radius > 0.0f)
+        g_shocks.push_back({ center, radius, 0.0f });
+}
+
+void DrawSky(const SkyLook& look)
+{
+    if(g_flag)
+        g_skies.push_back(look);
 }
 
 }    // namespace NativeEffects

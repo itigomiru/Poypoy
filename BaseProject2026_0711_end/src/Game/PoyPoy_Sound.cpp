@@ -17,7 +17,7 @@ constexpr const char* FOLDER       = "data/Game/Sounds/";            //!< 音を
 constexpr const char* EXTENSIONS[] = {".wav", ".ogg", ".mp3"};    //!< 使える形式
 
 //! ファイル名(拡張子なし。並びは SE、BGM と同じ)
-constexpr const char* SE_NAMES[]  = {"cursor", "decide", "count", "go", "pickup", "throw", "psycho", "hit", "ko", "blast", "break"};
+constexpr const char* SE_NAMES[]  = {"cursor", "decide", "count", "go", "pickup", "throw", "just", "psycho", "hit", "ko", "blast", "break"};
 constexpr const char* BGM_NAMES[] = {"bgm_menu", "bgm_battle", "bgm_result"};
 static_assert(std::size(SE_NAMES) == static_cast<size_t>(SE::Max));
 static_assert(std::size(BGM_NAMES) == static_cast<size_t>(BGM::Max));

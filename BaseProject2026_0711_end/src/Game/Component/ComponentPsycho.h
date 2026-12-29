@@ -29,19 +29,15 @@ public:
     void Init() override;
     void GUI() override;
 
-    //! @brief 必殺技の種類の設定
+    //! @brief 必殺技の種類の設定(エネルギーは満タンになる)
     //! @param type 種類
     //! @return 自分の共有ポインタ
     ComponentPsychoPtr SetType(PsychoType type);
     //! @brief 必殺技の種類の取得
     PsychoType GetType() const { return type_; }
 
-    //! @brief エネルギー最大値の設定(現在値も最大まで満たす)
-    //! @param max_energy 最大値
-    //! @return 自分の共有ポインタ
-    ComponentPsychoPtr SetMaxEnergy(float max_energy);
-    //! @brief エネルギー最大値の取得
-    float GetMaxEnergy() const { return max_energy_; }
+    //! @brief エネルギー最大値の取得(選んだ必殺技の消費量と同じ。満タンでちょうど1回放てる)
+    float GetMaxEnergy() const;
 
     //! @brief 1回の行動(拾う・投げる)で回復する量の設定
     //! @param recover 回復量
@@ -88,8 +84,7 @@ public:
 
 private:
     PsychoType type_       = PsychoType::Thunder;    //!< 必殺技の種類
-    float      max_energy_ = 100.0f;                 //!< エネルギー最大値
-    float      energy_     = 100.0f;                 //!< エネルギー現在値
+    float      energy_     = 0.0f;                   //!< エネルギー現在値
     float      recover_    = 8.0f;                   //!< 1回の行動で回復する量
 
     //--------------------------------------------------------------------
@@ -101,7 +96,7 @@ private:
     // @param ver バージョン
     CEREAL_SAVELOAD(arc, ver)
     {
-        arc(CEREAL_NVP(type_), CEREAL_NVP(max_energy_), CEREAL_NVP(recover_));
+        arc(CEREAL_NVP(type_), CEREAL_NVP(recover_));
         arc(cereal::make_nvp("Component", cereal::base_class<Component>(this)));
     }
     //@}

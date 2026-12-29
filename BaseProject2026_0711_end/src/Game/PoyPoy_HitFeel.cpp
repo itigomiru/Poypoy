@@ -19,6 +19,12 @@ const Param STOP_TIME("HitFeel", "StopTime", 0.06f, 0.0f, 0.5f);           //!< 
 const Param STOP_TIME_KO("HitFeel", "StopTimeKO", 0.12f, 0.0f, 0.5f);      //!< 倒したときに止める時間(秒。0で止めない)
 const Param STOP_INTERVAL("HitFeel", "StopInterval", 0.6f);                //!< 一度止めてから、次に大ダメージで止められるようになるまでの時間(秒)
 
+const Param SLOW_TIME_KO("HitFeel", "SlowTimeKO", 0.3f, 0.0f, 2.0f);       //!< 倒したあと、ゆっくりになる時間(秒。0でゆっくりにしない)
+const Param SLOW_TIME_END("HitFeel", "SlowTimeEnd", 1.0f, 0.0f, 3.0f);     //!< 試合が決まったあと、ゆっくりになる時間(秒)
+
+constexpr float SLOW_SCALE     = 0.35f;    //!< ゆっくりになっている間の時間の速さ
+constexpr float SLOW_RETURN    = 0.15f;    //!< ゆっくりから元の速さへ戻る時間(秒)
+constexpr float HEAVY_SHAKE    = 0.35f;    //!< 重い物が落ちたときの揺れの強さ
 constexpr float FULL_DAMAGE    = 30.0f;    //!< 揺れが一番強くなるダメージ
 constexpr float BLAST_RATE     = 0.5f;     //!< 爆発だけのときの揺れの強さ(当たったときに対する割合)
 constexpr float STOP_SCALE     = 0.05f;    //!< 止めている間の時間の速さ(0にすると経過時間を使う処理が正しく動かない)
@@ -28,6 +34,7 @@ constexpr float SHAKE_SPEED_Y  = 121.0f;   //!< 上下の揺れの速さ(ラジ�
 float g_shake      = 0.0f;    //!< 揺れの強さ(0.0～1.0)
 float g_shake_time = 0.0f;    //!< 揺れ始めてからの時間(秒)
 float g_stop       = 0.0f;    //!< 時間を止める残り時間(秒)
+float g_slow       = 0.0f;    //!< ゆっくりにする残り時間(秒。止めている間は減らない)
 float g_interval   = 0.0f;    //!< 次に大ダメージで止められるようになるまでの時間(秒)
 
 //! @brief 今残っている揺れの強さ(だんだん弱くなる)
@@ -53,6 +60,7 @@ void Reset()
     g_shake      = 0.0f;
     g_shake_time = 0.0f;
     g_stop       = 0.0f;
+    g_slow       = 0.0f;
     g_interval   = 0.0f;
     SetTimeScale(1.0f);
 }
@@ -65,7 +73,15 @@ void Update()
     g_interval    = (std::max)(g_interval - dt, 0.0f);
     if(g_stop > 0.0f) {
         g_stop -= dt;
-        SetTimeScale(g_stop > 0.0f ? STOP_SCALE : 1.0f);
+        SetTimeScale(STOP_SCALE);
+    }
+    else if(g_slow > 0.0f) {
+        g_slow          -= dt;
+        const float rate = std::clamp(g_slow / SLOW_RETURN, 0.0f, 1.0f);
+        SetTimeScale(1.0f + (SLOW_SCALE - 1.0f) * rate);
+    }
+    else {
+        SetTimeScale(1.0f);
     }
 }
 
@@ -83,12 +99,24 @@ void OnDamage(float damage, bool knocked_out)
         return;
     g_stop     = (std::max)(g_stop, knocked_out ? STOP_TIME_KO.Get() : STOP_TIME.Get());
     g_interval = g_stop + STOP_INTERVAL;
+    if(knocked_out)
+        g_slow = (std::max)(g_slow, SLOW_TIME_KO.Get());
 }
 
 void OnBlast(float damage)
 {
     Sound::Play(Sound::SE::Blast);
     Shake(damage / FULL_DAMAGE * BLAST_RATE);
+}
+
+void OnHeavyLand()
+{
+    Shake(HEAVY_SHAKE);
+}
+
+void OnFinish()
+{
+    g_slow = SLOW_TIME_END;
 }
 
 float2 GetShake()

@@ -29,13 +29,14 @@ struct PsychoSpec
 
 //! 性能表(並びは PsychoType と同じ)
 constexpr PsychoSpec PSYCHO_SPECS[] = {
-    {"THUNDER", 25.0f, 140.0f,   0.0f, 1.5f,  5.0f, 10.0f},
-    { "BOMBER", 45.0f,  50.0f,   0.0f, 4.0f,  0.0f,  0.0f},
-    { "CHASER", 40.0f,  65.0f, 200.0f, 3.0f,  5.0f,  4.0f},
-    { "HOPPER", 35.0f,  45.0f, 260.0f, 4.0f,  3.0f,  0.0f},
+    {"THUNDER", 40.0f, 140.0f,   0.0f, 1.5f,  5.0f, 10.0f},
+    { "BOMBER", 60.0f,  50.0f,   0.0f, 4.0f,  0.0f,  0.0f},
+    { "CHASER", 55.0f,  65.0f, 200.0f, 3.0f,  5.0f,  4.0f},
+    { "HOPPER", 50.0f,  45.0f, 260.0f, 4.0f,  3.0f,  0.0f},
 };
 static_assert(std::size(PSYCHO_SPECS) == static_cast<size_t>(PsychoType::Max));
 
+constexpr float MIN_MAX_ENERGY   = 1.0f;     //!< エネルギー最大値の下限(消費を0にしてもゲージの割合を計算できるように)
 constexpr float FLY_HEIGHT       = 12.0f;    //!< サンダー・チェイサーが飛ぶ高さ(地面から)
 const PoyPoy::Param HOP_SPEED("Psycho_HOPPER", "HopSpeed", 40.0f);    //!< ホッパーが跳ねる上方向の速さ
 const PoyPoy::Param BLAST_RADIUS("Psycho_BOMBER", "BlastRadius", 35.0f, 0.1f);    //!< ボンバーの爆風半径
@@ -92,6 +93,7 @@ void ComponentPsycho::Init()
     __super::Init();
 
     SetName<Component>("Psycho");
+    energy_ = GetMaxEnergy();
 }
 
 float ComponentPsycho::GetCost(PsychoType type)
@@ -112,15 +114,14 @@ const float3& ComponentPsycho::GetTypeColor(PsychoType type)
 
 ComponentPsychoPtr ComponentPsycho::SetType(PsychoType type)
 {
-    type_ = type;
+    type_   = type;
+    energy_ = GetMaxEnergy();
     return std::dynamic_pointer_cast<ComponentPsycho>(shared_from_this());
 }
 
-ComponentPsychoPtr ComponentPsycho::SetMaxEnergy(float max_energy)
+float ComponentPsycho::GetMaxEnergy() const
 {
-    max_energy_ = max_energy;
-    energy_     = max_energy;
-    return std::dynamic_pointer_cast<ComponentPsycho>(shared_from_this());
+    return (std::max)(GetCost(), MIN_MAX_ENERGY);
 }
 
 ComponentPsychoPtr ComponentPsycho::SetRecover(float recover)
@@ -131,7 +132,7 @@ ComponentPsychoPtr ComponentPsycho::SetRecover(float recover)
 
 void ComponentPsycho::Recover(float amount)
 {
-    energy_ = std::clamp(energy_ + amount, 0.0f, max_energy_);
+    energy_ = std::clamp(energy_ + amount, 0.0f, GetMaxEnergy());
 }
 
 bool ComponentPsycho::Consume()
@@ -164,7 +165,7 @@ void ComponentPsycho::GUI()
         ImGui::Separator();
         if(ImGui::TreeNode("Psycho")) {
             ImGui::Text(u8"種類: %s  消費: %.0f", GetTypeName(type_), GetCost());
-            ImGui::SliderFloat(u8"エネルギー", &energy_, 0.0f, max_energy_);
+            ImGui::SliderFloat(u8"エネルギー", &energy_, 0.0f, GetMaxEnergy());
             ImGui::SliderFloat(u8"行動ごとの回復量", &recover_, 0.0f, 50.0f);
             ImGui::TreePop();
         }

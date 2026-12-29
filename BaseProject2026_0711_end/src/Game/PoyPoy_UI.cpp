@@ -60,11 +60,22 @@ const u32 COLOR_PSY_READY  = GetColor(80, 220, 255);
 const u32 COLOR_PSY_LOW    = GetColor(50, 100, 150);
 const u32 COLOR_PSY_BACK   = GetColor(40, 48, 90);
 
+const Param HEART_HP("UI", "HeartHP", 20.0f, 1.0f);           //!< ハート1つぶんの体力(人によって半端が出ないよう、近い数に合わせる)
+const Param HEART_DRAIN("UI", "HeartDrain", 30.0f, 1.0f);    //!< 減ったぶんのハートが消えていく速さ(1秒あたりの体力)
+constexpr float HEART_SIZE = 26.0f;    //!< ハートの幅(数が多いときは、枠に収まるよう小さくする)
+constexpr float HEART_GAP  = 3.0f;     //!< ハートの間のすき間
+constexpr float HEART_Y    = 46.0f;    //!< ハートの上端(枠の上端から)
+const u32 COLOR_HEART      = GetColor(255, 70, 90);
+const u32 COLOR_HEART_LOST = GetColor(255, 240, 200);
+const u32 COLOR_HEART_BACK = GetColor(48, 40, 74);
+
 constexpr float PSY_BAR_H   = 10.0f;    //!< 必殺技エネルギーのゲージの高さ
 constexpr float MARK_SHADOW = 2.0f;     //!< 目印の影のずれ
 constexpr float AIM_RADIUS  = 7.0f;     //!< 落下地点の目印の半径(ワールド座標)
 constexpr int   AIM_PATH_POINTS = 24;  //!< 飛ぶ道筋の矢印を作る点の数
 constexpr float AIM_NUMBER_GAP  = 4.0f;    //!< 落下地点の目印と番号のすき間
+constexpr float JUST_TEXT   = 40.0f;    //!< ジャスト溜めの文字の大きさ
+constexpr float JUST_RISE   = 40.0f;    //!< ジャスト溜めの文字が、消えるまでに上がる高さ
 constexpr float MARK_HEIGHT = 34.0f;    //!< 1P/2Pの目印を出す高さ(足元から。頭上に持った物より上)
 constexpr float HELD_MARK_RISE = 12.0f;    //!< 持たれている間、番号を上へずらす高さ
 
@@ -161,8 +172,10 @@ void PoyPoy_UI::Update()
             auto character      = ingame->GetParticipant(i);
             characters_[i]      = character;
             players_[i].retire_ = !character || !character->IsAlive();
-            if(character)
-                players_[i].color_ = UIDraw::FromLinear(character->GetBodyColor());
+            if(character) {
+                players_[i].color_    = UIDraw::FromLinear(character->GetBodyColor());
+                players_[i].shown_hp_ = (std::max)(players_[i].shown_hp_ - HEART_DRAIN * GetDeltaTime(), character->GetHP());
+            }
         }
         return;
     }
@@ -241,6 +254,9 @@ void PoyPoy_UI::drawPanelExtra(int index)
 
     // 必殺技エネルギー(1回ぶん溜まっていれば明るい色にする)
     auto character = characters_.size() > static_cast<size_t>(index) ? characters_[index].lock() : nullptr;
+    if(character && character->IsAlive())
+        drawHearts(index, px + PANEL_PADDING + FACE_SIZE + 14.0f, py + HEART_Y, panel_w - PANEL_PADDING * 2 - FACE_SIZE - 14.0f);
+
     auto psycho    = character && character->IsAlive() ? character->GetComponent<ComponentPsycho>() : nullptr;
     if(!psycho)
         return;
@@ -249,6 +265,24 @@ void PoyPoy_UI::drawPanelExtra(int index)
     const bool  ready = psycho->GetEnergy() >= psycho->GetCost();
     UIDraw::Bar(bar_x, py + PANEL_H - 22.0f, px + panel_w - PANEL_PADDING - bar_x, PSY_BAR_H, psycho->GetEnergy() / psycho->GetMaxEnergy(),
                 ready ? COLOR_PSY_READY : COLOR_PSY_LOW, COLOR_PSY_BACK);
+}
+
+void PoyPoy_UI::drawHearts(int index, float x, float y, float width)
+{
+    auto        character = characters_[index].lock();
+    const float max_hp    = character->GetMaxHP();
+    const float count     = (std::max)(roundf(max_hp / HEART_HP), 1.0f);
+    const float hp        = character->GetHP() / max_hp * count;                 // 残っているハートの数
+    const float shown     = players_[index].shown_hp_ / max_hp * count;    // 減っていく途中のハートの数
+    const float pitch     = (std::min)(HEART_SIZE + HEART_GAP, width / count);
+    const float size      = pitch - HEART_GAP;
+    for(int i = 0; i < static_cast<int>(count); ++i) {
+        const float left = x + pitch * i;
+        const float top  = y + (HEART_SIZE - size) * 0.5f;
+        UIDraw::Heart(left, top, size, COLOR_HEART_BACK);
+        UIDraw::Heart(left, top, size, COLOR_HEART_LOST, shown - i);
+        UIDraw::Heart(left, top, size, COLOR_HEART, hp - i);
+    }
 }
 
 void PoyPoy_UI::drawParamsNotice()
@@ -260,6 +294,10 @@ void PoyPoy_UI::drawParamsNotice()
 
 void PoyPoy_UI::drawPlayerMarks()
 {
+    // 試合が決まったあとは、勝者の表示と重なるので出さない
+    if(auto* ingame = Scene::GetCurrentScene<InGame>(); ingame && ingame->IsFinished())
+        return;
+
     for(size_t i = 0; i < characters_.size(); ++i) {
         // 服の色は能力の種類で決まり、同じ色の人が並ぶことがあるので、NPCにも番号を出す
         auto player = characters_[i].lock();
@@ -274,12 +312,24 @@ void PoyPoy_UI::drawPlayerMarks()
             head.y = head.y + HELD_MARK_RISE;
         if(UIDraw::WorldToScreen(head, &x, &y)) {
             drawPlayerNumber(x, y - FONT_HP, i);
+
+            // ジャスト溜めで投げたことを、番号の上に少しの間だけ出す
+            auto pick_up = player->GetComponent<ComponentPickUp>();
+            if(const float notice = pick_up ? pick_up->GetJustNotice() : 0.0f; notice > 0.0f) {
+                const float top = y - FONT_HP - JUST_TEXT - JUST_RISE * (1.0f - notice);
+                UIDraw::TextCenter(x + MARK_SHADOW, top + MARK_SHADOW, JUST_TEXT, GetColor(0, 0, 0), "JUST!");
+                UIDraw::TextCenter(x, top, JUST_TEXT, COLOR_LABEL, "JUST!");
+            }
         }
     }
 }
 
 void PoyPoy_UI::drawAimMarks()
 {
+    // 試合が決まったあとは、勝者の表示と重なるので出さない
+    if(auto* ingame = Scene::GetCurrentScene<InGame>(); ingame && ingame->IsFinished())
+        return;
+
     for(size_t i = 0; i < characters_.size(); ++i) {
         auto character = characters_[i].lock();
         auto pick_up   = character ? character->GetComponent<ComponentPickUp>() : nullptr;
@@ -351,35 +401,14 @@ void PoyPoy_UI::drawPlayerPanel(int index, float adjust_x, float adjust_y)
     int face_y    = py + static_cast<int>(34 * adjust_y);
     drawFace(face_x, face_y, face_size, player.color_, player.retire_, player.faceGraph_);
 
-    // HP数値 / リタイア表示
+    // リタイア表示(体力のハートは drawHearts で描く)
     int info_x = face_x + face_size + static_cast<int>(14 * adjust_x);
     int info_y = face_y;
-
-    auto character = (index < static_cast<int>(characters_.size())) ? characters_[index].lock() : nullptr;
 
     if(player.retire_) {
         // リタイアは文字と×表示
         SetFontSize(static_cast<int>(FONT_RETIRE * adjust_x));
         DrawString(info_x, info_y, "RETIRE!", COLOR_RETIRE, COLOR_PANEL);
-    }
-    else if(character) {
-        // 実HPを数値表示「現在 / 最大」
-        int area_x = info_x;
-        int area_w = px + panel_w - static_cast<int>(PANEL_PADDING * adjust_x) - area_x;
-        int area_h = py + panel_h - static_cast<int>(PANEL_PADDING * adjust_y) - info_y;
-
-        auto text = std::format("{:.0f} / {:.0f}", character->GetHP(), character->GetMaxHP());
-        int  font = static_cast<int>(FONT_HP * adjust_x);
-        SetFontSize(font);
-        int text_w = GetDrawStringWidth(text.c_str(), font);
-        int text_x = area_x + (area_w - text_w) / 2;
-        int text_y = info_y + (area_h - font) / 2;
-
-        // 体力が少ないほど赤へ寄る
-        float ratio = (character->GetMaxHP() > 0.0f) ? std::clamp(character->GetHP() / character->GetMaxHP(), 0.0f, 1.0f) : 0.0f;
-        u32   color = GetColor(255, static_cast<u8>(ratio * 255), static_cast<u8>(ratio * 255));
-
-        DrawString(text_x, text_y, text.c_str(), color, COLOR_PANEL);
     }
 }
 
@@ -502,34 +531,13 @@ void PoyPoy_UI::drawPlayerPanelImGui(ImDrawList* dl, int index, float adjust_x, 
     float face_y    = py + 34.0f * adjust_y;
     drawFaceImGui(dl, face_x, face_y, face_size, player.color_, player.retire_, player.faceGraph_);
 
-    // HP number / RETIRE
+    // RETIRE (the hearts are drawn by drawHearts)
     float info_x = face_x + face_size + 14.0f * adjust_x;
     float info_y = face_y;
-
-    auto character = (index < static_cast<int>(characters_.size())) ? characters_[index].lock() : nullptr;
 
     if(player.retire_) {
         float fs = FONT_RETIRE * adjust_x;
         dl->AddText(uiFont(fs), fs, ImVec2(info_x, info_y), toImU32(COLOR_RETIRE), "RETIRE!");
-    }
-    else if(character) {
-        float area_x = info_x;
-        float area_w = px + panel_w - PANEL_PADDING * adjust_x - area_x;
-        float area_h = py + panel_h - PANEL_PADDING * adjust_y - info_y;
-
-        auto  text = std::format("{:.0f} / {:.0f}", character->GetHP(), character->GetMaxHP());
-        float fs   = FONT_HP * adjust_x;
-        ImFont* font = uiFont(fs);
-
-        ImVec2 sz      = font->CalcTextSizeA(fs, std::numeric_limits<float>::max(), 0.0f, text.c_str());
-        float  text_x  = area_x + (area_w - sz.x) * 0.5f;
-        float  text_y  = info_y + (area_h - fs) * 0.5f;
-
-        // HP ratio: green -> red
-        float ratio = (character->GetMaxHP() > 0.0f) ? std::clamp(character->GetHP() / character->GetMaxHP(), 0.0f, 1.0f) : 0.0f;
-        u32   color = GetColor(255, static_cast<u8>(ratio * 255.0f), static_cast<u8>(ratio * 255.0f));
-
-        dl->AddText(font, fs, ImVec2(text_x, text_y), toImU32(color), text.c_str());
     }
 }
 

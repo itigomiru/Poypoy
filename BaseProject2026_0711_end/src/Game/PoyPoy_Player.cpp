@@ -59,7 +59,7 @@ void Player::ApplySpec(const CharacterSpec& spec, PsychoType psycho)
     SetBodyColor(float3(spec.color.x, spec.color.y, spec.color.z));
 
     if(auto component = GetComponent<ComponentPsycho>())
-        component->SetType(psycho)->SetMaxEnergy(spec.PsychoMax())->SetRecover(spec.PsychoRecover());
+        component->SetType(psycho)->SetRecover(spec.PsychoRecover());
 }
 
 //! @brief アニメーション一覧の取得

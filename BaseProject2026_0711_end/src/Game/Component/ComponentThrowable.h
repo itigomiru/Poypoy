@@ -15,6 +15,7 @@ public:
     void Init() override;
 
     void Update() override;
+    void Exit() override;
 
     void GUI() override;
 
@@ -112,6 +113,12 @@ public:
     //! @return 加算ダメージ
     float GetBonusDamage() const { return bonus_damage_; }
 
+    //! @brief ダメージに掛ける倍率の設定(ジャストで投げたとき用。直撃と爆風の両方に効き、投げ直すと1に戻る)
+    //! @param rate 倍率
+    void SetDamageRate(float rate) { damage_rate_ = rate; }
+    //! @brief ダメージに掛ける倍率の取得
+    float GetDamageRate() const { return damage_rate_; }
+
     //! @brief 投げた者の設定(爆風で投げ主を攻撃しないための識別用)
     //! @param thrower 投げた者
     void SetThrower(const std::weak_ptr<Object>& thrower) { thrower_ = thrower; }
@@ -147,6 +154,7 @@ private:
     bool   was_grounded_ = false;             //!< 直前の更新時点で接地していたか
     bool   keep_armed_   = false;             //!< 着弾しても攻撃判定を残すか
     float  bonus_damage_ = 0.0f;              //!< 直撃ダメージへの加算量
+    float  damage_rate_  = 1.0f;              //!< ダメージに掛ける倍率
 
     bool armed_          = false;    //!< 攻撃判定が有効か(投げてから当たって消えるまで)
     bool disarm_pending_ = false;    //!< 今フレームの当たりで攻撃判定を消す予定か
@@ -170,6 +178,17 @@ private:
     //! @brief 跳ね返りで変わる向きを、残りの時間に合わせて少し進める
     //! @param dt 経過時間(秒)
     void UpdateTurn(float dt);
+
+    //! @brief 投げられて飛んでいる間、通ったあとに光の筋を残す
+    void UpdateTrail();
+
+    //! @brief 形の真ん中の位置の取得(カプセルは原点が端にある)
+    float3 GetCenter() const;
+
+    //! @brief 形の太さの半径の取得
+    float GetSize() const;
+
+    int trail_ = -1;    //!< 光の筋のエフェクトの番号(-1なら出していない)
 
     //! @brief 設定した値をオーナーのコリジョンに適用します
     void ApplySettings();

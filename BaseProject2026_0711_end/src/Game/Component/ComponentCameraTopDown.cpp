@@ -46,8 +46,8 @@ void ComponentCameraTopDown::Update()
 
     // 見下ろし角度(水平からの角度) lookAtLHの世界上方向と平行になる真真下(90度)は手前へ寄って回避する
     float p = pitch_;
-    if(p < 20.0f)
-        p = 20.0f;
+    if(p < 8.0f)
+        p = 8.0f;
     if(p > 88.0f)
         p = 88.0f;
     float pr = p * DegToRad;

@@ -3,6 +3,7 @@
 //! @brief	PoyPoy_GameOver
 //---------------------------------------------------------------------------
 #include "PoyPoy_GameOver.h"
+#include "PoyPoy_KeyBinds.h"
 #include "InGame.h"
 #include "GameManager.h"
 
@@ -119,7 +120,7 @@ void PoyPoy_GameOver::LateDraw()
     DrawStandings();
 
     if(GetSceneTime() >= SKIP_WAIT_TIME)
-        UIDraw::TextCenter(static_cast<float>(x_), 660.0f, 30.0f, white, "Press SPACE / PAD A");
+        UIDraw::TextCenter(static_cast<float>(x_), 660.0f, 30.0f, white, "Press " + KeyBinds::GetDecideHelp());
 }
 
 void PoyPoy_GameOver::GUI()

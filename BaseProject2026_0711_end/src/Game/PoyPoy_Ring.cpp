@@ -5,6 +5,9 @@
 
 #include "PoyPoy_Params.h"
 #include "PoyPoy_Ring.h"
+#include "InGame.h"
+#include "PoyPoy_Sound.h"
+#include "PoyPoy_UIDraw.h"
 #include "PoyPoy_Character.h"
 #include "PoyPoy_Throwable.h"
 #include "Component/ComponentKnockback.h"
@@ -27,6 +30,17 @@ const PoyPoy::Param ITEM_GAP("Ring", "ItemGap", 0.5f);    //!< 投げ物どう�
 constexpr float ITEM_STACK_GAP  = 2.0f;     //!< 上下にこれより離れていれば、重なっていないとみなす余裕
 const PoyPoy::Param ITEM_PUSH_SPEED("Ring", "ItemPushSpeed", 30.0f);    //!< 重なった投げ物を離す速さ(1秒あたりの距離。一瞬で飛ばないようにする)
 
+const PoyPoy::Param SHRINK_START("Ring", "ShrinkStart", 30.0f);    //!< 残り時間がこれより短くなったら、壁が狭まり始める(秒。0で狭まらない)
+const PoyPoy::Param SHRINK_TIME("Ring", "ShrinkTime", 25.0f, 1.0f);    //!< 狭まりきるまでの時間(秒)
+const PoyPoy::Param SHRINK_RADIUS("Ring", "ShrinkRadius", 100.0f, 60.0f, PoyPoy::Ring::RADIUS);    //!< 狭まりきったときの半径
+constexpr float SHRINK_SPEED = 40.0f;     //!< 壁が動く速さの上限(1秒あたりの距離。急に動いて、壁の外に取り残される人が出ないように)
+constexpr float SHRINK_BLINK = 6.0f;      //!< 狭まっている間に、壁の色が変わる速さ(ラジアン/秒)
+constexpr float NOTICE_TIME  = 2.5f;      //!< 狭まり始めたことを知らせる文字を出す時間(秒)
+constexpr float NOTICE_X     = 640.0f;    //!< 知らせる文字の中央
+constexpr float NOTICE_Y     = 130.0f;    //!< 知らせる文字の上端
+constexpr float NOTICE_SIZE  = 56.0f;     //!< 知らせる文字の大きさ
+constexpr float NOTICE_SHADOW = 3.0f;     //!< 知らせる文字の影のずれ
+
 constexpr float OUT_MARGIN   = 20.0f;     //!< 壁を突き抜けたとみなす、壁からはみ出た距離
 constexpr float OUT_SPEED    = 150.0f;    //!< 処理落ちで一度に進んだぶんを脱落にしないための余裕(1秒あたりの距離)
 constexpr float FALL_LIMIT_Y = -50.0f;    //!< これより下に落ちたら場外とみなす高さ
@@ -41,6 +55,7 @@ constexpr int SLIDE_STEPS = 32;    //!< 壁に沿って滑る道筋を求める�
 constexpr int LINE_COUNT  = 64;    //!< エフェクト無効時に線で描く円の分割数
 
 const DirectX::XMFLOAT3 WALL_COLOR = {0.25f, 0.70f, 1.0f};    //!< 普段の色(水色)
+const DirectX::XMFLOAT3 SHRINK_COLOR = {1.0f, 0.20f, 0.12f};    //!< 狭まっている間の色(赤)
 const DirectX::XMFLOAT3 NEAR_COLOR = {1.0f, 0.82f, 0.12f};    //!< キャラクターが近づいた所の色(黄色)
 
 //! @brief 高さを除いた位置(ステージ中央からの水平の位置)
@@ -134,6 +149,7 @@ bool Ring::Init()
     Super::Init();
 
     SetName("Ring");
+    radius_ = RADIUS;
 
     return true;
 }
@@ -143,6 +159,7 @@ void Ring::PostPhysics()
 {
     Super::PostPhysics();
 
+    UpdateRadius();
     UpdateCharacters();
     SeparateThrowables(GetDeltaTime());
     UpdateThrowables();
@@ -153,7 +170,7 @@ void Ring::UpdateCharacters()
 {
     near_points_.clear();
 
-    const float limit = RADIUS - BODY_RADIUS;
+    const float limit = radius_ - BODY_RADIUS;
     for(auto& character : Scene::Object::GetArray<Character>()) {
         // 持たれている間の位置は、持っている側が決める
         auto knock = character->GetComponent<ComponentKnockback>();
@@ -189,7 +206,7 @@ void Ring::UpdateCharacters()
             continue;
 
         const float3 center = GetCenter(character.get());
-        if((float)length(Flat(center)) > RADIUS - NEAR_RADIUS)
+        if((float)length(Flat(center)) > radius_ - NEAR_RADIUS)
             near_points_.push_back(center);
     }
 }
@@ -240,7 +257,7 @@ void Ring::UpdateThrowables()
             continue;
 
         const float3 out  = center / distance;
-        const float  over = distance + GetExtent(item.get(), out) - RADIUS;
+        const float  over = distance + GetExtent(item.get(), out) - radius_;
         if(over <= 0.0f)
             continue;
 
@@ -269,7 +286,7 @@ float3 Ring::PredictBounce(Object* item, const float3& from, const float3& to, b
     if((float)length(move) <= 0.0f)
         return to;
 
-    const float  limit = RADIUS - GetExtent(item, normalize(move));
+    const float  limit = radius_ - GetExtent(item, normalize(move));
     const float3 start = Clamp(Flat(from), limit);
     if((float)length(start + move) <= limit)
         return to;
@@ -291,11 +308,41 @@ float3 Ring::PredictBounce(Object* item, const float3& from, const float3& to, b
 //! @brief キャラクターをまっすぐ投げたとき、壁に沿って滑って着く場所を求める
 float3 Ring::PredictSlide(const float3& from, const float3& to)
 {
-    const float  limit = RADIUS - BODY_RADIUS;
+    const float  limit = radius_ - BODY_RADIUS;
     const float3 step  = (Flat(to) - Flat(from)) / static_cast<float>(SLIDE_STEPS);
     float3       pos   = Flat(from);
     for(int i = 0; i < SLIDE_STEPS; ++i) pos = Clamp(pos + step, limit);
     return float3(pos.x, from.y, pos.z);
+}
+
+//! @brief 試合の残り時間に合わせて壁を狭める
+void Ring::UpdateRadius()
+{
+    auto* ingame = Scene::GetCurrentScene<InGame>();
+    if(!ingame || Scene::IsPause())
+        return;
+
+    const float passed = SHRINK_START - ingame->GetGameManager().GetRemainingTime();
+    if(passed <= 0.0f)
+        return;
+    if(shrink_time_ <= 0.0f)
+        Sound::Play(Sound::SE::Go);
+    shrink_time_ += GetDeltaTime();
+
+    const float target = RADIUS + (SHRINK_RADIUS - RADIUS) * (std::min)(passed / SHRINK_TIME, 1.0f);
+    radius_            = (std::max)(target, radius_ - SHRINK_SPEED * GetDeltaTime());
+}
+
+//! @brief 狭まり始めたことを知らせる文字を描く
+void Ring::LateDraw()
+{
+    Super::LateDraw();
+
+    if(shrink_time_ <= 0.0f || shrink_time_ > NOTICE_TIME)
+        return;
+    const std::string text = "WALL CLOSING!";
+    UIDraw::TextCenter(NOTICE_X + NOTICE_SHADOW, NOTICE_Y + NOTICE_SHADOW, NOTICE_SIZE, GetColor(0, 0, 0), text);
+    UIDraw::TextCenter(NOTICE_X, NOTICE_Y, NOTICE_SIZE, GetColor(255, 80, 60), text);
 }
 
 //! @brief 描画
@@ -316,7 +363,7 @@ void Ring::DrawWall()
     if(!NativeEffects::Enabled()) {
         auto point = [](int i, float y) {
             const float angle = i * 360.0f / LINE_COUNT * DegToRad;
-            return VGet(cosf(angle) * RADIUS, y, sinf(angle) * RADIUS);
+            return VGet(cosf(angle) * radius_, y, sinf(angle) * radius_);
         };
         for(int i = 0; i < LINE_COUNT; ++i) {
             for(float y : {1.0f, WALL_HEIGHT.Get()}) DrawLine3D(point(i, y), point(i + 1, y), GetColor(64, 180, 255));
@@ -325,7 +372,7 @@ void Ring::DrawWall()
     }
 
     WallLook look;
-    look.radius     = RADIUS;
+    look.radius     = radius_;
     look.height     = WALL_HEIGHT;
     look.time       = time_;
     look.opacity    = WALL_OPACITY;
@@ -333,6 +380,11 @@ void Ring::DrawWall()
     look.sparkSize  = SPARK_SIZE;
     look.sparkSpeed = SPARK_SPEED;
     look.color      = WALL_COLOR;
+    if(shrink_time_ > 0.0f && radius_ > SHRINK_RADIUS) {
+        // 狭まっている間は赤く点滅させて、動いていることを知らせる
+        const float rate = 0.5f - 0.5f * cosf(shrink_time_ * SHRINK_BLINK);
+        look.color       = DirectX::XMFLOAT3(std::lerp(WALL_COLOR.x, SHRINK_COLOR.x, rate), std::lerp(WALL_COLOR.y, SHRINK_COLOR.y, rate), std::lerp(WALL_COLOR.z, SHRINK_COLOR.z, rate));
+    }
     look.spotColor  = NEAR_COLOR;
     look.spotBoost  = NEAR_BOOST;
     look.spotRadius = NEAR_RADIUS;

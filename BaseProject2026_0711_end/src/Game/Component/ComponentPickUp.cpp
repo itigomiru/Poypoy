@@ -22,6 +22,7 @@ namespace {
 constexpr float BASE_POWER = 10.0f;    //!< 溜めていられる時間・持ち上げ時間の基準になるパワー
 
 constexpr float HOLD_HEIGHT       = 30.0f;    //!< 頭上に持つ高さ
+constexpr float HOLD_ROOM         = 6.0f;     //!< 頭上に持つ高さを変えずに持てる、物の中心から下側までの大きさ
 constexpr float LIFT_START_HEIGHT = 8.0f;     //!< 持ち上げ始めの高さ
 constexpr float LIFT_FRONT        = 14.0f;    //!< 持ち上げ始めの前方距離
 const PoyPoy::Param LIFT_TIME_RATE("PickUp", "LiftTimeRate", 0.01f);    //!< 重さ1あたりの持ち上げ時間(秒。基準パワー時)
@@ -37,6 +38,14 @@ const PoyPoy::Param CHARGE_TIME("PickUp", "ChargeTime", 1.0f, 0.05f);    //!< �
 const PoyPoy::Param CHARGE_KEEP("PickUp", "ChargeKeep", 1.0f);    //!< 溜めきってから自動で投げるまでの猶予(秒)
 const PoyPoy::Param CHARGE_RATE_MIN("PickUp", "ChargeRateMin", 0.4f, 0.01f);    //!< すぐ離したときの初速度の倍率
 const PoyPoy::Param CHARGE_RATE_MAX("PickUp", "ChargeRateMax", 2.0f, 0.01f);    //!< 溜めきったときの初速度の倍率
+
+const PoyPoy::Param JUST_TIME("PickUp", "JustTime", 0.16f);    //!< ジャスト溜めになる時間の幅(秒。溜めきった瞬間が真ん中)
+const PoyPoy::Param JUST_DAMAGE_RATE("PickUp", "JustDamageRate", 1.2f);    //!< ジャスト溜めのダメージの倍率
+const float3    JUST_COLOR       = {1.0f, 0.85f, 0.2f};    //!< ジャスト溜めの間の魔法陣の色
+constexpr float JUST_RING_SCALE  = 2.4f;    //!< 溜め始めの、縮んでくる輪の大きさ(魔法陣に重なった瞬間がジャスト)
+constexpr float JUST_RING_ALPHA  = 0.55f;   //!< 縮んでくる輪の、一番濃いときの濃さ
+constexpr float JUST_NOTICE_TIME = 0.7f;    //!< 文字を出す時間(秒)
+constexpr float JUST_STAR_SCALE  = 9.0f;    //!< 投げた所から飛び散る星の広がり
 
 const PoyPoy::Param PSYCHO_AIM_TIME("PickUp", "PsychoAimTime", 3.0f, 0.1f);    //!< 必殺技の向きを決められる時間(秒。過ぎたら自動で放つ)
 constexpr float PSYCHO_AIM_LENGTH = 80.0f;    //!< まっすぐ飛ぶ必殺技を狙うときに、道筋を見せる長さ
@@ -105,6 +114,13 @@ float ThrowableBottom(Object* owner)
     if(auto box = owner->GetComponent<ComponentCollisionBox>())
         return box->GetSize().z * owner->GetScaleAxisXYZ().z;    // 持っている間はZ軸が上下を向く
     return 0.0f;
+}
+
+//! @brief 頭上に持つ高さの取得(大きい物は、下側が頭にめり込まないよう高くする)
+//! @param owner 投げ物(相手キャラクターを持っているときは nullptr)
+float GetHoldHeight(Object* owner)
+{
+    return HOLD_HEIGHT + (owner ? (std::max)(ThrowableBottom(owner) - HOLD_ROOM, 0.0f) : 0.0f);
 }
 
 //! @brief 投げ物の胴体までの距離(カプセルは原点が端にあるので、両端の丸みを除いた軸の上で一番近い点までを測る)
@@ -198,6 +214,16 @@ float ComponentPickUp::GetChargeRate() const
     return std::clamp(charge_time_ / CHARGE_TIME, 0.0f, 1.0f);
 }
 
+bool ComponentPickUp::IsJustTiming() const
+{
+    return state_ == PickUpState::Charging && fabsf(charge_time_ - CHARGE_TIME) <= JUST_TIME * 0.5f;
+}
+
+float ComponentPickUp::GetJustNotice() const
+{
+    return just_left_ / JUST_NOTICE_TIME;
+}
+
 float ComponentPickUp::GetChargeSpeedRate() const
 {
     return CHARGE_RATE_MIN + (CHARGE_RATE_MAX - CHARGE_RATE_MIN) * GetChargeRate();
@@ -215,27 +241,29 @@ bool ComponentPickUp::GetAimPoint(float3* point, float rate) const
     if((state_ != PickUpState::Charging && state_ != PickUpState::PsychoAim) || (!throwable && !GetHeldCharacter()))
         return false;
 
+    const float hold = GetHoldHeight(throwable ? throwable->GetOwner() : nullptr);
+
     // まっすぐ飛ぶ必殺技は落下地点が無いので、飛んでいく方向を決まった長さで見せる(壁では同じ速さで跳ね返る)
     if(throwable && !IsAimLanding()) {
         const float3 from = GetOwner()->GetWorldMatrix().translate();
         const float3 to   = from + GetForward() * (RELEASE_FRONT + PSYCHO_AIM_LENGTH * rate);
         const float  drop = (std::min)(rate * PSYCHO_AIM_DROP, 1.0f);
         *point = PoyPoy::Ring::PredictBounce(throwable->GetOwner(), from, to, true) +
-                 float3(0.0f, HOLD_HEIGHT + (PSYCHO_AIM_HEIGHT - HOLD_HEIGHT) * drop, 0.0f);
+                 float3(0.0f, hold + (PSYCHO_AIM_HEIGHT - hold) * drop, 0.0f);
         return true;
     }
 
     // 水平に投げるので、離す高さから下面が地面に着くまでの時間ぶん進んだ所に落ちる
-    float time  = ComponentKnockback::GetFallTime(HOLD_HEIGHT);
+    float time  = ComponentKnockback::GetFallTime(hold);
     float speed = GRAB_SPEED;
     if(throwable) {
-        const float drop    = (std::max)(HOLD_HEIGHT - ThrowableBottom(throwable->GetOwner()), 0.0f);
+        const float drop    = (std::max)(hold - ThrowableBottom(throwable->GetOwner()), 0.0f);
         const float gravity = throwable->GetGravityAccel();
         time                = gravity > 0.0f ? sqrtf(2.0f * drop / gravity) : 0.0f;
         speed               = throwable->GetThrowSpeed();
     }
     const float range   = RELEASE_FRONT + speed * (state_ == PickUpState::Charging ? GetChargeSpeedRate() : 1.0f) * time * rate;
-    const float height  = HOLD_HEIGHT * (1.0f - rate * rate);    // 落ちる距離は時間の2乗に比例する
+    const float height  = hold * (1.0f - rate * rate);    // 落ちる距離は時間の2乗に比例する
     const float3 start  = GetOwner()->GetWorldMatrix().translate();
     const float3 end    = start + GetForward() * range;
 
@@ -377,7 +405,7 @@ void ComponentPickUp::UpdateMagic(bool carrying)
         return;
     // 必殺技を構えている間は、出る技が分かるように技の色にする
     auto         psycho = state_ == PickUpState::PsychoAim ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
-    const float3 base   = psycho ? ComponentPsycho::GetTypeColor(psycho->GetType()) : highlight_color_;
+    const float3 base   = psycho ? ComponentPsycho::GetTypeColor(psycho->GetType()) : IsJustTiming() ? JUST_COLOR : highlight_color_;
     const float3 color  = base + (float3(1.0f, 1.0f, 1.0f) - base) * CIRCLE_WHITE;
     CircleLook   circle;
     circle.center  = pos;
@@ -388,6 +416,16 @@ void ComponentPickUp::UpdateMagic(bool carrying)
     circle.normal  = normal;
     circle.side    = DirectX::XMFLOAT3(circle_side_.x, circle_side_.y, circle_side_.z);
     NativeEffects::DrawCircle(circle);
+
+    // 外から輪が縮んできて、魔法陣に重なった瞬間に離すとジャスト溜めになる
+    if(state_ == PickUpState::Charging && charge_time_ < CHARGE_TIME) {
+        const float rate = GetChargeRate();
+        circle.radius   *= JUST_RING_SCALE + (1.0f - JUST_RING_SCALE) * rate;
+        circle.opacity   = JUST_RING_ALPHA * rate;
+        circle.color     = DirectX::XMFLOAT3(JUST_COLOR.x, JUST_COLOR.y, JUST_COLOR.z);
+        circle.angle     = 0.0f;
+        NativeEffects::DrawCircle(circle);
+    }
 }
 
 void ComponentPickUp::ExecutePickUp()
@@ -398,10 +436,10 @@ void ComponentPickUp::ExecutePickUp()
     state_     = PickUpState::Holding;
 }
 
-void ComponentPickUp::ExecuteThrow(ThrowKind kind, float speed_rate)
+void ComponentPickUp::ExecuteThrow(ThrowKind kind, float speed_rate, float damage_rate)
 {
     if(GetHeldCharacter()) {
-        ThrowCharacter(kind, speed_rate);
+        ThrowCharacter(kind, speed_rate, damage_rate);
         return;
     }
 
@@ -417,7 +455,7 @@ void ComponentPickUp::ExecuteThrow(ThrowKind kind, float speed_rate)
 
     // 離脱直後に自分のカプセル顶部へめり込まないよう、投げる方向へずらして解き放つ
     const bool  slam   = kind == ThrowKind::Slam;
-    const float height = slam ? SLAM_HEIGHT : HOLD_HEIGHT;
+    const float height = slam ? SLAM_HEIGHT : GetHoldHeight(throwable_owner);
     const float front  = slam ? SLAM_FRONT : RELEASE_FRONT;
     float3      side   = cross(float3(0.0f, 1.0f, 0.0f), dir);
     throwable_owner->SetTranslate(GetOwner()->GetWorldMatrix().translate() + float3(0.0f, height, 0.0f) + dir * front -
@@ -426,6 +464,7 @@ void ComponentPickUp::ExecuteThrow(ThrowKind kind, float speed_rate)
     // 誰が投げたか覚えておく(着弾効果で投げ主を攻撃しない・得点を投げ主に付けるための識別用)
     throwable->SetThrower(GetOwnerPtr());
     throwable->Throw(dir, speed_rate);
+    throwable->SetDamageRate(damage_rate);
 
     if(slam) {
         throwable->SetVelocity(dir * SLAM_FORWARD.Get() + float3(0.0f, -SLAM_DOWN, 0.0f));
@@ -439,11 +478,14 @@ void ComponentPickUp::FirePsycho()
 {
     auto throwable = GetHeld();
     auto psycho    = GetOwner()->GetComponent<ComponentPsycho>();
-    if(!throwable || !psycho || !psycho->Consume()) {
+    if(!throwable || !psycho || !psycho->CanUse()) {
         state_ = PickUpState::Holding;
         return;
     }
+    // 投げたぶんの回復のあとに消費して、必殺技で投げたときはエネルギーが溜まらないようにする
+    // (放てるのは満タンのときだけなので、回復しても増えない)
     ExecuteThrow();
+    psycho->Consume();
     psycho->Launch(throwable);
     PoyPoy::Sound::Play(PoyPoy::Sound::SE::Psycho);
 }
@@ -488,7 +530,7 @@ bool ComponentPickUp::TakeCharacter()
     return true;
 }
 
-void ComponentPickUp::ThrowCharacter(ThrowKind kind, float speed_rate)
+void ComponentPickUp::ThrowCharacter(ThrowKind kind, float speed_rate, float damage_rate)
 {
     auto character = GetHeldCharacter();
     if(!character)
@@ -499,7 +541,7 @@ void ComponentPickUp::ThrowCharacter(ThrowKind kind, float speed_rate)
 
     const float3 pos      = GetOwner()->GetWorldMatrix().translate() + dir * (slam ? SLAM_FRONT : RELEASE_FRONT);
     const float3 velocity = slam ? dir * SLAM_FORWARD.Get() + float3(0.0f, -SLAM_DOWN, 0.0f) : dir * (GRAB_SPEED * speed_rate);
-    character->ThrowHeld(pos, slam ? SLAM_HEIGHT : HOLD_HEIGHT, velocity);
+    character->ThrowHeld(pos, slam ? SLAM_HEIGHT : HOLD_HEIGHT, velocity, damage_rate);
     FinishThrow();
 }
 
@@ -508,6 +550,7 @@ void ComponentPickUp::Update()
     __super::Update();
 
     const float dt = GetDeltaTime();
+    just_left_     = (std::max)(just_left_ - dt, 0.0f);
 
     // 吹き飛ばされたら持っている物を落とす
     auto       knock    = GetOwner()->GetComponent<ComponentKnockback>();
@@ -567,8 +610,18 @@ void ComponentPickUp::Update()
             hold_time_ = (std::max)(hold_time_ - dt, 0.0f);
 
         // キーを離すか、溜めきって猶予が過ぎるか、溜めていられる時間の上限が来たら、溜めたぶんの強さで投げる
-        if(!Input::IsKey(key_action_) || charge_time_ >= CHARGE_TIME + CHARGE_KEEP || hold_time_ == 0.0f)
+        const bool released = !Input::IsKey(key_action_);
+        if(released && IsJustTiming()) {
+            // 溜めきった瞬間に離せたら、威力を上げて、うまくいったことを星と文字と音で知らせる
+            static const int stars = NativeEffects::LoadPreset("hitstars");
+            NativeEffects::Play(stars, DirectX::XMFLOAT3(circle_pos_.x, circle_pos_.y, circle_pos_.z), JUST_STAR_SCALE);
+            PoyPoy::Sound::Play(PoyPoy::Sound::SE::Just);
+            just_left_ = JUST_NOTICE_TIME;
+            ExecuteThrow(ThrowKind::Normal, GetChargeSpeedRate(), JUST_DAMAGE_RATE);
+        }
+        else if(released || charge_time_ >= CHARGE_TIME + CHARGE_KEEP || hold_time_ == 0.0f) {
             ExecuteThrow(ThrowKind::Normal, GetChargeSpeedRate());
+        }
         break;
     }
     case PickUpState::PsychoAim: {
@@ -620,7 +673,7 @@ void ComponentPickUp::LateUpdate()
     const float rise  = sinf(angle);
     const float front = rate < 1.0f ? cosf(angle) : 0.0f;
     float3 offset     = forward * (LIFT_FRONT * front);
-    offset.y          = LIFT_START_HEIGHT + (HOLD_HEIGHT - LIFT_START_HEIGHT) * rise;
+    offset.y          = LIFT_START_HEIGHT + (GetHoldHeight(throwable ? throwable->GetOwner() : nullptr) - LIFT_START_HEIGHT) * rise;
 
     // 魔法陣は手と物の間で物のほうを向く。出だしは地面に垂直に立ち、物が頭上へ来ると水平になる
     circle_normal_ = forward * front + float3(0.0f, rise, 0.0f);

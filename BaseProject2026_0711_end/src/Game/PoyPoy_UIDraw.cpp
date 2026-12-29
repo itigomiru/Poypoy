@@ -23,6 +23,11 @@ constexpr float DISPLAY_GAMMA = 2.2f;      //!< リニアの色を画面の色�
 constexpr float BOLD_LINE    = 5.0f;       //!< 太い矢印の線の太さ
 constexpr float BOLD_HEAD    = 24.0f;      //!< 太い矢印の矢じりの長さ
 constexpr int   BOLD_ALPHA   = 190;        //!< 太い矢印の濃さ(0～255)
+constexpr float HEART_RADIUS = 0.26f;      //!< ハートの上の丸の半径(幅を1としたときの長さ。下も同じ)
+constexpr float HEART_TOP    = 0.28f;      //!< ハートの上の丸の中心の高さ
+constexpr float HEART_TIP    = 0.95f;      //!< ハートの下の先の高さ
+constexpr float HEART_SIDE_X = 0.064f;     //!< 丸から先へ向かう直線の始まりの、左右の端からの長さ
+constexpr float HEART_SIDE_Y = 0.451f;     //!< 丸から先へ向かう直線の始まりの高さ
 constexpr float LARGE_TEXT   = 200.0f;     //!< これより大きい文字はタイトル用フォントを使う
 
 float ScaleX()
@@ -129,6 +134,36 @@ void Bar(float x, float y, float w, float h, float rate, u32 color, u32 back_col
     rate = std::clamp(rate, 0.0f, 1.0f);
     if(rate > 0.0f)
         Box(x, y, w * rate, h, color);
+}
+
+void Heart(float x, float y, float size, u32 color, float rate)
+{
+    rate = std::clamp(rate, 0.0f, 1.0f);
+    if(rate <= 0.0f)
+        return;
+
+    // 丸2つと、その下の五角形を重ねる(左右どちらの描き方でも同じ形)
+    const ImVec2 circles[] = {{x + size * HEART_RADIUS, y + size * HEART_TOP}, {x + size * (1.0f - HEART_RADIUS), y + size * HEART_TOP}};
+    const ImVec2 body[]    = {circles[0], circles[1], {x + size * (1.0f - HEART_SIDE_X), y + size * HEART_SIDE_Y}, {x + size * 0.5f, y + size * HEART_TIP}, {x + size * HEART_SIDE_X, y + size * HEART_SIDE_Y}};
+    const float  radius    = size * HEART_RADIUS;
+    if(GetUIBackend() == UIBackend::IMGUI) {
+        auto*       dl = ImGui::GetBackgroundDrawList();
+        const ImU32 c  = ToImColor(color);
+        ImVec2      points[std::size(body)];
+        for(size_t i = 0; i < std::size(body); ++i) points[i] = ToImPos(body[i].x, body[i].y);
+        dl->PushClipRect(ToImPos(x, y), ToImPos(x + size * rate, y + size), true);
+        for(const auto& circle : circles) dl->AddCircleFilled(ToImPos(circle.x, circle.y), radius * ScaleX(), c);
+        dl->AddConvexPolyFilled(points, static_cast<int>(std::size(points)), c);
+        dl->PopClipRect();
+        return;
+    }
+
+    SetDrawArea(static_cast<int>(x * ScaleX()), static_cast<int>(y * ScaleY()), static_cast<int>((x + size * rate) * ScaleX()), static_cast<int>((y + size) * ScaleY()));
+    for(const auto& circle : circles) DrawCircleAA(circle.x * ScaleX(), circle.y * ScaleY(), radius * ScaleX(), MARK_DIVIDE, color, TRUE);
+    for(size_t i = 1; i + 1 < std::size(body); ++i) {
+        DrawTriangleAA(body[0].x * ScaleX(), body[0].y * ScaleY(), body[i].x * ScaleX(), body[i].y * ScaleY(), body[i + 1].x * ScaleX(), body[i + 1].y * ScaleY(), color, TRUE);
+    }
+    SetDrawAreaFull();
 }
 
 void GroundMark(const float3& center, float radius, u32 color)

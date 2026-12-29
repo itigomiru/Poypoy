@@ -109,7 +109,8 @@ public:
     //! @param pos    手を離す足元の位置
     //! @param height 手を離す高さ(体の中心)
     //! @param velocity 初速度
-    void ThrowHeld(const float3& pos, float height, const float3& velocity);
+    //! @param damage_rate 体が当たったときのダメージに掛ける倍率
+    void ThrowHeld(const float3& pos, float height, const float3& velocity, float damage_rate = 1.0f);
 
     //! @brief 持たれている状態から抜け出して降りる(ダメージなし。降りたあとは無敵。起き上がらないダウン体はその場に落ちる)
     void EscapeHeld();
@@ -219,6 +220,7 @@ private:
     ObjectWeakPtr holder_{};                               //!< 自分を持っている(投げた)相手
     bool   thrown_                = false;                 //!< 持ち上げて投げられたか
     bool   thrown_hit_            = false;                 //!< 投げられて飛んでいる間に、もうほかのキャラクターに当たったか
+    float thrown_rate_ = 1.0f;    //!< 投げられた体が当たったときのダメージに掛ける倍率
     bool   knocked_out_           = false;                 //!< HPが0になって、もう起き上がらないか
     float  held_time_             = 0.0f;                  //!< 持たれている時間(秒)
     float  struggle_              = 0.0f;                  //!< 移動ボタンの連打で縮めた時間(秒)

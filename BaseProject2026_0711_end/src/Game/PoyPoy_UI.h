@@ -18,6 +18,7 @@ struct PlayerUI
 {
     bool retire_    = false;    //!< リタイア状態
     u32  color_     = 0;        //!< 顔アイコンの色(服の色)
+    float shown_hp_ = 0.0f;     //!< 減っていく途中の体力(今の体力との差を、減ったぶんとして明るく見せる)
     int  faceGraph_ = -1;       //!< 顔画像グラフハンドル（-1 = 未設定）
 };
 
@@ -76,6 +77,11 @@ private:
     //! @brief 必殺技エネルギーと得点の表示(どちらの描画経路でも共通)
     //! @param [in]    index       プレイヤー番号(0～)
     void drawPanelExtra(int index);
+
+    //! @brief 体力をハートで描く(減ったぶんは、明るく光ってから消えていく)
+    //! @param [in]    index       プレイヤー番号(0～)
+    //! @param [in]    x,y,width   描く場所の左上と幅(1280x720基準)
+    void drawHearts(int index, float x, float y, float width);
 
     //! @brief キャラクターの頭上に 1P～4P の目印を表示する
     void drawPlayerMarks();

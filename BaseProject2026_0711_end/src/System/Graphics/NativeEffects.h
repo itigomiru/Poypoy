@@ -9,6 +9,7 @@
 // RefreshDxLibDirect3DSetting) exactly like NativeModelRegistry / DebugDraw3D.
 
 #include "NativeCircle.h"
+#include "NativeSky.h"
 #include "NativeSphere.h"
 #include "NativeWall.h"
 
@@ -57,5 +58,11 @@ void DrawWall(const WallLook& look);
 //! Start a translucent dome that swells from the center to `radius` and fades,
 //! with a bright ring where it meets the ground (shows a blast range).
 void PlayDome(const DirectX::XMFLOAT3& center, float radius, float ground_y);
+
+//! Start a thin bubble that snaps out from the center to `radius` and vanishes (shows a hard hit).
+void PlayShock(const DirectX::XMFLOAT3& center, float radius);
+
+//! Draw the night sky behind this frame (call every frame while visible).
+void DrawSky(const SkyLook& look);
 
 }    // namespace NativeEffects

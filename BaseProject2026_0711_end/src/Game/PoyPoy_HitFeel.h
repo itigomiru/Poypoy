@@ -23,6 +23,12 @@ void OnDamage(float damage, bool knocked_out);
 //! @param damage 爆風のダメージ
 void OnBlast(float damage);
 
+//! @brief 重い物が地面に落ちたときの演出(軽く揺らす)
+void OnHeavyLand();
+
+//! @brief 試合が決まったときの演出(しばらくゆっくりになる)
+void OnFinish();
+
 //! @brief 今の画面のずれの取得
 //! @return 右と上へのずれ(1280x720の画面でのピクセル数)
 float2 GetShake();

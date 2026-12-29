@@ -220,7 +220,7 @@ void ComponentModel::Draw()
         // Invincibility blink hides all meshes (draw_meshes_ empty); skip the native draw like the MV1 path does.
         if(!draw_meshes_.empty()) {
             NativeSkinnedRegistry::SetRecolor(native_skinned_id_, recolor_, recolor_strength_);
-            NativeSkinnedRegistry::Add(native_skinned_id_, GetWorldMatrix());
+            NativeSkinnedRegistry::Add(native_skinned_id_, deformed_ ? matrix(mul(GetWorldMatrix(), draw_deform_)) : matrix(GetWorldMatrix()));
         }
         return;
     }
@@ -240,7 +240,7 @@ void ComponentModel::Draw()
         // Invincibility blink hides all meshes (draw_meshes_ empty); skip the native draw like the MV1 path does.
         if(!draw_meshes_.empty()) {
             NativeSkinnedRegistry::SetRecolor(native_skinned_id_, recolor_, recolor_strength_);
-            NativeSkinnedRegistry::Add(native_skinned_id_, GetWorldMatrix());
+            NativeSkinnedRegistry::Add(native_skinned_id_, deformed_ ? matrix(mul(GetWorldMatrix(), draw_deform_)) : matrix(GetWorldMatrix()));
         }
         return;
     }

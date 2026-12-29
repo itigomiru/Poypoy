@@ -6,6 +6,7 @@
 #include "PoyPoy_Ground.h"
 #include "PoyPoy_MatchSetup.h"
 #include "PoyPoy_Player.h"
+#include "PoyPoy_Sky.h"
 #include <System/Component/ComponentCamera.h>
 #include <System/Component/ComponentModel.h>
 
@@ -13,6 +14,7 @@ namespace PoyPoy::MenuStage {
 namespace {
 const float3    CAMERA_POSITION = {0.0f, 26.0f, -88.0f};    //!< カメラの位置
 const float3    CAMERA_TARGET   = {0.0f, 24.0f, 0.0f};      //!< カメラの向く先
+const float3    EARTH_DIRECTION = {0.57f, 0.26f, 1.0f};     //!< 地球が見える方向(画面の右上)
 constexpr float CAMERA_FOV      = 45.0f;                    //!< 画角(度)
 constexpr float CAMERA_NEAR     = 1.0f;                     //!< 映る範囲の手前
 constexpr float CAMERA_FAR      = 2000.0f;                  //!< 映る範囲の奥
@@ -29,6 +31,8 @@ void Create(bool with_characters)
         ->SetPositionAndTarget(CAMERA_POSITION, CAMERA_TARGET);
 
     Scene::Object::Create<Object>("Ground")->AddComponent<ComponentModel>(Ground::MODEL_PATH)->SetScaleAxisXYZ(Ground::MODEL_SCALE);
+
+    Scene::Object::Create<Sky>()->SetEarthDirection(EARTH_DIRECTION);
 
     if(!with_characters)
         return;

@@ -5,6 +5,7 @@
 
 #include "PoyPoy_Character.h"
 #include "PoyPoy_HitFeel.h"
+#include "Component/ComponentBodyMotion.h"
 #include "Component/ComponentKnockback.h"
 #include <System/Scene.h>
 #include <System/Component/ComponentModel.h>
@@ -16,7 +17,11 @@ bool Character::Init()
 {
     hp_ = max_hp_;
 
-    return Super::Init();
+    if(!Super::Init())
+        return false;
+
+    AddComponent<ComponentBodyMotion>();    // 溜める、投げる、倒れるときの体の反動
+    return true;
 }
 
 //! @brief 最大HP設定

@@ -151,14 +151,18 @@ void ImGuiInit(bool use_keyboard)
         // Stage4 E1: big fonts for game HUD/Title. The vendored imgui atlas is a SINGLE
         // texture (max ~4096x2048, pre multi-page); overflow silently drops glyph baking
         // and mis-renders text, so sizes/glyph-ranges are kept within budget
-        // (old fonts ~3.0M + 48px ASCII ~0.4M + 256px title set ~1.4M px < 8.4M).
+        // (old fonts ~3.0M + 48px ASCII ~0.4M + 256px title set ~2.2M px < 8.4M).
         g_font_hud = io.Fonts->AddFontFromFileTTF(font_path_meiryo.c_str(), 48.0f, nullptr, io.Fonts->GetGlyphRangesDefault());
 
         // Big title font: only the exact glyphs used by the big-screen texts
-        // ("PoyPoy", "GameOver", "3" "2" "1" "GO!", plus space). Keep this list in sync with those strings.
+        // ("PoyPoy", "GameOver", "3" "2" "1" "GO!", "K.O.!", "TIME UP!", "1P WINS!", "DRAW!", plus space). Keep this list in sync with those strings.
         static const ImWchar g_title_ranges[] = {
-            0x0020, 0x0021, 0x0031, 0x0033,
-            0x0047, 0x0047, 0x004F, 0x0050,
+            0x0020, 0x0021, 0x002E, 0x002E,
+            0x0031, 0x0034, 0x0041, 0x0041,
+            0x0044, 0x0045, 0x0047, 0x0047,
+            0x0049, 0x0049, 0x004B, 0x004B,
+            0x004D, 0x0050, 0x0052, 0x0055,
+            0x0057, 0x0057,
             0x0061, 0x0061, 0x0065, 0x0065,
             0x006D, 0x006D, 0x006F, 0x006F,
             0x0072, 0x0072, 0x0076, 0x0076,

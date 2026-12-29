@@ -36,6 +36,9 @@ public:
     //! @return マッチマネージャ
     GameManager& GetGameManager() { return game_manager_; }
 
+    //! @brief 試合が決まったか(結果画面へ移るまでの演出の間もtrue)
+    bool IsFinished() const { return finished_; }
+
     //! @brief 参加者数の取得
     size_t GetParticipantCount() const { return participants_.size(); }
 
@@ -91,6 +94,15 @@ private:
     bool                   controls_applied_ = false;    //!< キー割当てを適用したか(コンポーネント正式昇格後の最初のUpdateで適用)
 
     float countdown_ = 0.0f;    //!< 試合開始までの残り時間(秒)
+    float finish_time_ = 0.0f;    //!< 試合が決まってからの時間(秒)
+    std::string finish_text_;       //!< 勝者を知らせる文字
+    std::weak_ptr<Character> winner_;    //!< 勝者(引き分けなら空)
+    bool  time_up_     = false;    //!< 時間切れで終わったか
+    bool  celebrated_  = false;    //!< 勝者が喜び始めたか
+
+    //! @brief 試合が決まってから結果画面へ移るまでの演出を進める
+    void UpdateFinish();
+
     float go_time_   = 0.0f;    //!< 「GO!」を出しておく残り時間(秒)
 
     //! @brief 試合開始前の 3、2、1 を進める

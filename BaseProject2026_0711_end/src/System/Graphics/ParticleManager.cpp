@@ -41,7 +41,43 @@ ParticleConfig NativePresetFor(const std::string& path)
     std::string l = path;
     for(char& ch : l) { ch = (char)std::tolower((unsigned char)ch); }
 
-    if(l.find("psythunder") != std::string::npos) {
+    if(l.find("throwtrail") != std::string::npos) {
+        // pale streak behind a thrown item (unit: item radius). Runs until stopped.
+        c.speedMin = 0.0f;  c.speedMax = 0.35f;
+        c.lifetimeMin = 0.22f; c.lifetimeMax = 0.42f;
+        c.size = 0.75f;
+        c.endSize = 0.20f;
+        c.color    = DirectX::XMFLOAT3(0.55f, 0.85f, 1.60f);
+        c.colorEnd = DirectX::XMFLOAT3(0.12f, 0.25f, 0.70f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.cover      = 0.20f;
+        c.spread       = 0.35f;
+        c.gravity      = DirectX::XMFLOAT3(0.0f, 0.0f, 0.0f);
+        c.rate         = 230.0f;
+        c.initialBurst = 0;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("justtrail") != std::string::npos) {
+        // golden streak behind a perfectly timed throw (unit: item radius). Runs until stopped.
+        c.speedMin = 0.0f;  c.speedMax = 0.35f;
+        c.lifetimeMin = 0.22f; c.lifetimeMax = 0.42f;
+        c.size = 0.75f;
+        c.endSize = 0.20f;
+        c.color    = DirectX::XMFLOAT3(0.80f, 0.52f, 0.12f);
+        c.colorEnd = DirectX::XMFLOAT3(0.40f, 0.14f, 0.02f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.cover      = 0.20f;
+        c.spread       = 0.35f;
+        c.gravity      = DirectX::XMFLOAT3(0.0f, 0.0f, 0.0f);
+        c.rate         = 230.0f;
+        c.initialBurst = 0;
+        c.emitDuration = 0.0f;
+    }
+    else if(l.find("psythunder") != std::string::npos) {
         // crackling yellow sparks left behind by a fast straight shot
         // (unit: item radius, like the other psy* trails). Runs until stopped.
         c.speedMin = 0.6f;  c.speedMax = 2.6f;

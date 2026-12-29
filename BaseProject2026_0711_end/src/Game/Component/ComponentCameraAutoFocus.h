@@ -23,10 +23,16 @@ public:
 
     void GUI() override;
 
+    //! @brief 1人だけを大きく映す(試合が決まったあと、勝者に寄る)
+    //! @param target 映すキャラクター
+    void CloseUp(const std::weak_ptr<Object>& target) { close_up_ = target; }
+
 private:
     //! @brief 画面に収める点を集める
     //! @return 点の一覧(生存者がいなければ空)
     std::vector<float3> CollectPoints() const;
+
+    std::weak_ptr<Object> close_up_;    //!< 大きく映すキャラクター(空なら全員を映す)
 
     float distance_ = 0.0f;       //!< 今のカメラまでの距離
     float need_     = 0.0f;       //!< 全員を収めるのに必要な距離(GUI表示用)

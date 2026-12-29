@@ -88,6 +88,14 @@ public:
         outline_       = true;
     }
 
+    //! @brief 描くときだけ形を変える(向きや大きさの値は変えないので、動きの計算には影響しない。自前描画のアニメーションするモデルのみ対応)
+    //! @param deform ワールド行列のあとに掛ける行列
+    void SetDrawDeform(const matrix& deform)
+    {
+        draw_deform_ = deform;
+        deformed_    = true;
+    }
+
     //! @brief 指定した高さより上を描かないようにする(魔法陣などから抜け出してくる演出用)
     //! @param height 高さ(ワールド座標)
     //! @details 自前描画の静的モデルは切り口どおりに切り取る。それ以外は、原点がこの高さより上にある間は描かない
@@ -385,6 +393,8 @@ private:
     float3 outline_color_ = {0.0f, 0.0f, 0.0f};    //!< 縁取りの色
     bool   outline_       = false;                 //!< 次に描くときに縁取るか
     float  clip_above_    = 0.0f;                  //!< これより上を描かない高さ
+    matrix draw_deform_;         //!< 描くときだけ掛ける行列
+    bool   deformed_ = false;    //!< draw_deform_ を使うか
     bool   clipped_       = false;                 //!< clip_above_ を使うか
 
     // E4-B: native skinned instance id (0 = DxLib path). Native pass is default.

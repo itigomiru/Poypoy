@@ -25,6 +25,9 @@ public:
     float GetRadius() const { return radius_; }
 
 protected:
+    //! @brief 名前と性能の設定(大きい岩などの派生クラスで変える)
+    virtual void Setup();
+
     float radius_ = 4.0f;    //!< スフィアコリジョンの半径(モデルの拡縮にも使う)
 };
 }    // namespace PoyPoy

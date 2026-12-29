@@ -17,7 +17,13 @@ class Ring : public Object
 public:
     BP_OBJECT_DECL(Ring, "PoyPoy::Ring");
 
-    static constexpr float RADIUS = 200.0f;    //!< ステージ中央(原点)から壁までの半径
+    static constexpr float RADIUS = 200.0f;    //!< 試合開始時の、ステージ中央(原点)から壁までの半径
+
+    //! @brief 今の壁の半径の取得(試合の終盤に狭まる)
+    static float GetRadius() { return radius_; }
+
+    //! @brief 今の壁の半径の、試合開始時に対する割合の取得
+    static float GetRadiusRate() { return radius_ / RADIUS; }
 
     //! @brief 初期化
     //! @return 初期化終了
@@ -28,6 +34,9 @@ public:
 
     //! @brief 描画
     void Draw() override;
+
+    //! @brief 狭まり始めたことを知らせる文字を描く
+    void LateDraw() override;
 
     //! @brief 投げ物をまっすぐ投げたとき、壁で跳ね返って着く場所を求める(高さは from のまま)
     //! @param item 投げ物
@@ -42,6 +51,9 @@ public:
     static float3 PredictSlide(const float3& from, const float3& to);
 
 private:
+    //! @brief 試合の残り時間に合わせて壁を狭める
+    void UpdateRadius();
+
     //! @brief キャラクターを壁の内側に留め、外へ出てしまっていたら脱落させる
     void UpdateCharacters();
 
@@ -55,6 +67,9 @@ private:
     //! @brief 壁を描く
     void DrawWall();
 
+    static inline float radius_ = RADIUS;    //!< 今の壁の半径(落下地点の予測などからも使うので、1つだけ持つ)
+
+    float               shrink_time_ = 0.0f;    //!< 狭まり始めてからの時間(秒。0なら、まだ狭まっていない)
     float               time_ = 0.0f;    //!< 壁の模様と粒を動かす時間(秒)
     std::vector<float3> near_points_;    //!< 壁に近づいているキャラクターの体の中心(壁を反応させる球の中心)
 };

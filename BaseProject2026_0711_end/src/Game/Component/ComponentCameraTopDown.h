@@ -44,7 +44,7 @@ public:
     //! @param offset 右と上へのずれ(カメラまでの距離に対する割合)
     void SetShake(const float2& offset) { shake_ = offset; }
 
-    //! @brief 水平からの見下ろし角度の設定[度](20..88、88でほぼ真上)
+    //! @brief 水平からの見下ろし角度の設定[度](8..88、88でほぼ真上)
     ComponentCameraTopDownPtr SetPitch(float pitch);
 
     //! @brief 画面の上になる世界方向の設定[度](0=世界+Z、+方向で+Xへ回旋)

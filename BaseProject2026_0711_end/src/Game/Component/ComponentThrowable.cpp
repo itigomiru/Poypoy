@@ -1,16 +1,26 @@
 ﻿#pragma once
 #include "ComponentThrowable.h"
+#include "ComponentPsycho.h"
+#include <Game/PoyPoy_HitFeel.h>
 #include <Game/PoyPoy_Params.h>
 #include <Game/PoyPoy_Throwable.h>
 #include <System/Component/ComponentCollisionCapsule.h>
 #include <System/Component/ComponentCollisionSphere.h>
 #include <System/Component/ComponentCollisionBox.h>
+#include <System/Graphics/NativeEffects.h>
+#include <algorithm>
 #include <fstream>
 #include <cmath>
 
 namespace {
 const PoyPoy::Param BOUNCE_TURN_TIME("Ring", "BounceTurnTime", 0.15f, 0.01f);    //!< 壁で跳ね返ったとき、向きが変わりきるまでの時間(秒)
 constexpr float TURN_MIN_SPEED = 5.0f;    //!< 壁で跳ね返ったときに向きを変える、一番遅い速さ
+
+constexpr float TRAIL_MIN_SPEED = 20.0f;    //!< 光の筋を残す、一番遅い速さ
+constexpr float LAND_SPEED      = 25.0f;    //!< 投げた物が落ちたときに土煙を上げる、一番遅い落ちる速さ
+constexpr float LAND_DUST_SCALE = 1.1f;     //!< 土煙の大きさ(物の太さの半径に対する倍率)
+constexpr float LAND_DUST_RISE  = 1.0f;     //!< 土煙を出す高さ(地面から)
+constexpr float HEAVY_WEIGHT    = 60.0f;    //!< 落ちたときに画面を軽く揺らす重さ
 
 constexpr float MAX_STEP_TIME = 1.0f / 20.0f;    //!< 1回の更新で進める最大時間(秒。処理落ち時に地面をすり抜けるのを防ぐ)
 
@@ -92,6 +102,7 @@ void ComponentThrowable::Update()
         velocity_     = {0.0f, 0.0f, 0.0f};
         grounded_     = false;
         was_grounded_ = false;
+        UpdateTrail();
         return;
     }
 
@@ -129,6 +140,7 @@ void ComponentThrowable::Update()
     owner_->SetTranslate(owner_->GetWorldMatrix().translate() + velocity_ * dt);
 
     UpdateTurn(dt);
+    UpdateTrail();
 
     // 飛行中は長い軸(ローカルY軸)回りに回転する。向きは進行方向(軸と直交する動き)で決まり、逆向きへ動けば反転する
     if(spin_rate_ != 0.0f) {
@@ -233,6 +245,15 @@ void ComponentThrowable::OnContact(const ComponentCollision::HitInfo& hitInfo)
     float dt = StepTime(update_delta_time_);
 
     float vn = dot(velocity_, normal);
+
+    // 投げた物が最初に地面へ落ちたら土煙を上げる。重い物は画面も軽く揺らす
+    if(armed_ && normal.y > 0.5f && vn < -LAND_SPEED) {
+        static const int dust = NativeEffects::LoadPreset("landdust");
+        const float3     pos  = GetCenter();
+        NativeEffects::Play(dust, DirectX::XMFLOAT3(pos.x, (float)pos.y - GetSize() + LAND_DUST_RISE, pos.z), GetSize() * LAND_DUST_SCALE);
+        if(weight_ >= HEAVY_WEIGHT)
+            PoyPoy::HitFeel::OnHeavyLand();
+    }
     if(vn < 0.0f) {
         // 1フレーム分の重力が生む程度の接触速度ならバウンドではなく接地として扱う
         float contact_limit = gravity_accel_ * dt * 1.5f;
@@ -327,6 +348,7 @@ void ComponentThrowable::PickUp()
     disarm_pending_ = false;
     keep_armed_     = false;
     bonus_damage_   = 0.0f;
+    damage_rate_    = 1.0f;
 }
 
 void ComponentThrowable::Drop()
@@ -412,6 +434,56 @@ void ComponentThrowable::UpdateTurn(float dt)
     spin_axis_   = turn(spin_axis_);
     spin_base_x_ = turn(spin_base_x_);
     spin_base_z_ = turn(spin_base_z_);
+}
+
+float3 ComponentThrowable::GetCenter() const
+{
+    const float3 pos = owner_->GetWorldMatrix().translate();
+    if(auto capsule = owner_->GetComponent<ComponentCollisionCapsule>())
+        return pos + normalize(owner_->GetVectorAxisY()) * (capsule->GetHeight() * 0.5f);
+    return pos;
+}
+
+float ComponentThrowable::GetSize() const
+{
+    if(auto capsule = owner_->GetComponent<ComponentCollisionCapsule>())
+        return capsule->GetRadius();
+    if(auto sphere = owner_->GetComponent<ComponentCollisionSphere>())
+        return sphere->GetRadius();
+    if(auto box = owner_->GetComponent<ComponentCollisionBox>())
+        return box->GetSize().x;
+    return 1.0f;
+}
+
+void ComponentThrowable::UpdateTrail()
+{
+    // 必殺技には専用の光の筋がある
+    auto       shot   = owner_->GetComponent<ComponentPsychoShot>();
+    const bool flying = armed_ && !held_ && !(shot && shot->IsActive()) && (float)length(velocity_) >= TRAIL_MIN_SPEED;
+    if(!flying) {
+        NativeEffects::Stop(trail_);
+        trail_ = -1;
+        return;
+    }
+
+    const float3            center = GetCenter();
+    const DirectX::XMFLOAT3 pos(center.x, center.y, center.z);
+    if(trail_ >= 0) {
+        NativeEffects::SetPosition(trail_, pos);
+        return;
+    }
+    // ジャスト溜めで投げた物は金色にする
+    static const int normal = NativeEffects::LoadPreset("throwtrail");
+    static const int just   = NativeEffects::LoadPreset("justtrail");
+    trail_                  = NativeEffects::Play(damage_rate_ > 1.0f ? just : normal, pos, GetSize());
+}
+
+void ComponentThrowable::Exit()
+{
+    NativeEffects::Stop(trail_);
+    trail_ = -1;
+
+    __super::Exit();
 }
 
 void ComponentThrowable::ApplySettings()

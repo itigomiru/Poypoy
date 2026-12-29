@@ -3,6 +3,7 @@
 //! @brief	キャラクターセレクト
 //---------------------------------------------------------------------------
 #include "PoyPoy_CharacterSelect.h"
+#include "PoyPoy_KeyBinds.h"
 #include "PoyPoy_Params.h"
 #include "PoyPoy_Loading.h"
 #include "PoyPoy_MenuStage.h"
@@ -20,38 +21,17 @@ constexpr float PANEL_X   = 28.0f;     //!< 1Pの枠の左端
 constexpr float PANEL_Y   = 96.0f;     //!< 枠の上端
 constexpr float PANEL_GAP = 18.67f;    //!< 枠どうしの間隔
 constexpr float PADDING   = 18.0f;     //!< 枠の内側の余白
-constexpr float STAT_H    = 30.0f;     //!< 能力1行の高さ
+constexpr float STAT_H    = 38.0f;     //!< 能力1行の高さ
 constexpr float HELP_H    = 21.0f;     //!< 操作説明1行の高さ
 
-//! 操作説明の項目(HELP_KEYS と同じ並び)
-constexpr const char* HELP_NAMES[] = {"PICK/THROW", "PSYCHO", "SLAM", "CROUCH", "DODGE"};
-
-//! 機器の種類ごとの表示(キーボード1 / キーボード2 / パッド)
-struct DeviceHelp
-{
-    const char* name;                              //!< 機器の名前
-    const char* move;                              //!< 移動
-    const char* keys[std::size(HELP_NAMES)];       //!< 操作説明
+//! 操作説明の項目
+constexpr std::pair<const char*, KeyBinds::Item> HELPS[] = {
+    {"PICK/THROW", KeyBinds::Item::Action},
+    {    "PSYCHO", KeyBinds::Item::Psycho},
+    {      "SLAM",   KeyBinds::Item::Slam},
+    {    "CROUCH", KeyBinds::Item::Crouch},
+    {     "DODGE",  KeyBinds::Item::Dodge},
 };
-constexpr DeviceHelp DEVICE_HELPS[] = {
-    {"KEYBOARD 1",      "WASD", {  "SPACE",  "E", "Q", "C", "L-SHIFT"}},
-    {"KEYBOARD 2",    "ARROWS", {"R-SHIFT",  ".", ",", "/",  "R-CTRL"}},
-    {       "PAD", "STICK/DPAD", {      "A", "RB", "X", "B",      "LB"}},
-};
-
-//! @brief 機器の表示の取得
-const DeviceHelp& GetHelp(u32 device)
-{
-    return DEVICE_HELPS[(std::min)(device, MatchSetup::KEYBOARDS)];
-}
-
-//! @brief 機器の名前の取得(パッドは番号付き)
-std::string GetDeviceName(u32 device)
-{
-    if(device < MatchSetup::KEYBOARDS)
-        return GetHelp(device).name;
-    return std::format("{} {}", GetHelp(device).name, device - MatchSetup::KEYBOARDS + 1);
-}
 
 //! @brief 一覧の番号を前後へ1つ動かす(端は反対側へつながる)
 u32 Step(u32 value, int move, u32 count)
@@ -187,15 +167,14 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
             if(setup.FindSlot(i) != MatchSetup::PARTICIPANTS || (is_pad && (pad || !Input::IsPadConnected(i - MatchSetup::KEYBOARDS))))
                 continue;
             pad = pad || is_pad;
-            UIDraw::TextCenter(center, line, 26.0f, white, is_pad ? "PAD A" : GetHelp(i).keys[0]);
+            UIDraw::TextCenter(center, line, 26.0f, white, (is_pad ? "PAD " : "") + std::string(KeyBinds::GetKeyName(KeyBinds::GetKey(i, KeyBinds::Item::Action))));
             line += 32.0f;
         }
         return;
     }
 
-    const auto& help = GetHelp(entry.device);
     UIDraw::Text(x + 78.0f, y + 10.0f, 20.0f, white, "PLAYER");
-    UIDraw::Text(x + 78.0f, y + 32.0f, 18.0f, gray, GetDeviceName(entry.device));
+    UIDraw::Text(x + 78.0f, y + 32.0f, 18.0f, gray, KeyBinds::GetDeviceName(entry.device));
     if(ready)
         UIDraw::Text(x + PANEL_W - 84.0f, y + 16.0f, 26.0f, yellow, "READY");
 
@@ -206,7 +185,6 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
         {  "STAMINA",        spec.stamina},
         {    "SPEED",          spec.speed},
         {    "POWER",          spec.power},
-        {  "PSY MAX",     spec.psycho_max},
         {"PSY REGEN", spec.psycho_recover},
     };
     float row = y + 128.0f;
@@ -223,11 +201,11 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
     // 操作説明
     float line = y + 358.0f;
     UIDraw::Text(left, line, 18.0f, gray, "MOVE");
-    UIDraw::Text(x + 160.0f, line, 18.0f, white, help.move);
-    for(size_t i = 0; i < std::size(HELP_NAMES); ++i) {
+    UIDraw::Text(x + 160.0f, line, 18.0f, white, KeyBinds::GetMoveName(entry.device));
+    for(const auto& [name, item] : HELPS) {
         line += HELP_H;
-        UIDraw::Text(left, line, 18.0f, gray, HELP_NAMES[i]);
-        UIDraw::Text(x + 160.0f, line, 18.0f, white, help.keys[i]);
+        UIDraw::Text(left, line, 18.0f, gray, name);
+        UIDraw::Text(x + 160.0f, line, 18.0f, white, KeyBinds::GetKeyName(KeyBinds::GetKey(entry.device, item)));
     }
 }
 

@@ -9,14 +9,14 @@
 #include <System/Component/ComponentModel.h>
 
 namespace PoyPoy {
-//! @brief 初期化
-//! @return 初期化終了
-bool Rock::Init()
+//! @brief 名前と性能の設定
+void Rock::Setup()
 {
+    SetName("Rock");
+
     // 重くて転がらない岩石の投げ物。見た目も重たげにゆっくり飛ぶ
     // 見た目は専用モデル未入手のため自作の暫定版
     SetModelPath("data/Game/Models/Primitive/Rock.x");
-    SetModelScale(radius_);
     SetThrowSpeed(40.0f);
     SetWeight(40.0f);
     SetBounce(0.05f);
@@ -28,10 +28,16 @@ bool Rock::Init()
 
     SetMaxThrows(4);      // 頑丈なので、4回投げると砕ける
     LoadParams("Rock");    // Params.ini の値で上書きする
+}
 
+//! @brief 初期化
+//! @return 初期化終了
+bool Rock::Init()
+{
     Super::Init();
 
-    SetName("Rock");
+    Setup();
+    SetModelScale(radius_);
 
     if(!GetModelPath().empty())
         AddComponent<ComponentModel>(GetModelPath())->SetScaleAxisXYZ(GetModelScale());
