@@ -6,7 +6,7 @@
 //!         Meshes are GameRender::LoadMesh on the .fbx sibling of the .mv1.
 //!         Size/position fit is computed once at registration from the MV1
 //!         reference mesh so the native geometry lands where the DxLib mesh
-//!         does (asset calibration, RENDER_MIGRATION_PLAN E4 gate).
+//!         does (asset calibration, RENDER_NOTES.md gate).
 //!         Shading is the current GameRender Lambert+rim (planned stage 1);
 //!         MV1-internal textures are NOT reproduced yet - geometry/occlusion
 //!         agreement is the E4-A acceptance criterion.
@@ -468,7 +468,7 @@ unsigned TryRegister(const std::string& mv1_path, int mv1_handle)
     if(it != g_meshes.end())
         return it->second.handle;
 
-    // .fbx sibling of the .mv1 (RENDER_MIGRATION_PLAN E4 asset gate)
+    // .fbx sibling of the .mv1 (RENDER_NOTES.md asset gate)
     size_t dot = mv1_path.find_last_of(".\\");
     if(dot == std::string::npos || mv1_path[dot] != '.')
         return 0;

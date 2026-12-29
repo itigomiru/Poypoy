@@ -1008,7 +1008,7 @@ void RunParticleProbe()
     {
         ParticleManager& mgr = ParticleManager::Get();
         mgr.Enable(device.Get());
-        int h = mgr.Load("data/Sample/Effects/MagicFire1.efkefc");
+        int h = mgr.Load("data/Game/Models/Effect/hanabi.efkefc");
         int inst = mgr.Play(h, 0.0, 0.0, 0.0, 1.0);
 
         auto RenderMgr = [&](const wchar_t* pngName, Metric& outM) {

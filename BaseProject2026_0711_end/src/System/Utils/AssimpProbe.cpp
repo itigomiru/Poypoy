@@ -189,7 +189,6 @@ void RunAssimpProbe()
     static const char* targets[] = {
         "data/Game/Models/Object/SmallCrystal.fbx",
         "data/Game/Models/Player/Player1.fbx",
-        "data/Game/Models/Enemy/Enemy.fbx",
         "data/Game/Models/Object/Crystal.fbx",
     };
 

@@ -3,7 +3,7 @@
 ## プロジェクト
 - C++ と DXライブラリで作る「ポイッターズポイント」のゲーム(チーム制作)。
 - ゲーム本体は `BaseProject2026_0711_end/src/Game`。エンジン側は `BaseProject2026_0711_end/src/System`。
-- `CustomEngine/` は独立した別プロジェクト。本体と混ぜない。
+- 描画のしくみと守ることは `BaseProject2026_0711_end/RENDER_NOTES.md`。描画を変える前に読む。
 - 設計方針とコーディング規約は `BaseProject2026_0711_end/project-rules.md`。コードを書く前に読む。
 
 ## 変更してはいけないもの

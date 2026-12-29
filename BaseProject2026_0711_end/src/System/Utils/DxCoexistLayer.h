@@ -1,7 +1,7 @@
 #pragma once
 //---------------------------------------------------------------------------
 //! @file   DxCoexistLayer.h
-//! @brief  Stage4 E0: native DX11 coexistence experiment (RENDER_MIGRATION_PLAN.md
+//! @brief  Stage4 E0: native DX11 coexistence experiment (RENDER_NOTES.md
 //!         E0). Draws a GameRender crystal + ParticleManager FX inside the legacy
 //!         DrawEffekseer3D() hook position (after SystemDraw tonemap, before
 //!         ImGuiDraw) while sharing the DxLib-owned device / context / RTV / DSV

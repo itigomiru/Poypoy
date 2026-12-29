@@ -14,7 +14,7 @@
 //!
 //! STATUS (2026-12-09 night10): native path VERIFIED on Title only. In the
 //! InGame scene it currently renders BLACK standalone (regression candidate,
-//! not caused by E4; see E3_PRESENT_INVESTIGATION.md section 10). Old path
+//! not caused by E4; see RENDER_NOTES.md). Old path
 //! (default) remains fully functional everywhere.
 //!
 //! Camera: the current ComponentCamera pushes view/proj through

@@ -1,5 +1,5 @@
 // ASCII-only.
-// Stage4 E0 implementation. See RENDER_MIGRATION_PLAN.md section E0 and the
+// Stage4 E0 implementation. See RENDER_NOTES.md and the
 // header for the ordering rules. All state evidence goes to coexist_status.txt.
 
 #include "System/Utils/DxCoexistLayer.h"

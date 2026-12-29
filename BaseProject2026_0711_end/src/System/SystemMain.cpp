@@ -369,8 +369,8 @@ void SystemInit()
         Scene::Change(std::shared_ptr<Scene::Base>(scene));
     }
     else {
-        // iniファイルの設定のクラスが見つからない場合はサンプルシーンを起動
-        scene = CreateInstanceFromName<Scene::Base>("SceneSample");
+        // iniファイルの設定のクラスが見つからない場合はタイトルを起動
+        scene = CreateInstanceFromName<Scene::Base>("PoyPoy_Title");
         if(scene) {
             Scene::Change(std::shared_ptr<Scene::Base>(scene));
         }
@@ -617,7 +617,7 @@ void SystemDraw()
     // E2: native debug layer flush. Runs on the HDR target (current OM =
     // HDR + its DSV) BEFORE the tonemap blit: native writes to the DxLib
     // backbuffer after the blit break DxLib's present path (black surface,
-    // see E3_PRESENT_INVESTIGATION.md). Flush first renders the queued scene
+    // see RENDER_NOTES.md). Flush first renders the queued scene
     // via DxLib::RenderVertex() so depth-occlusion of debug lines is correct.
     DebugDraw3D::Flush();
 

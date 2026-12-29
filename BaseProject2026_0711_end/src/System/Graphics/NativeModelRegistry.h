@@ -8,7 +8,7 @@
 //!         (RenderVertex -> own state -> draw -> RefreshDxLibDirect3DSetting).
 //!         Collision/game logic untouched. Animated/skinned models and assets
 //!         without an .fbx sibling stay on the DxLib path.
-//!         Shading stage per RENDER_MIGRATION_PLAN E4: simple Lambert/rim
+//!         Shading stage per RENDER_NOTES.md: simple Lambert/rim
 //!         (GameRender) first; texture/PBR are later stages.
 //---------------------------------------------------------------------------
 #pragma once

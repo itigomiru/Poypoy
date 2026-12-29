@@ -1,7 +1,7 @@
 //-----------------------------------------------------------------------------
 //! @file   DebugDraw3D.cpp
 //! @brief  Stage4 E2: native debug draw implementation. ASCII-only.
-//!         Layer order/state rules follow RENDER_MIGRATION_PLAN.md section 8:
+//!         Layer order/state rules follow RENDER_NOTES.md:
 //!         DxLib::RenderVertex() -> own state -> draw -> RefreshDxLib().
 //!         CB packing convention copied from GameRender (verified in E0):
 //!         store XMMatrixTranspose(matrix), HLSL mul(v, M).
