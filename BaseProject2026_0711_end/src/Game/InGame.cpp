@@ -7,6 +7,7 @@
 #include "PoyPoy_HitFeel.h"
 #include "PoyPoy_PauseMenu.h"
 #include "PoyPoy_Sound.h"
+#include "PoyPoy_Transition.h"
 #include "PoyPoy_UIDraw.h"
 #include "Component/ComponentAIInput.h"
 #include "PoyPoy_KeyBinds.h"
@@ -462,7 +463,7 @@ void InGame::UpdateFinish()
     }
 
     if(finish_time_ >= FINISH_TIME)
-        Scene::Change(Scene::GetScene<PoyPoy_GameOver>());
+        Transition::To(Scene::GetScene<PoyPoy_GameOver>());
 }
 
 void InGame::LateDraw()
@@ -499,7 +500,9 @@ void InGame::Update()
     // 試合開始前は、数えるだけで勝敗も残り時間も進めない
     if(countdown_ > 0.0f) {
         ApplyControlsOnce();
-        UpdateCountdown();
+        // 数字が隠れないよう、画面が開ききってから数え始める
+        if(!Transition::IsPlaying())
+            UpdateCountdown();
         return;
     }
     go_time_ = (std::max)(go_time_ - GetDeltaTime(), 0.0f);

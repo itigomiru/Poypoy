@@ -64,6 +64,15 @@ void Frame(float x, float y, float w, float h, u32 color);
 //! @param rate 0.0～1.0
 void Bar(float x, float y, float w, float h, float rate, u32 color, u32 back_color);
 
+//! @brief これから描く物を、ほかの全部のUIより手前に出すか(ImGui経路だけ。使い終わったらfalseに戻す)
+void SetFront(bool front);
+
+//! @brief 画面の外側から中央へ向けて、魔法陣で画面を閉じる(ImGui経路だけ)
+//! @param rate     閉じている割合(0.0で全部見える、1.0で全部隠れる)
+//! @param time     魔法陣と星を動かす時間(秒)
+//! @param progress 中央の魔法陣のまわりに出す、読み込みの輪の割合(0.0なら出さない)
+void Shutter(float rate, float time, float progress = 0.0f);
+
 //! @brief 画面全体に、夜空のような背景を描く
 void Backdrop();
 
@@ -80,6 +89,10 @@ void LockOn(float x, float y, float radius, u32 color);
 //! @brief 範囲の中で、星のきらめきを次々に光らせる
 //! @param count 同時に光る数
 void Sparkles(float x, float y, float w, float h, int count, u32 color);
+
+//! @brief 緑の丸の中にチェックを描く(決定した印)
+//! @param x,y 中心
+void Check(float x, float y, float radius);
 
 //! @brief ひし形の宝石を描く
 //! @param x,y  中心

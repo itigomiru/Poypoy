@@ -4,6 +4,7 @@
 #include "ComponentPsycho.h"
 #include <Game/PoyPoy_HitFeel.h>
 #include <Game/PoyPoy_Params.h>
+#include <Game/PoyPoy_Sound.h>
 #include <Game/PoyPoy_Throwable.h>
 #include <System/Component/ComponentCollisionCapsule.h>
 #include <System/Component/ComponentCollisionSphere.h>
@@ -313,6 +314,8 @@ void ComponentThrowable::OnContact(const ComponentCollision::HitInfo& hitInfo)
         // 1フレーム分の重力が生む程度の接触速度ならバウンドではなく接地として扱う
         float contact_limit = gravity_accel_ * dt * 1.5f;
         if(vn < -contact_limit && bounce_ > 0.0f) {
+            if(vn < -LAND_SPEED)
+                PoyPoy::Sound::Play(PoyPoy::Sound::SE::Bounce);
             velocity_  -= normal * vn * (1.0f + bounce_);    // バウンド
             spin_rate_  = -spin_rate_;                       // 跳ね返るたびに逆回転へ
         }
@@ -457,6 +460,7 @@ void ComponentThrowable::TurnWithBounce(const float3& before, const float3& afte
     if(hypotf(before.x, before.z) < TURN_MIN_SPEED || hypotf(after.x, after.z) <= 0.0f)
         return;
 
+    PoyPoy::Sound::Play(PoyPoy::Sound::SE::Bounce);
     const float diff = atan2f(after.x, after.z) - atan2f(before.x, before.z);
     turn_left_      += atan2f(sinf(diff), cosf(diff));    // -π～πに丸めた差
     turn_time_       = BOUNCE_TURN_TIME;

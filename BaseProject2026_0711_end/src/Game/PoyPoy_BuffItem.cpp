@@ -5,6 +5,7 @@
 
 #include "PoyPoy_BuffItem.h"
 #include "PoyPoy_Params.h"
+#include "PoyPoy_Sound.h"
 #include "PoyPoy_Player.h"
 #include "Component/ComponentThrowable.h"
 #include <System/Scene.h>
@@ -91,6 +92,7 @@ void BuffItem::OnHit(const ComponentCollision::HitInfo& hitInfo)
     if(!ApplyTo(player))
         return;
 
+    Sound::Play(Sound::SE::Item);
     applied_ = true;
     HideAsCarrier();
 }

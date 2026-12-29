@@ -89,6 +89,7 @@ struct MatData {
     ID3D11ShaderResourceView* normalTex = nullptr;   // E4 night26 tangent-space normal map (nullable)
     float rough = 0.35f;    // PBR scalar used when roughTex == nullptr
     float metal = 0.00f;    // PBR scalar used when metalTex == nullptr
+    SurfaceShading::Style style = SurfaceShading::Style::Default;
 };
 static const MatData g_matDefault;
 
@@ -315,6 +316,13 @@ void loadMatData(const std::string& fbx, unsigned handle, unsigned mi = 0)
         regLog("mat %s handle=%u name='%s' diff=(%.3f,%.3f,%.3f) emiss=(%.3f,%.3f,%.3f) opacity=%.3f mats=%u emisScale=%.3f\n",
                fbx.c_str(), handle, nm.C_Str(), md.base.x, md.base.y, md.base.z,
                md.emissive.x, md.emissive.y, md.emissive.z, md.base.w, s->mNumMaterials, k);
+        // Procedural look, chosen by material name / folder.
+        if(!PbrShading::FlagPresent(SurfaceShading::kFlagNoSurface)) {
+            if(std::string(nm.C_Str()).find("Crystal") != std::string::npos)
+                md.style = SurfaceShading::Style::Crystal;
+            else if(fbx.find("/Terrain/") != std::string::npos)
+                md.style = SurfaceShading::Style::Ground;
+        }
         // E4 night29: 'Crystal'-family material #0 marks this handle as a
         // glass candidate (used only when --native-crystal-glass is on).
         if(g_glass && std::string(nm.C_Str()).find("Crystal") != std::string::npos) {
@@ -712,7 +720,7 @@ void DrawPass(Texture* hdr_rt)
                         XMFLOAT3(cp.x, cp.y, cp.z), md.rough, md.metal, g_pbrAmb, g_pbrLight,
                         view, proj, md.baseTex, md.emisTex, md.roughTex, md.metalTex,
                         (g_pbrNormal ? md.normalTex : nullptr),
-                        ShadowRenderer::Get().Srv(), ShadowRenderer::Get().CbShadow(), ShadowRenderer::Get().CmpSampler());
+                        ShadowRenderer::Get().Srv(), ShadowRenderer::Get().CbShadow(), ShadowRenderer::Get().CmpSampler(), md.style);
                 else
                     GameRender::Get().DrawMaterial(handle, mdl, md.base, md.emissive, view, proj,
                                                    md.baseTex, md.emisTex);    // E4-C maps

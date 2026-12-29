@@ -3,12 +3,13 @@
 //! @brief	キャラクターセレクト
 //---------------------------------------------------------------------------
 #include "PoyPoy_CharacterSelect.h"
+#include "InGame.h"
 #include "PoyPoy_KeyBinds.h"
 #include "PoyPoy_Params.h"
-#include "PoyPoy_Loading.h"
 #include "PoyPoy_MenuStage.h"
 #include "PoyPoy_Sound.h"
 #include "PoyPoy_Title.h"
+#include "PoyPoy_Transition.h"
 #include "PoyPoy_UIDraw.h"
 #include <algorithm>
 #include <format>
@@ -25,6 +26,9 @@ constexpr float STAT_H    = 36.0f;     //!< 能力1行の高さ
 constexpr float STAT_X    = 128.0f;    //!< 能力の目盛りの左端(枠の左端から)
 constexpr float GEM_SIZE  = 10.0f;     //!< 能力の目盛りの宝石の大きさ(中心から角まで)
 constexpr float STAT_STEP = 25.0f;     //!< 能力の目盛り1つの幅
+constexpr float READY_DARK = 0.62f;    //!< 決定した人の枠を暗くする割合
+constexpr float CHECK_SIZE = 58.0f;    //!< 決定した印の丸の半径
+constexpr float CHECK_POP  = 0.22f;    //!< 決定した印が弾んで出てくる時間(秒)
 constexpr float HELP_H    = 21.0f;     //!< 操作説明1行の高さ
 
 //! 操作説明の項目
@@ -88,7 +92,9 @@ void PoyPoy_CharacterSelect::UpdateDevice(u32 device)
     auto& entry = setup.entries[slot];
     if(Input::IsKeyDown(keys.action)) {
         if(IsAllReady())
-            Scene::Change(Scene::GetScene<PoyPoy_Loading>());
+            Transition::To(Scene::GetScene<InGame>(), Transition::Type::Loading);
+        if(!ready_[slot])
+            ready_time_[slot] = 0.0f;
         ready_[slot] = true;
         Sound::Play(Sound::SE::Decide);
         return;
@@ -139,8 +145,12 @@ void PoyPoy_CharacterSelect::Update()
 {
     Params::Update();
 
+    for(float& time : ready_time_) time += GetDeltaTime();
+    if(Transition::IsClosing())
+        return;
+
     if(Input::IsKeyDown(KEY_INPUT_BACK)) {
-        Scene::Change(Scene::GetScene<PoyPoy_Title>());
+        Transition::To(Scene::GetScene<PoyPoy_Title>());
         return;
     }
 
@@ -164,7 +174,7 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
     const float y      = PANEL_Y;
     const float left   = x + PADDING;
     const float center = x + PANEL_W * 0.5f;
-    UIDraw::Panel(x, y, PANEL_W, PANEL_H, ready ? yellow : entry.joined ? color : back);
+    UIDraw::Panel(x, y, PANEL_W, PANEL_H, entry.joined ? color : back);
     UIDraw::Text(left, y + 10.0f, 36.0f, entry.joined ? color : gray, std::format("{}P", index + 1));
 
     if(!entry.joined) {
@@ -196,12 +206,8 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
     UIDraw::Text(x + 78.0f, y + 10.0f, 20.0f, white, "PLAYER");
     UIDraw::Text(x + 78.0f, y + 32.0f, 18.0f, gray, KeyBinds::GetDeviceName(entry.device));
 
-    // 選んでいる間は左右の矢印を出し、決定したら帯に変える
+    // 選んでいる間は、名前の左右に矢印を出す
     const u32 body = UIDraw::FromLinear(float3(spec.color.x, spec.color.y, spec.color.z));
-    if(ready) {
-        UIDraw::Box(x + PANEL_W - 92.0f, y + 14.0f, 80.0f, 28.0f, yellow);
-        UIDraw::TextCenter(x + PANEL_W - 52.0f, y + 16.0f, 23.0f, GetColor(20, 20, 44), "READY");
-    }
     UIDraw::Box(x + 14.0f, y + 66.0f, PANEL_W - 26.0f, 46.0f, body, 0.28f);
     UIDraw::TextCenter(center, y + 72.0f, 33.0f, UIDraw::Mix(body, white, 0.35f), ready ? std::string(spec.name) : std::format("< {} >", spec.name));
 
@@ -235,6 +241,13 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
         line += HELP_H;
         UIDraw::Text(left, line, 16.0f, gray, name);
         UIDraw::Text(x + 160.0f, line, 16.0f, white, KeyBinds::GetKeyName(KeyBinds::GetKey(entry.device, item)));
+    }
+
+    // 決定したら、枠全体を暗くして大きなチェックを出す(少し大きく出て、元の大きさに戻る)
+    if(ready) {
+        const float rate = (std::min)(ready_time_[index] / CHECK_POP, 1.0f);
+        UIDraw::Box(x, y, PANEL_W, PANEL_H, GetColor(8, 4, 26), READY_DARK * rate);
+        UIDraw::Check(center, y + PANEL_H * 0.5f, CHECK_SIZE * (rate + 0.35f * sinf(rate * DX_PI_F)));
     }
 }
 

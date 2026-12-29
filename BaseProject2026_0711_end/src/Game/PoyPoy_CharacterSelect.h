@@ -36,6 +36,7 @@ private:
     void DrawPlayer(u32 index);
 
     std::array<bool, MatchSetup::PARTICIPANTS> ready_{};    //!< 決定済みか
+    std::array<float, MatchSetup::PARTICIPANTS> ready_time_{};    //!< 決定してからの時間(秒)
 };
 
 }    // namespace PoyPoy

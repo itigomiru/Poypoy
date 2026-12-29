@@ -7,6 +7,7 @@
 #include "PoyPoy_MatchSetup.h"
 #include "PoyPoy_Sound.h"
 #include "PoyPoy_Title.h"
+#include "PoyPoy_Transition.h"
 #include "PoyPoy_UIDraw.h"
 
 namespace PoyPoy {
@@ -64,14 +65,17 @@ void PauseMenu::Decide()
     const u32 item = select_;
     SetOpen(false);
     if(item == Item::Character)
-        Scene::Change(Scene::GetScene<PoyPoy_CharacterSelect>());
+        Transition::To(Scene::GetScene<PoyPoy_CharacterSelect>());
     if(item == Title)
-        Scene::Change(Scene::GetScene<PoyPoy_Title>());
+        Transition::To(Scene::GetScene<PoyPoy_Title>());
 }
 
 void PauseMenu::Update()
 {
     Super::Update();
+
+    if(Transition::IsClosing())
+        return;
 
     if(IsPauseKeyDown()) {
         SetOpen(!open_);

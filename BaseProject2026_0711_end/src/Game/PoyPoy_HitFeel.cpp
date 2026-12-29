@@ -13,6 +13,8 @@ namespace PoyPoy::HitFeel {
 namespace {
 const Param SHAKE_PIXELS("HitFeel", "ShakePixels", 8.0f, 0.0f, 100.0f);    //!< 一番強い揺れの幅(1280x720の画面でのピクセル数。0で揺れない)
 const Param SHAKE_TIME("HitFeel", "ShakeTime", 0.35f, 0.01f, 2.0f);        //!< 揺れが収まるまでの時間(秒)
+const Param KICK_RATE("HitFeel", "ShakeKickRate", 3.0f, 1.0f, 10.0f);      //!< 揺れ始めだけ、揺れの幅を大きくする倍率
+const Param KICK_TIME("HitFeel", "ShakeKickTime", 0.1f, 0.0f, 2.0f);       //!< 揺れの幅を大きくしている時間(秒)
 const Param SHAKE_DAMAGE("HitFeel", "ShakeDamage", 8.0f);                  //!< これ以上のダメージで画面を揺らす
 const Param STOP_DAMAGE("HitFeel", "StopDamage", 20.0f);                   //!< これ以上のダメージで時間を止める
 const Param STOP_TIME("HitFeel", "StopTime", 0.06f, 0.0f, 0.5f);           //!< 大ダメージで止める時間(秒。0で止めない)
@@ -28,6 +30,7 @@ constexpr float HEAVY_SHAKE    = 0.35f;    //!< 重い物が落ちたときの�
 constexpr float FULL_DAMAGE    = 30.0f;    //!< 揺れが一番強くなるダメージ
 constexpr float BLAST_RATE     = 0.5f;     //!< 爆発だけのときの揺れの強さ(当たったときに対する割合)
 constexpr float STOP_SCALE     = 0.05f;    //!< 止めている間の時間の速さ(0にすると経過時間を使う処理が正しく動かない)
+constexpr float KICK_FADE      = 0.03f;    //!< 揺れ始めの大きな揺れから、普通の揺れへ戻す時間(秒。急に戻して画面が飛ばないように)
 constexpr float SHAKE_SPEED_X  = 95.0f;    //!< 左右の揺れの速さ(ラジアン/秒)
 constexpr float SHAKE_SPEED_Y  = 121.0f;   //!< 上下の揺れの速さ(ラジアン/秒。左右とずらして、同じ道を往復しないようにする)
 
@@ -111,17 +114,21 @@ void OnBlast(float damage)
 
 void OnHeavyLand()
 {
+    Sound::Play(Sound::SE::Land);
     Shake(HEAVY_SHAKE);
 }
 
 void OnFinish()
 {
+    Sound::Play(Sound::SE::Finish);
     g_slow = SLOW_TIME_END;
 }
 
 float2 GetShake()
 {
-    const float width = ShakeRate() * SHAKE_PIXELS;
+    // 当たった瞬間を強く感じるよう、揺れ始めだけ幅を大きくする
+    const float kick  = std::clamp(1.0f - (g_shake_time - KICK_TIME) / KICK_FADE, 0.0f, 1.0f);
+    const float width = ShakeRate() * SHAKE_PIXELS * (1.0f + (KICK_RATE - 1.0f) * kick);
     return float2(cosf(g_shake_time * SHAKE_SPEED_X) * width, sinf(g_shake_time * SHAKE_SPEED_Y) * width);
 }
 

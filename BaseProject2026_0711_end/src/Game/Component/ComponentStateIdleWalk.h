@@ -19,6 +19,14 @@ public:
 
     ComponentStateIdleWalkPtr SetKeys(int up, int down, int left, int right);
 
+    //! @brief 移動キーで押している水平方向の取得(操作の反転デバフ込み)
+    //! @return 単位ベクトル。何も押していなければ0
+    float3 GetInputDirection() const;
+
+    //! @brief 体をすぐにその方向へ向ける
+    //! @param dir 水平方向(単位ベクトル)
+    void FaceTo(const float3& dir);
+
     //! @brief 設定されている移動キーの取得(dev検証・GUI表示用)
     inline int GetKeyUp() const { return key_up_; }
     inline int GetKeyDown() const { return key_down_; }

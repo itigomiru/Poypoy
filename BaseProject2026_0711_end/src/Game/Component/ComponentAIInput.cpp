@@ -5,6 +5,7 @@
 #include "ComponentAIInput.h"
 #include "ComponentKnockback.h"
 #include "ComponentPickUp.h"
+#include "ComponentDodge.h"
 #include "ComponentPsycho.h"
 #include <Game/PoyPoy_Bomb.h>
 #include <Game/PoyPoy_BuffItem.h>
@@ -293,6 +294,13 @@ void ComponentAIInput::PreUpdate()
 
 bool ComponentAIInput::UpdateDodge(float dt)
 {
+    // 前転できない間は、避けるかどうかも決めない
+    auto dodge = GetOwner()->GetComponent<ComponentDodge>();
+    if(dodge_left_ <= 0.0f && !(dodge && dodge->CanDodge())) {
+        dodge_wait_ = 0.0f;
+        return false;
+    }
+
     const float3               pos = GetPosition();
     std::vector<const Object*> flying;
     for(const auto& item : Scene::Object::GetArray<PoyPoy::Throwable>()) {
@@ -336,9 +344,6 @@ bool ComponentAIInput::UpdateDodge(float dt)
     if(dodge_left_ <= 0.0f)
         return false;
 
-    // 溜めている途中なら、離して投げてしまわないよう、拾うボタンは押したままにする
-    if((last_ & (1u << static_cast<u32>(PadButton::A))) != 0)
-        Press(PadButton::A);
     PressDirection(dodge_dir_);
     if(dodge_left_ < DODGE_LENGTH - DODGE_TURN)
         Press(PadButton::LB);

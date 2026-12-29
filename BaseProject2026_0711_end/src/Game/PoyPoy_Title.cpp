@@ -8,6 +8,7 @@
 #include "PoyPoy_KeyConfig.h"
 #include "PoyPoy_MenuStage.h"
 #include "PoyPoy_Sound.h"
+#include "PoyPoy_Transition.h"
 #include "PoyPoy_UIDraw.h"
 
 namespace PoyPoy {
@@ -40,6 +41,9 @@ bool PoyPoy_Title::Init()
 
 void PoyPoy_Title::Update()
 {
+    if(Transition::IsClosing())
+        return;
+
     for(u32 i = 0; i < MatchSetup::DEVICES; ++i) {
         const PlayerKeys& keys = MatchSetup::GetKeys(i);
         const bool        up   = Input::IsKeyDown(keys.up);
@@ -55,13 +59,13 @@ void PoyPoy_Title::Update()
     Sound::Play(Sound::SE::Decide);
     if(select_ == KeyConfig) {
         PoyPoy_KeyConfig::SetDevice(device);
-        Scene::Change(Scene::GetScene<PoyPoy_KeyConfig>());
+        Transition::To(Scene::GetScene<PoyPoy_KeyConfig>(), Transition::Type::Fade);
         return;
     }
 
     // 決定キーを押した人が1Pになって、キャラクターセレクトへ
     MatchSetup::Get().Reset(device);
-    Scene::Change(Scene::GetScene<PoyPoy_CharacterSelect>());
+    Transition::To(Scene::GetScene<PoyPoy_CharacterSelect>());
 }
 
 void PoyPoy_Title::LateDraw()

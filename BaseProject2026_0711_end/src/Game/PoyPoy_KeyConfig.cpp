@@ -6,6 +6,7 @@
 #include "PoyPoy_MenuStage.h"
 #include "PoyPoy_Sound.h"
 #include "PoyPoy_Title.h"
+#include "PoyPoy_Transition.h"
 #include "PoyPoy_UIDraw.h"
 #include <format>
 
@@ -89,11 +90,14 @@ void PoyPoy_KeyConfig::Decide()
     else if(select_ == ItemRows())
         KeyBinds::Reset(g_device);
     else
-        Scene::Change(Scene::GetScene<PoyPoy_Title>());
+        Transition::To(Scene::GetScene<PoyPoy_Title>(), Transition::Type::Fade);
 }
 
 void PoyPoy_KeyConfig::Update()
 {
+    if(Transition::IsClosing())
+        return;
+
     if(waiting_) {
         if(IsBackKeyDown()) {
             waiting_ = false;
@@ -108,7 +112,7 @@ void PoyPoy_KeyConfig::Update()
     }
 
     if(IsBackKeyDown()) {
-        Scene::Change(Scene::GetScene<PoyPoy_Title>());
+        Transition::To(Scene::GetScene<PoyPoy_Title>(), Transition::Type::Fade);
         return;
     }
 

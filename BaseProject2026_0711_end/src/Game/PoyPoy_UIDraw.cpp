@@ -39,28 +39,40 @@ constexpr float PANEL_LINE   = 4.0f;       //!< 枠の内側の金の線まで�
 constexpr float DIAMOND      = 5.0f;       //!< 枠の飾りのひし形の大きさ
 constexpr float TAG_POINT    = 7.0f;       //!< 札の三角の高さ
 constexpr float STAR_CYCLE   = 2.6f;       //!< きらめきの1周期(秒)
+constexpr float SHUTTER_OUT  = 780.0f;     //!< 画面を閉じる円の、開ききったときの半径(画面の角まで届く長さ)
+constexpr float SHUTTER_SEAL = 120.0f;     //!< 閉じきったあと、中央に残す魔法陣の半径
+constexpr float SHUTTER_RING = 16.0f;      //!< 中央の魔法陣から、読み込みの輪までの間隔
+constexpr int   SHUTTER_RINGS  = 12;       //!< 閉じた画面のグラデーションを、中央から外へ分ける数
+constexpr float SHUTTER_GLOW   = 300.0f;   //!< 閉じた画面の、中央の明るい所の広さ
+constexpr int   SHUTTER_DUST   = 260;      //!< 閉じた画面に散らす、小さい星の数
+constexpr int   SHUTTER_STARS  = 100;      //!< 閉じた画面に散らす、きらめく星の数
+constexpr float SHUTTER_SWIRL  = 0.12f;    //!< 閉じた画面の星が、中央のまわりを回る速さ(ラジアン/秒)
+constexpr float SHUTTER_TURN   = 1.6f;     //!< 閉じた画面の魔法陣が回る速さ(ラジアン/秒)
+constexpr int   SHUTTER_DIVIDE = 96;       //!< 画面を閉じる円の分割数
+constexpr int   STAR_CURVE = 8;           //!< 星の先から次の先までの曲線の分割数
+constexpr float STAR_PINCH = 0.12f;       //!< 星のくびれ(小さいほど細くくびれる)
+constexpr int   CIRCLE_DIVIDE = 128;       //!< 魔法陣の円の分割数
+constexpr int   GLOW_DIVIDE   = 20;        //!< 星のまわりの光の円の分割数
 constexpr int   CIRCLE_TICKS = 24;         //!< 魔法陣の目盛りの数
 
-//! ハートの結晶の面1つ(左半分。右半分は左右を反転して使う)
-struct HeartFacet {
-    ImVec2 points[4];       //!< 角の位置(幅を1としたときの長さ)
-    int    count;           //!< 角の数
-    float  left_light;      //!< 左半分での明るさ(正なら白へ、負なら暗い色へ寄せる)
-    float  right_light;     //!< 右半分での明るさ(光は左上から当たるので暗めになる)
+//! ハートの結晶の角1つ(幅を1としたときの長さ)
+struct HeartPoint {
+    float x, y;      //!< 位置
+    float height;    //!< 手前への高さ(面の傾きを決める)
 };
-constexpr ImVec2 HEART_NOTCH(0.50f, 0.22f);     //!< 上のくぼみ
-constexpr ImVec2 HEART_TIP(0.50f, 0.97f);       //!< 下の先
-constexpr ImVec2 HEART_EDGE[]  = {{0.35f, 0.05f}, {0.15f, 0.06f}, {0.01f, 0.25f}, {0.04f, 0.48f}};    //!< 外側の角(上から順)
-constexpr ImVec2 HEART_TABLE[] = {{0.50f, 0.38f}, {0.31f, 0.21f}, {0.17f, 0.32f}, {0.21f, 0.47f}, {0.50f, 0.76f}};    //!< 内側の平らな面の角
-constexpr HeartFacet HEART_FACETS[] = {
-    {   {HEART_NOTCH, HEART_EDGE[0], HEART_TABLE[1], HEART_TABLE[0]}, 4,  0.10f, -0.10f},
-    {                {HEART_EDGE[0], HEART_EDGE[1], HEART_TABLE[1]}, 3,  0.75f,  0.45f},
-    { {HEART_EDGE[1], HEART_EDGE[2], HEART_TABLE[2], HEART_TABLE[1]}, 4,  0.55f,  0.12f},
-    { {HEART_EDGE[2], HEART_EDGE[3], HEART_TABLE[3], HEART_TABLE[2]}, 4,  0.22f, -0.22f},
-    {     {HEART_EDGE[3], HEART_TIP, HEART_TABLE[4], HEART_TABLE[3]}, 4, -0.18f, -0.50f},
-    {{HEART_TABLE[0], HEART_TABLE[1], HEART_TABLE[2], HEART_TABLE[3]}, 4,  0.36f,  0.02f},
-    {                {HEART_TABLE[0], HEART_TABLE[3], HEART_TABLE[4]}, 3,  0.16f, -0.14f},
+constexpr int        HEART_OUTLINE  = 12;    //!< 角のうち、外側の輪郭の数(先頭から、上のくぼみから左回り)
+constexpr HeartPoint HEART_POINTS[] = {
+    {0.493f, 0.273f, 0.100f}, {0.329f, 0.069f, 0.000f}, {0.190f, 0.073f, 0.000f}, {-0.002f, 0.207f, 0.000f}, {0.024f, 0.387f, 0.000f}, {0.153f, 0.644f, 0.000f},
+    {0.486f, 0.939f, 0.000f}, {0.654f, 0.834f, 0.000f}, {0.931f, 0.487f, 0.000f}, {1.029f, 0.290f, 0.000f}, {0.846f, 0.095f, 0.000f}, {0.642f, 0.019f, 0.000f},
+    {0.321f, 0.243f, 0.220f}, {0.472f, 0.436f, 0.205f}, {0.703f, 0.280f, 0.176f}, {0.257f, 0.466f, 0.229f}, {0.731f, 0.514f, 0.293f}, {0.468f, 0.739f, 0.211f},
 };
+//! ハートの結晶の面(HEART_POINTS の番号3つずつ)
+constexpr int HEART_FACETS[][3] = {
+    {0, 1, 12}, {1, 2, 12},  {2, 3, 12},  {3, 15, 12},  {3, 4, 15},  {4, 5, 15},   {5, 17, 15},  {5, 6, 17},   {6, 7, 17},   {7, 16, 17},  {7, 8, 16},
+    {8, 9, 16}, {9, 14, 16}, {9, 10, 14}, {10, 11, 14}, {11, 0, 14}, {0, 13, 14},  {0, 12, 13},  {12, 15, 13}, {15, 17, 13}, {17, 16, 13}, {16, 14, 13},
+};
+constexpr float HEART_FLAT   = 0.57f;     //!< 正面を向いた面の明るさ(これより明るい面は白へ、暗い面は影の色へ寄せる)
+constexpr float HEART_SHINE  = 1.5f;      //!< 面の傾きによる明るさの差の強さ
 constexpr float GLINT_CYCLE = 3.2f;     //!< ハートの光が走る周期(秒)
 constexpr float GLINT_SHARE = 0.18f;    //!< 周期のうち、光っている割合
 
@@ -91,15 +103,19 @@ bool IsImGui()
 {
     return GetUIBackend() == UIBackend::IMGUI;
 }
+bool g_front = false;    //!< ほかのUIより手前に描くか
+
 ImDrawList* List()
 {
-    return ImGui::GetBackgroundDrawList();
+    return g_front ? ImGui::GetForegroundDrawList() : ImGui::GetBackgroundDrawList();
 }
 
 //! 画面UIを動かすための経過時間(秒)
 float Time()
 {
-    return GetNowCount() * 0.001f;
+    // PCを起動してからの時間は大きく、floatの秒にすると細かい桁が消えて動きがカクつくので、最初に呼ばれてからの時間にする
+    static const int start = GetNowCount();
+    return (GetNowCount() - start) * 0.001f;
 }
 
 //! 飾りに使う金色
@@ -162,15 +178,93 @@ void AddDiamond(float x, float y, float size, u32 color)
     DrawTriangleAA(x * ScaleX(), (y + size) * ScaleY(), (x + size) * ScaleX(), y * ScaleY(), (x - size) * ScaleX(), y * ScaleY(), color, TRUE);
 }
 
+//! 番号からでたらめな値を作る(同じ番号なら、いつも同じ値)
+//! @return 0.0～1.0
+float Noise(float seed)
+{
+    const float value = sinf(seed * 12.9898f) * 43758.547f;
+    return value - floorf(value);
+}
+
 //! 4つの先を持つ星(きらめき)を描く(ImGui経路だけ)
 void AddStar(float x, float y, float size, u32 color, float alpha)
 {
-    const int   a    = static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f);
-    const float thin = size * 0.14f;
-    auto*       dl   = List();
-    dl->AddCircleFilled(ToImPos(x, y), size * 0.55f * ScaleX(), ToImColor(color, a / 6));
-    dl->AddQuadFilled(ToImPos(x, y - size), ToImPos(x + thin, y), ToImPos(x, y + size), ToImPos(x - thin, y), ToImColor(color, a));
-    dl->AddQuadFilled(ToImPos(x - size * 0.7f, y), ToImPos(x, y - thin), ToImPos(x + size * 0.7f, y), ToImPos(x, y + thin), ToImColor(color, a));
+    const int a  = static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f);
+    auto*     dl = List();
+    // 先から次の先まで、中央へ吸い込まれるような曲線でつなぐ
+    constexpr int    COUNT  = 4 * STAR_CURVE;
+    constexpr ImVec2 TIPS[] = {{0.0f, -1.0f}, {0.7f, 0.0f}, {0.0f, 1.0f}, {-0.7f, 0.0f}};
+    ImVec2           points[COUNT];
+    for(int i = 0; i < COUNT; ++i) {
+        const ImVec2& from = TIPS[i / STAR_CURVE];
+        const ImVec2& to   = TIPS[(i / STAR_CURVE + 1) % 4];
+        const float   t    = static_cast<float>(i % STAR_CURVE) / STAR_CURVE;
+        const float   u    = 1.0f - t;
+        const float   p    = u * u * u + 3.0f * u * u * t * STAR_PINCH;
+        const float   q    = t * t * t + 3.0f * u * t * t * STAR_PINCH;
+        points[i]          = ToImPos(x + (from.x * p + to.x * q) * size, y + (from.y * p + to.y * q) * size);
+    }
+
+    // 中央から塗り、輪郭の外へ1ドットぶん透明にしてぎざぎざを消す
+    const ImVec2 pixel  = ImGui::GetFontTexUvWhitePixel();
+    const ImVec2 middle = ToImPos(x, y);
+    const ImU32  solid  = ToImColor(color, a);
+    const ImU32  clear  = solid & ~IM_COL32_A_MASK;
+    auto         outer  = [&](int i) {
+        const ImVec2& before = points[(i + COUNT - 1) % COUNT];
+        const ImVec2& after  = points[(i + 1) % COUNT];
+        const float   length = (std::max)(hypotf(after.x - before.x, after.y - before.y), 0.001f);
+        return ImVec2(points[i].x + (after.y - before.y) / length, points[i].y - (after.x - before.x) / length);
+    };
+    dl->PrimReserve(GLOW_DIVIDE * 3 + COUNT * 9, GLOW_DIVIDE * 3 + COUNT * 9);
+
+    // まわりの光は、外へ向けてなめらかに消す
+    auto glow = [&](int i) {
+        const float angle = 2.0f * DX_PI_F * i / GLOW_DIVIDE;
+        return ToImPos(x + cosf(angle) * size * 0.8f, y + sinf(angle) * size * 0.8f);
+    };
+    for(int i = 0; i < GLOW_DIVIDE; ++i) {
+        dl->PrimVtx(middle, pixel, ToImColor(color, a / 2));
+        dl->PrimVtx(glow(i), pixel, clear);
+        dl->PrimVtx(glow(i + 1), pixel, clear);
+    }
+    for(int i = 0; i < COUNT; ++i) {
+        const int next = (i + 1) % COUNT;
+        dl->PrimVtx(middle, pixel, solid);
+        dl->PrimVtx(points[i], pixel, solid);
+        dl->PrimVtx(points[next], pixel, solid);
+        dl->PrimVtx(points[i], pixel, solid);
+        dl->PrimVtx(outer(i), pixel, clear);
+        dl->PrimVtx(outer(next), pixel, clear);
+        dl->PrimVtx(points[i], pixel, solid);
+        dl->PrimVtx(outer(next), pixel, clear);
+        dl->PrimVtx(points[next], pixel, solid);
+    }
+}
+
+//! @brief 魔法陣を描く(ImGui経路だけ)
+//! @param turn 回っている角度(ラジアン)
+void AddMagicCircle(float x, float y, float radius, u32 color, float alpha, float turn)
+{
+    auto*       dl    = List();
+    const ImU32 c     = ToImColor(color, static_cast<int>(alpha * 255.0f));
+    const ImU32 soft  = ToImColor(color, static_cast<int>(alpha * 70.0f));
+    const float line  = (std::max)(radius * 0.012f, 1.0f) * ScaleX();
+    auto        point = [&](float angle, float r) { return ToImPos(x + cosf(angle) * r, y + sinf(angle) * r); };
+
+    // 外側の二重の輪と目盛り、逆に回る2つの三角、内側の輪
+    dl->AddCircle(ToImPos(x, y), radius * ScaleX(), soft, CIRCLE_DIVIDE, line * 4.0f);
+    dl->AddCircle(ToImPos(x, y), radius * ScaleX(), c, CIRCLE_DIVIDE, line * 1.4f);
+    dl->AddCircle(ToImPos(x, y), radius * 0.86f * ScaleX(), c, CIRCLE_DIVIDE, line);
+    dl->AddCircle(ToImPos(x, y), radius * 0.43f * ScaleX(), c, CIRCLE_DIVIDE, line);
+    for(int i = 0; i < CIRCLE_TICKS; ++i) {
+        const float angle = 2.0f * DX_PI_F * i / CIRCLE_TICKS + turn;
+        dl->AddLine(point(angle, radius * (i % 4 == 0 ? 0.88f : 0.92f)), point(angle, radius * 0.98f), c, line);
+    }
+    for(int k = 0; k < 2; ++k) {
+        const float base = DX_PI_F * k / 3.0f - turn * 0.6f;
+        dl->AddTriangle(point(base, radius * 0.86f), point(base + DX_PI_F * 2.0f / 3.0f, radius * 0.86f), point(base + DX_PI_F * 4.0f / 3.0f, radius * 0.86f), c, line);
+    }
 }
 
 //! DxLib経路で線を描く(1280x720基準)
@@ -332,6 +426,101 @@ void Dim(float alpha)
     Box(0.0f, 0.0f, DESIGN_W, DESIGN_H, GetColor(12, 4, 34), alpha);
 }
 
+void SetFront(bool front)
+{
+    g_front = front;
+}
+
+namespace {
+//! @brief 閉じた画面の地の色の取得(上から紺、紫、桃色へ移り、中央ほど明るい)
+//! @param x,y 場所(1280x720基準)
+u32 ShutterColor(float x, float y)
+{
+    const float down     = std::clamp(y / DESIGN_H, 0.0f, 1.0f);
+    const u32   middle   = GetColor(78, 34, 150);
+    const u32   color    = down < 0.55f ? Mix(GetColor(14, 10, 58), middle, down / 0.55f) : Mix(middle, GetColor(196, 78, 164), (down - 0.55f) / 0.45f);
+    const float distance = hypotf(x - DESIGN_W * 0.5f, y - DESIGN_H * 0.5f) / SHUTTER_GLOW;
+    return Mix(color, GetColor(168, 122, 240), 0.55f * expf(-distance * distance));
+}
+
+//! @brief 閉じた画面の地を、円の穴を空けて塗る
+//! @param hole 穴の半径
+void AddShutterBack(float hole)
+{
+    auto*           dl    = List();
+    const ImVec2    white = ImGui::GetFontTexUvWhitePixel();
+    const ImDrawIdx base  = static_cast<ImDrawIdx>(dl->_VtxCurrentIdx);
+    const int       line  = SHUTTER_DIVIDE + 1;
+    dl->PrimReserve(SHUTTER_RINGS * SHUTTER_DIVIDE * 6, (SHUTTER_RINGS + 1) * line);
+    for(int ring = 0; ring <= SHUTTER_RINGS; ++ring) {
+        const float radius = hole + (SHUTTER_OUT - hole) * ring / SHUTTER_RINGS;
+        for(int i = 0; i < line; ++i) {
+            const float angle = 2.0f * DX_PI_F * i / SHUTTER_DIVIDE;
+            const float x     = DESIGN_W * 0.5f + cosf(angle) * radius;
+            const float y     = DESIGN_H * 0.5f + sinf(angle) * radius;
+            dl->PrimWriteVtx(ToImPos(x, y), white, ToImColor(ShutterColor(x, y)));
+        }
+    }
+    for(int ring = 0; ring < SHUTTER_RINGS; ++ring) {
+        for(int i = 0; i < SHUTTER_DIVIDE; ++i) {
+            const int a = base + ring * line + i;
+            for(int index : {a, a + 1, a + line + 1, a, a + line + 1, a + line}) dl->PrimWriteIdx(static_cast<ImDrawIdx>(index));
+        }
+    }
+}
+
+//! @brief 閉じた画面に星を散らす(中央のまわりをゆっくり回る。穴の中には描かない)
+//! @param hole 穴の半径
+//! @param time 星を動かす時間(秒)
+void AddShutterStars(float hole, float time)
+{
+    const u32 colors[] = {GetColor(255, 255, 255), GetColor(255, 226, 150), GetColor(255, 170, 226), GetColor(160, 220, 255)};
+    for(int i = 0; i < SHUTTER_DUST + SHUTTER_STARS; ++i) {
+        // 外側ほど広いので、平方根で均等に散らす
+        const float inside = SHUTTER_SEAL + SHUTTER_RING * 2.0f;
+        const float radius = sqrtf(inside * inside + (SHUTTER_OUT * SHUTTER_OUT - inside * inside) * Noise(i * 3.0f + 1.0f));
+        if(radius < hole + SHUTTER_RING)
+            continue;
+        const float angle = 2.0f * DX_PI_F * Noise(i * 3.0f + 2.0f) + time * SHUTTER_SWIRL;
+        const float x     = DESIGN_W * 0.5f + cosf(angle) * radius;
+        const float y     = DESIGN_H * 0.5f + sinf(angle) * radius;
+        const float light = 0.65f + 0.35f * sinf(time * 4.0f + i);
+        const u32   color = colors[i % std::size(colors)];
+        const float size  = Noise(i * 3.0f + 3.0f);
+        if(i < SHUTTER_DUST)
+            List()->AddCircleFilled(ToImPos(x, y), (1.0f + 1.6f * size) * ScaleX(), ToImColor(color, static_cast<int>(light * 200.0f)), 8);
+        else
+            AddStar(x, y, (9.0f + 24.0f * size * size) * light, color, light);
+    }
+}
+}    // namespace
+
+void Shutter(float rate, float time, float progress)
+{
+    if(!IsImGui() || rate <= 0.0f)
+        return;
+    const float x    = DESIGN_W * 0.5f;
+    const float y    = DESIGN_H * 0.5f;
+    const float hole = SHUTTER_OUT * (1.0f - rate);
+
+    AddShutterBack(hole);
+    AddShutterStars(hole, time);
+
+    // ふちの魔法陣は、小さくなりきる手前で止めて、中央の紋章として残す
+    AddMagicCircle(x, y, (std::max)(hole, SHUTTER_SEAL), Gold(), (std::min)(rate * 3.0f, 1.0f), time * SHUTTER_TURN);
+    if(progress <= 0.0f)
+        return;
+
+    // 読み込みの輪は、上から時計回りに伸ばす。先には光を付ける
+    const float  start = -DX_PI_F * 0.5f;
+    const float  end   = start + DX_PI_F * 2.0f * (std::min)(progress, 1.0f);
+    const float  ring  = SHUTTER_SEAL + SHUTTER_RING;
+    List()->AddCircle(ToImPos(x, y), ring * ScaleX(), ToImColor(Gold(), 50), SHUTTER_DIVIDE, 4.0f * ScaleX());
+    List()->PathArcTo(ToImPos(x, y), ring * ScaleX(), start, end, SHUTTER_DIVIDE);
+    List()->PathStroke(ToImColor(GetColor(255, 232, 170)), 0, 4.0f * ScaleX());
+    AddStar(x + cosf(end) * ring, y + sinf(end) * ring, 14.0f, GetColor(255, 255, 255), 1.0f);
+}
+
 void Backdrop()
 {
     if(!IsImGui()) {
@@ -344,28 +533,8 @@ void Backdrop()
 
 void MagicCircle(float x, float y, float radius, u32 color, float alpha, float speed)
 {
-    if(!IsImGui())
-        return;
-    auto*       dl    = List();
-    const ImU32 c     = ToImColor(color, static_cast<int>(alpha * 255.0f));
-    const ImU32 soft  = ToImColor(color, static_cast<int>(alpha * 70.0f));
-    const float line  = (std::max)(radius * 0.012f, 1.0f) * ScaleX();
-    const float turn  = Time() * speed;
-    auto        point = [&](float angle, float r) { return ToImPos(x + cosf(angle) * r, y + sinf(angle) * r); };
-
-    // 外側の二重の輪と目盛り、逆に回る2つの三角、内側の輪
-    dl->AddCircle(ToImPos(x, y), radius * ScaleX(), soft, 0, line * 4.0f);
-    dl->AddCircle(ToImPos(x, y), radius * ScaleX(), c, 0, line * 1.4f);
-    dl->AddCircle(ToImPos(x, y), radius * 0.86f * ScaleX(), c, 0, line);
-    dl->AddCircle(ToImPos(x, y), radius * 0.43f * ScaleX(), c, 0, line);
-    for(int i = 0; i < CIRCLE_TICKS; ++i) {
-        const float angle = 2.0f * DX_PI_F * i / CIRCLE_TICKS + turn;
-        dl->AddLine(point(angle, radius * (i % 4 == 0 ? 0.88f : 0.92f)), point(angle, radius * 0.98f), c, line);
-    }
-    for(int k = 0; k < 2; ++k) {
-        const float base = DX_PI_F * k / 3.0f - turn * 0.6f;
-        dl->AddTriangle(point(base, radius * 0.86f), point(base + DX_PI_F * 2.0f / 3.0f, radius * 0.86f), point(base + DX_PI_F * 4.0f / 3.0f, radius * 0.86f), c, line);
-    }
+    if(IsImGui())
+        AddMagicCircle(x, y, radius, color, alpha, Time() * speed);
 }
 
 void LockOn(float x, float y, float radius, u32 color)
@@ -400,17 +569,40 @@ void Sparkles(float x, float y, float w, float h, int count, u32 color)
     if(!IsImGui())
         return;
     // 場所は番号から決め、1つずつずらして光らせる。1周するごとに場所を変える
-    auto noise = [](float seed) {
-        const float value = sinf(seed * 12.9898f) * 43758.547f;
-        return value - floorf(value);
-    };
     for(int i = 0; i < count; ++i) {
-        const float phase = Time() / STAR_CYCLE + noise(i + 0.5f);
+        const float phase = Time() / STAR_CYCLE + Noise(i + 0.5f);
         const float cycle = fmodf(floorf(phase), 97.0f);
         const float light = sinf((phase - floorf(phase)) * DX_PI_F);
         const float seed  = i * 7.0f + cycle * 3.0f + 1.0f;
-        AddStar(x + w * noise(seed), y + h * noise(seed + 2.3f), (3.0f + 5.0f * noise(seed + 5.1f)) * light, color, light);
+        AddStar(x + w * Noise(seed), y + h * Noise(seed + 2.3f), (3.0f + 5.0f * Noise(seed + 5.1f)) * light, color, light);
     }
+}
+
+void Check(float x, float y, float radius)
+{
+    // チェックの角(半径を1とした位置)
+    constexpr ImVec2 MARK[] = {{-0.46f, 0.04f}, {-0.12f, 0.38f}, {0.48f, -0.32f}};
+    const float      line   = radius * 0.2f * ScaleX();
+    const u32        white  = GetColor(255, 255, 255);
+    const u32        green  = GetColor(46, 190, 98);
+    ImVec2           points[std::size(MARK)];
+    if(!IsImGui()) {
+        for(size_t i = 0; i < std::size(MARK); ++i) points[i] = ImVec2((x + MARK[i].x * radius) * ScaleX(), (y + MARK[i].y * radius) * ScaleY());
+        DrawCircleAA(x * ScaleX(), y * ScaleY(), radius * ScaleX(), MARK_DIVIDE, green, TRUE);
+        for(size_t i = 0; i + 1 < std::size(MARK); ++i) DrawLineAA(points[i].x, points[i].y, points[i + 1].x, points[i + 1].y, white, line);
+        return;
+    }
+
+    for(size_t i = 0; i < std::size(MARK); ++i) points[i] = ToImPos(x + MARK[i].x * radius, y + MARK[i].y * radius);
+    auto*        dl     = List();
+    const ImVec2 center = ToImPos(x, y);
+    for(int i = GLOW_STEPS; i > 0; --i) dl->AddCircleFilled(center, (radius + 5.0f * i) * ScaleX(), ToImColor(GetColor(90, 255, 150), 16));
+    Gradient(y - radius, y + radius, GetColor(104, 236, 142), GetColor(20, 140, 78), [&](ImDrawList* list) { list->AddCircleFilled(center, radius * ScaleX(), IM_COL32_WHITE); });
+    dl->AddCircle(center, radius * ScaleX(), ToImColor(Gold()), 0, 3.0f * ScaleX());
+
+    // 線の端と角を丸くする
+    dl->AddPolyline(points, static_cast<int>(std::size(points)), ToImColor(white), 0, line);
+    for(const ImVec2& point : points) dl->AddCircleFilled(point, line * 0.5f, ToImColor(white));
 }
 
 void Gem(float x, float y, float size, u32 color, bool lit)
@@ -533,39 +725,74 @@ void Heart(float x, float y, float size, u32 color, float rate)
     if(rate <= 0.0f)
         return;
 
+    // 面の傾きと、左上から当たる光の向きで明るさを決める
     const u32 white = GetColor(255, 255, 255);
-    const u32 dark  = GetColor(40, 0, 70);
-    if(IsImGui())
-        List()->PushClipRect(ToImPos(x, y), ToImPos(x + size * rate, y + size), true);
-    else
-        SetDrawArea(static_cast<int>(x * ScaleX()), static_cast<int>(y * ScaleY()), static_cast<int>((x + size * rate) * ScaleX()), static_cast<int>((y + size) * ScaleY()));
+    const u32 dark  = Mix(color, GetColor(40, 0, 70), 0.75f);
+    int       red = 0, green = 0, blue = 0;
+    GetColor2(color, &red, &green, &blue);
+    const u32 shine = Mix(color, white, (std::max)({red, green, blue}) / 255.0f);    // 光が当たった所の色(暗い色のハートは控えめに光らせる)
+    auto      shade = [&](const int (&facet)[3]) {
+        const HeartPoint& a      = HEART_POINTS[facet[0]];
+        const HeartPoint& b      = HEART_POINTS[facet[1]];
+        const HeartPoint& c      = HEART_POINTS[facet[2]];
+        float3            normal = cross(float3(b.x - a.x, b.y - a.y, b.height - a.height), float3(c.x - a.x, c.y - a.y, c.height - a.height));
+        if((float)normal.z < 0.0f)
+            normal = -normal;
+        const float light = ((float)dot(normalize(normal), normalize(float3(-0.5f, -0.7f, 0.6f))) - HEART_FLAT) * HEART_SHINE;
+        return Mix(color, light >= 0.0f ? shine : dark, (std::min)(fabsf(light), 1.0f));
+    };
 
-    // 面ごとに明るさを変えて、カットした結晶に見せる
-    for(const auto& facet : HEART_FACETS) {
-        for(bool right : {false, true}) {
-            const float light = right ? facet.right_light : facet.left_light;
-            const u32   shade = Mix(color, light >= 0.0f ? white : dark, fabsf(light));
-            ImVec2      points[4];
-            for(int i = 0; i < facet.count; ++i) {
-                // 反転すると回る向きが逆になるので、並びも逆にする
-                const ImVec2& p = facet.points[right ? i : facet.count - 1 - i];
-                points[i]       = ImVec2(x + size * (right ? 1.0f - p.x : p.x), y + size * p.y);
-            }
-            if(IsImGui()) {
-                for(auto& point : points) point = ToImPos(point.x, point.y);
-                List()->AddConvexPolyFilled(points, facet.count, ToImColor(shade));
-                List()->AddPolyline(points, facet.count, ToImColor(Mix(color, white, 0.6f), 110), ImDrawFlags_Closed, 1.0f);
-                continue;
-            }
-            for(int i = 1; i + 1 < facet.count; ++i)
-                DrawTriangleAA(points[0].x * ScaleX(), points[0].y * ScaleY(), points[i].x * ScaleX(), points[i].y * ScaleY(), points[i + 1].x * ScaleX(), points[i + 1].y * ScaleY(), shade, TRUE);
-        }
-    }
     if(!IsImGui()) {
+        SetDrawArea(static_cast<int>(x * ScaleX()), static_cast<int>(y * ScaleY()), static_cast<int>((x + size * rate) * ScaleX()), static_cast<int>((y + size) * ScaleY()));
+        for(const auto& facet : HEART_FACETS) {
+            const HeartPoint& a = HEART_POINTS[facet[0]];
+            const HeartPoint& b = HEART_POINTS[facet[1]];
+            const HeartPoint& c = HEART_POINTS[facet[2]];
+            DrawTriangleAA((x + a.x * size) * ScaleX(), (y + a.y * size) * ScaleY(), (x + b.x * size) * ScaleX(), (y + b.y * size) * ScaleY(), (x + c.x * size) * ScaleX(),
+                           (y + c.y * size) * ScaleY(), shade(facet), TRUE);
+        }
         SetDrawAreaFull();
         return;
     }
-    List()->PopClipRect();
+
+    // 角ごとの色。左上は表面で跳ね返った光、右下は中を通り抜けた光で明るくする
+    auto lit = [&](u32 base, const HeartPoint& p) {
+        const float front = hypotf(p.x - 0.26f, p.y - 0.18f) / 0.26f;
+        const float back  = hypotf(p.x - 0.68f, p.y - 0.64f) / 0.26f;
+        return Mix(Mix(base, Mix(color, shine, 0.45f), 0.6f * expf(-back * back)), shine, 0.45f * expf(-front * front));
+    };
+    auto*        dl    = List();
+    const ImVec2 pixel = ImGui::GetFontTexUvWhitePixel();
+    auto         place = [&](const HeartPoint& p) { return ToImPos(x + p.x * size, y + p.y * size); };
+    const ImVec2 heart = ToImPos(x + size * 0.5f, y + size * 0.45f);
+    auto         outer = [&](const HeartPoint& p) {
+        // 輪郭の外へ1ドットぶん広げた位置(ここへ向けて透明にして、ぎざぎざを消す)
+        const ImVec2 at     = place(p);
+        const float  length = (std::max)(hypotf(at.x - heart.x, at.y - heart.y), 1.0f);
+        return ImVec2(at.x + (at.x - heart.x) / length, at.y + (at.y - heart.y) / length);
+    };
+    dl->PushClipRect(ToImPos(x - 2.0f, y - 2.0f), ToImPos(rate < 1.0f ? x + size * rate : x + size + 2.0f, y + size + 2.0f), true);
+    for(const auto& facet : HEART_FACETS) {
+        // 面どうしのすき間が線に見えないよう、ふちをぼかさずに隙間なく並べる
+        const u32 base = shade(facet);
+        dl->PrimReserve(3, 3);
+        for(int index : facet) dl->PrimVtx(place(HEART_POINTS[index]), pixel, ToImColor(lit(base, HEART_POINTS[index])));
+
+        const int a = facet[0];
+        const int b = facet[1];
+        if(a >= HEART_OUTLINE || b >= HEART_OUTLINE)
+            continue;
+        const ImU32 color_a = ToImColor(lit(base, HEART_POINTS[a]));
+        const ImU32 color_b = ToImColor(lit(base, HEART_POINTS[b]));
+        dl->PrimReserve(6, 6);
+        dl->PrimVtx(place(HEART_POINTS[a]), pixel, color_a);
+        dl->PrimVtx(place(HEART_POINTS[b]), pixel, color_b);
+        dl->PrimVtx(outer(HEART_POINTS[b]), pixel, color_b & ~IM_COL32_A_MASK);
+        dl->PrimVtx(place(HEART_POINTS[a]), pixel, color_a);
+        dl->PrimVtx(outer(HEART_POINTS[b]), pixel, color_b & ~IM_COL32_A_MASK);
+        dl->PrimVtx(outer(HEART_POINTS[a]), pixel, color_a & ~IM_COL32_A_MASK);
+    }
+    dl->PopClipRect();
 }
 
 void HeartGlint(float x, float y, float size)

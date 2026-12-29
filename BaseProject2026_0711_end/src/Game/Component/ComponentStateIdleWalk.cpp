@@ -86,29 +86,10 @@ void ComponentStateIdleWalk::Update()
     }
 
     // 移動方向
-    float3 dir{0, 0, 0};
-    if(IsKey(key_up_))
-        dir += {0, 0, -1};
-
-    if(IsKey(key_down_))
-        dir += {0, 0, 1};
-
-    if(IsKey(key_right_))
-        dir += {-1, 0, 0};
-
-    if(IsKey(key_left_))
-        dir += {1, 0, 0};
+    float3 dir = GetInputDirection();
 
     // 移動キーが押されているか?
     if((float)length(dir) > 0.0f) {
-        // 斜めが押されていることを考慮し、
-        // その方向の移動スピードを1とし、スピードを掛け合わせる
-        dir = normalize(dir);
-
-        // 方向反転デバフ中なら押した方向と逆に動く(前後左右すべて180度反転)
-        if(flip_dir_)
-            dir = -dir;
-
         // 溜めている間は足を止め、押した方向へゆっくり向きだけ変える(離した所で止まるので細かく狙える)
         if(aiming) {
             if(auto mdl = owner->GetComponent<ComponentModel>()) {
@@ -159,6 +140,35 @@ void ComponentStateIdleWalk::Update()
             mdl->PlayAnimationNoSame("idle", true);
         }
     }
+}
+
+float3 ComponentStateIdleWalk::GetInputDirection() const
+{
+    float3 dir{0, 0, 0};
+    if(IsKey(key_up_))
+        dir += {0, 0, -1};
+
+    if(IsKey(key_down_))
+        dir += {0, 0, 1};
+
+    if(IsKey(key_right_))
+        dir += {-1, 0, 0};
+
+    if(IsKey(key_left_))
+        dir += {1, 0, 0};
+
+    if((float)length(dir) <= 0.0f)
+        return dir;
+
+    // 斜めでも長さを1にそろえる。方向反転デバフ中なら、押した方向と逆にする(前後左右すべて180度反転)
+    dir = normalize(dir);
+    return flip_dir_ ? -dir : dir;
+}
+
+void ComponentStateIdleWalk::FaceTo(const float3& dir)
+{
+    if(auto mdl = GetOwner()->GetComponent<ComponentModel>())
+        mdl->SetRotationToVectorWithLimit(mul(dir, quaternion::rotation_axis({0, 1, 0}, front_rot_ * DegToRad)), AIM_SNAP_LIMIT);
 }
 
 ComponentStateIdleWalkPtr ComponentStateIdleWalk::SetMoveSpeed(const float speed)

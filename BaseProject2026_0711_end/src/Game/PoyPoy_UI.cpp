@@ -9,6 +9,7 @@
 #include "PoyPoy_MatchSetup.h"
 #include "PoyPoy_Params.h"
 #include "Component/ComponentPickUp.h"
+#include "Component/ComponentDodge.h"
 #include "Component/ComponentKnockback.h"
 #include "Component/ComponentPsycho.h"
 
@@ -69,6 +70,9 @@ constexpr float MARK_TEXT   = 22.0f;    //!< 頭上の札の文字の大きさ
 constexpr float MARK_TOP    = 36.0f;    //!< 頭上の札を出す、一番上の高さ
 constexpr float AIM_RADIUS  = 7.0f;     //!< 落下地点の目印の半径(ワールド座標)
 constexpr int   AIM_PATH_POINTS = 24;  //!< 飛ぶ道筋の矢印を作る点の数
+constexpr float DODGE_W     = 38.0f;    //!< 前転の待ち時間のゲージの幅
+constexpr float DODGE_H     = 6.0f;     //!< 前転の待ち時間のゲージの高さ
+constexpr float DODGE_GAP   = 4.0f;     //!< 番号の札の先から、前転の待ち時間のゲージまでの間隔
 constexpr float LOCK_HEIGHT = 7.0f;     //!< 狙っている相手に出すカーソルの高さ(足元から。ワールド座標)
 constexpr float LOCK_RADIUS = 44.0f;    //!< 狙っている相手に出すカーソルの半径
 constexpr float LOCK_STEP   = 9.0f;     //!< 同じ相手を何人かで狙ったときに、カーソルを広げる幅
@@ -335,6 +339,10 @@ void PoyPoy_UI::drawPlayerMarks()
             const bool under_timer = fabsf(x - DESIGN_W * 0.5f) < TIMER_W * 0.5f + MARK_TEXT;
             y                      = (std::max)(y, MARK_TOP + (under_timer ? TIMER_Y + TIMER_H : 0.0f));
             UIDraw::Tag(x, y, MARK_TEXT, UIDraw::PlayerColor(i), std::format("{}P", i + 1));
+
+            // 前転のあと、次にできるようになるまでの間だけ、番号の下に短いゲージを出す
+            if(auto dodge = player->GetComponent<ComponentDodge>(); dodge && dodge->GetReadyRate() < 1.0f)
+                UIDraw::Bar(x - DODGE_W * 0.5f, y + DODGE_GAP, DODGE_W, DODGE_H, dodge->GetReadyRate(), GetColor(140, 226, 255), GetColor(24, 18, 58));
 
             // ジャスト溜めで投げたことを、番号の上に少しの間だけ出す
             auto pick_up = player->GetComponent<ComponentPickUp>();

@@ -7,6 +7,7 @@
 //!         XMMatrixTranspose(matrix), HLSL uses mul(v, M). All callers pass
 //!         plain row-vector matrices and never think about packing.
 //---------------------------------------------------------------------------
+#include "SurfaceShading.h"
 #include "GameSceneObject.h"
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -95,7 +96,8 @@ public:
                  // All three null (or flag-off CB) = exact pre-night30 math.
                  ID3D11ShaderResourceView* shadowSrv = nullptr,
                  ID3D11Buffer* shadowCb = nullptr,
-                 ID3D11SamplerState* shadowCmp = nullptr);
+                 ID3D11SamplerState* shadowCmp = nullptr,
+                 SurfaceShading::Style style = SurfaceShading::Style::Default);
 
     //! PBR PS available? (true after successful Init)
     //! Cut away everything above a world height in the following draws (nullptr = off).

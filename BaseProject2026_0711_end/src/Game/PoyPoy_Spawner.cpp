@@ -5,6 +5,7 @@
 
 #include "PoyPoy_Spawner.h"
 #include "PoyPoy_Params.h"
+#include "PoyPoy_Sound.h"
 #include "PoyPoy_Crystal.h"
 #include "PoyPoy_SmallCrystal.h"
 #include "PoyPoy_Rock.h"
@@ -327,6 +328,9 @@ void Spawner::SpawnOne(bool follow, float delay)
     if(!item)
         return;
 
+    // 試合の始めに並べる物では鳴らさない
+    if(follow)
+        Sound::Play(Sound::SE::Spawn);
     const float3 pos = follow ? GetWorldMatrix().translate() : FindFreePoint(GetCircleRadius(item.get()));
     item->SetTranslate(pos);
 

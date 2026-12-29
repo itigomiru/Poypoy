@@ -279,6 +279,7 @@ void ComponentPickUp::ShiftAimTarget(int step)
     auto target = GetAimTarget();
     if(!target || shift_wait_ > 0.0f)
         return;
+    PoyPoy::Sound::Play(PoyPoy::Sound::SE::Cursor);
     shift_wait_ = AIM_SHIFT_WAIT;
     aim_target_ = ComponentPsycho::FindNext(target, step, GetOwner());
 }
@@ -608,7 +609,8 @@ void ComponentPickUp::Update()
     }
 
     // 今拾える物を1つに決める。拾うのも光らせるのもこれを使うので、光っている物が必ず拾える
-    auto can_pick_up = [&] { return !knocking && !IsStunned() && (state_ == PickUpState::None || state_ == PickUpState::Throwing); };
+    auto dodge       = GetOwner()->GetComponent<ComponentDodge>();
+    auto can_pick_up = [&] { return !knocking && !IsStunned() && !(dodge && dodge->IsDodging()) && (state_ == PickUpState::None || state_ == PickUpState::Throwing); };
     if(can_pick_up()) {
         FindTarget();
     }
@@ -656,14 +658,9 @@ void ComponentPickUp::Update()
         }
         break;
     case PickUpState::Charging: {
-        // 前転したら溜めをやめて持ち直す(溜めている途中でも攻撃を避けられるように)
-        auto dodge = GetOwner()->GetComponent<ComponentDodge>();
-        if(dodge && dodge->IsDodging()) {
-            state_ = PickUpState::Holding;
-            break;
-        }
-
         charge_time_ += dt;
+        if(charge_time_ >= CHARGE_TIME && charge_time_ - dt < CHARGE_TIME)
+            PoyPoy::Sound::Play(PoyPoy::Sound::SE::Charge);
         if(hold_time_ >= 0.0f)
             hold_time_ = (std::max)(hold_time_ - dt, 0.0f);
 
@@ -683,13 +680,6 @@ void ComponentPickUp::Update()
         break;
     }
     case PickUpState::PsychoAim: {
-        // 前転したら狙うのをやめて持ち直す(溜めと同じ。エネルギーは減らない)
-        auto dodge = GetOwner()->GetComponent<ComponentDodge>();
-        if(dodge && dodge->IsDodging()) {
-            state_ = PickUpState::Holding;
-            break;
-        }
-
         psycho_time_ += dt;
         shift_wait_   = (std::max)(shift_wait_ - dt, 0.0f);
         UpdateAimTarget();

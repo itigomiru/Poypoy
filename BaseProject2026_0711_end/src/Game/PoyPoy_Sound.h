@@ -22,6 +22,17 @@ enum class SE : u32 {
     KnockOut,   //!< 倒れる
     Blast,      //!< 爆発
     Break,      //!< 物が砕ける
+    Dodge,      //!< 前転回避
+    Bounce,     //!< 投げた物が床や壁で跳ね返る
+    Land,       //!< 重い物が落ちる
+    Charge,     //!< 溜めきった
+    Spawn,      //!< 魔法陣から物が出る
+    Meteor,     //!< METEORが落ち始める
+    Item,       //!< アイテムを取る
+    Warning,    //!< 壁が狭まり始める
+    Ready,      //!< 必殺技のゲージがたまった
+    Finish,     //!< 試合が決まった
+    Transition, //!< 画面が切り替わる
     Max,
 };
 

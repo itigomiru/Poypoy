@@ -12,6 +12,7 @@
 #include "PoyPoy_MenuStage.h"
 #include "PoyPoy_Sound.h"
 #include "PoyPoy_Title.h"
+#include "PoyPoy_Transition.h"
 #include "PoyPoy_UIDraw.h"
 
 namespace PoyPoy {
@@ -108,7 +109,7 @@ void PoyPoy_GameOver::Update()
     // 成績を読む時間を取りつつ、少し待てば決定キーで飛ばせる(試合中の連打で飛ばさないように)
     const bool skip = GetSceneTime() >= SKIP_WAIT_TIME && MatchSetup::FindPressedDevice() != MatchSetup::DEVICES;
     if(skip || GetSceneTime() >= SHOW_TIME)
-        Scene::Change(Scene::GetScene<PoyPoy_Title>());
+        Transition::To(Scene::GetScene<PoyPoy_Title>());
 }
 
 void PoyPoy_GameOver::LateDraw()

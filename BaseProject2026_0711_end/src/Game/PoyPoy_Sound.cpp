@@ -17,12 +17,14 @@ constexpr const char* FOLDER       = "data/Game/Sounds/";            //!< 音を
 constexpr const char* EXTENSIONS[] = {".wav", ".ogg", ".mp3"};    //!< 使える形式
 
 //! ファイル名(拡張子なし。並びは SE、BGM と同じ)
-constexpr const char* SE_NAMES[]  = {"cursor", "decide", "count", "go", "pickup", "throw", "just", "psycho", "hit", "ko", "blast", "break"};
+constexpr const char* SE_NAMES[]  = {"cursor", "decide", "count", "go", "pickup", "throw", "just", "psycho", "hit", "ko", "blast", "break",
+                                       "dodge", "bounce", "land", "charge", "spawn", "meteor", "item", "warning", "ready", "finish", "transition"};
 constexpr const char* BGM_NAMES[] = {"bgm_menu", "bgm_battle", "bgm_result"};
 static_assert(std::size(SE_NAMES) == static_cast<size_t>(SE::Max));
 static_assert(std::size(BGM_NAMES) == static_cast<size_t>(BGM::Max));
 
 constexpr int NO_SOUND   = -1;     //!< ファイルがない音のハンドル
+constexpr int REPEAT_WAIT = 50;    //!< 同じ音を続けて鳴らすときに空ける時間(ミリ秒。重なって大きくなりすぎないように)
 constexpr int MAX_VOLUME = 255;    //!< DxLibの音量の最大値
 
 int g_bgm = NO_SOUND;    //!< 今流しているBGMのハンドル
@@ -56,6 +58,13 @@ void Play(SE se)
     const int         handle  = handles[static_cast<size_t>(se)];
     if(handle == NO_SOUND)
         return;
+
+    static std::array<int, static_cast<size_t>(SE::Max)> last{};    // 前に鳴らした時刻
+    int&                                                 before = last[static_cast<size_t>(se)];
+    const int                                            now    = GetNowCount();
+    if(before != 0 && now - before < REPEAT_WAIT)
+        return;
+    before = now;
     ChangeVolumeSoundMem(static_cast<int>(MAX_VOLUME * SE_VOLUME), handle);
     PlaySoundMem(handle, DX_PLAYTYPE_BACK);
 }

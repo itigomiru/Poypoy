@@ -337,7 +337,7 @@ void Ring::UpdateRadius()
     if(passed <= 0.0f)
         return;
     if(shrink_time_ <= 0.0f)
-        Sound::Play(Sound::SE::Go);
+        Sound::Play(Sound::SE::Warning);
     shrink_time_ += GetDeltaTime();
 
     const float target = RADIUS + (SHRINK_RADIUS - RADIUS) * (std::min)(passed / SHRINK_TIME, 1.0f);

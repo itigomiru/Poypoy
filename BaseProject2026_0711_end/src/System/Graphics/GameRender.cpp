@@ -190,12 +190,14 @@ static const std::string kPsPbrCode =
     "Texture2D tMetal : register(t3);\n"
     "SamplerState ss : register(s0);\n")
     + kShadowHdr + kIblHdr +
-    PbrShading::FragLib() +
+    PbrShading::FragLib() + SurfaceShading::Lib() +
     "float4 main(float4 pos:SV_Position, float3 nrm:TEXCOORD0, float3 wpos:TEXCOORD1, float2 uv:TEXCOORD2):SV_Target {\n"
     "  float3 N = normalize(nrm);\n"
     "  float4 tint = baseColor;\n"
     "  if(texFlags.x > 0.5) tint *= tBase.Sample(ss, uv);\n"
     "  float3 baseCol = tint.rgb;\n"
+    "  float footprint = max(length(ddx(wpos)), length(ddy(wpos)));\n"
+    "  if(eyePos.w > 1.5) SfGround(wpos, footprint, N, baseCol);    // Style::Ground\n"
     "  float rough = material.x; float metal = material.y;\n"
     "  if(texFlags.z > 0.5) rough = tRough.Sample(ss, uv).r;\n"
     "  if(texFlags.w > 0.5) metal = tMetal.Sample(ss, uv).r;\n"
@@ -232,7 +234,7 @@ static const std::string kPsPbrTbnCode =
     "Texture2D tNormal : register(t4);\n"
     "SamplerState ss : register(s0);\n")
     + kShadowHdr + kIblHdr +
-    PbrShading::FragLib() +
+    PbrShading::FragLib() + SurfaceShading::Lib() +
     "float4 main(float4 pos:SV_Position, float3 T:TEXCOORD0, float3 B:TEXCOORD1, float3 N0:TEXCOORD2, float3 wpos:TEXCOORD3, float2 uv:TEXCOORD4):SV_Target {\n"
     "  float3 Tt = normalize(T); float3 Bt = normalize(B); float3 Nt = normalize(N0);\n"
     "  float3 nt = tNormal.Sample(ss, uv).xyz * 2.0 - 1.0;\n"
@@ -248,6 +250,13 @@ static const std::string kPsPbrTbnCode =
     "  float3 L = normalize(lightDir.xyz);\n"
     + kShadowTail + PbrShading::IblTail() +
     "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
+    "  float3 facetN = normalize(cross(ddx(wpos), ddy(wpos)));\n"
+    "  if(eyePos.w > 0.5 && eyePos.w < 1.5) {    // Style::Crystal\n"
+    "    if(dot(facetN, V) < 0.0) facetN = -facetN;\n"
+    "    float3 envSpec = 0.0; float3 envDiff = ambEff;\n"
+    "    if(iblOn > 0.5) { envSpec = tEnv.SampleLevel(sEnv, reflect(-V, facetN), 1.0).rgb * iblIntensity; envDiff = tEnv.SampleLevel(sEnv, facetN, max(envMipMax - 2.0, 0.0)).rgb * iblIntensity; }\n"
+    "    return float4(SfCrystal(wpos, model, facetN, V, L, shadow, material.w, envSpec, envDiff), tint.a);\n"
+    "  }\n"
     "  float3 e = emissive.rgb;\n"
     "  if(texFlags.y > 0.5) e *= tEmissive.Sample(ss, uv).rgb;\n"
     "  return float4(c + e, tint.a);    // linear HDR (caller blit tonemaps)\n"
@@ -672,7 +681,7 @@ void GameRender::DrawPbr(unsigned handle, const DirectX::XMMATRIX& model,
                            ID3D11ShaderResourceView* roughnessSrv, ID3D11ShaderResourceView* metallicSrv,
                            ID3D11ShaderResourceView* normalSrv,
                            ID3D11ShaderResourceView* shadowSrv, ID3D11Buffer* shadowCb,
-                           ID3D11SamplerState* shadowCmp)
+                           ID3D11SamplerState* shadowCmp, SurfaceShading::Style style)
 {
     if (!m_ready || handle == 0 || handle >= m_meshes.size() || !m_psPbr) return;
     MeshData& md = m_meshes[handle];
@@ -683,7 +692,7 @@ void GameRender::DrawPbr(unsigned handle, const DirectX::XMMATRIX& model,
     XMStoreFloat4x4(&cb.model, XMMatrixTranspose(model));
     // Same light direction as DrawMaterial so the PBR<->Lambert A/B is fair.
     XMStoreFloat4(&cb.lightDir, PbrShading::LightToDir());
-    XMStoreFloat4(&cb.eyePos, XMVectorSet(eyePos.x, eyePos.y, eyePos.z, 0.0f));
+    XMStoreFloat4(&cb.eyePos, XMVectorSet(eyePos.x, eyePos.y, eyePos.z, static_cast<float>(style)));
     cb.emissive  = emissive;
     cb.baseColor = baseColor;
     cb.material  = XMFLOAT4(rough, metal, ambient, lightIntensity);

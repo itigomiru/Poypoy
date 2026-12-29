@@ -3,6 +3,7 @@
 //! @brief  必殺技(サイコ・グローブ)コンポーネント
 //---------------------------------------------------------------------------
 #include <Game/PoyPoy_Params.h>
+#include <Game/PoyPoy_Sound.h>
 #include "ComponentPsycho.h"
 #include "ComponentKnockback.h"
 #include <Game/PoyPoy_Bomb.h>
@@ -217,7 +218,10 @@ ComponentPsychoPtr ComponentPsycho::SetRecover(float recover)
 
 void ComponentPsycho::Recover(float amount)
 {
-    energy_ = std::clamp(energy_ + amount, 0.0f, GetMaxEnergy());
+    const bool could = CanUse();
+    energy_          = std::clamp(energy_ + amount, 0.0f, GetMaxEnergy());
+    if(!could && CanUse())
+        PoyPoy::Sound::Play(PoyPoy::Sound::SE::Ready);
 }
 
 bool ComponentPsycho::Consume()
@@ -360,6 +364,9 @@ bool ComponentPsychoShot::UpdateMeteor(const ComponentThrowablePtr& throwable, f
     const float3 pos     = GetOwner()->GetWorldMatrix().translate();
     const float  lift    = throwable->GetGravityAccel() * dt;    // 重力ぶんを打ち消す速さ
     const bool   falling = time_ >= METEOR_RISE + METEOR_TRACK;
+
+    if(falling && time_ - dt < METEOR_RISE + METEOR_TRACK)
+        PoyPoy::Sound::Play(PoyPoy::Sound::SE::Meteor);
 
     // 真上にいる間だけ相手を追い、落ち始めたら場所を変えない(印を見て避けられるように)
     if(auto target = falling ? nullptr : UpdateTarget(throwable))
