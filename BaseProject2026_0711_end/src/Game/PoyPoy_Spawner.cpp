@@ -37,6 +37,8 @@ const Param RUSH_COOLDOWN("Spawner", "RushCooldown", 1.0f);    //!< 場の投げ
 const Param RUSH_SPEED_RATE("Spawner", "RushSpeedRate", 3.0f);    //!< 場の投げ物が半分以下のときの、移動の速さの倍率
 const Param START_DELAY("Spawner", "StartDelay", 1.0f);    //!< ゲーム開始時に出す投げ物の、出始めのばらつき(秒)
 
+const Param START_CLEAR("Spawner", "StartClear", 45.0f, 0.0f, 100.0f);    //!< ゲーム開始時に物を出さない、ステージ中央の半径(プレイヤーは中央から32～36の所に並ぶ)
+
 constexpr float CIRCLE_RADIUS     = 11.0f;    //!< 魔法陣の半径(大きい投げ物を出すときは広がる)
 constexpr float CIRCLE_SPREAD     = 4.0f;     //!< 投げ物の端から魔法陣の縁までの余裕
 constexpr int   PLACE_TRIES       = 64;       //!< 重ならない場所を探す回数
@@ -260,14 +262,14 @@ void Spawner::UpdateCircle(float dt)
     NativeEffects::SetPosition(dust_, center);
 }
 
-//! @brief ステージ中央から radius 以内の、飛行の高さのランダム地点を作る
-float3 Spawner::RandomPoint(float radius) const
+//! @brief ステージ中央から inner 以上 radius 以内の、飛行の高さのランダム地点を作る
+float3 Spawner::RandomPoint(float radius, float inner) const
 {
     static std::mt19937 rng{std::random_device{}()};
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
 
     const float angle    = unit(rng) * 360.0f * DegToRad;
-    const float distance = sqrtf(unit(rng)) * radius;    // 平方根にすると、中央に偏らず均等に散らばる
+    const float distance = sqrtf(inner * inner + unit(rng) * (radius * radius - inner * inner));    // 平方根にすると、中央に偏らず均等に散らばる
     return float3(cosf(angle) * distance, wander_height_, sinf(angle) * distance);
 }
 
@@ -276,8 +278,12 @@ float3 Spawner::FindFreePoint(float radius) const
 {
     float3 best;
     float  best_space = -FLT_MAX;
+
+    // 魔法陣の縁が、中央の空けておく範囲にかからないようにする
+    const float outer = initial_radius_ * Ring::GetRadiusRate();
+    const float inner = (std::min)(START_CLEAR + radius, outer);
     for(int i = 0; i < PLACE_TRIES && best_space < 0.0f; ++i) {
-        const float3 point = RandomPoint(initial_radius_ * Ring::GetRadiusRate());
+        const float3 point = RandomPoint(outer, inner);
 
         // 一番近い魔法陣との、縁から縁までのすき間
         float space = (float)length(point - GetWorldMatrix().translate()) - radius - CIRCLE_RADIUS;

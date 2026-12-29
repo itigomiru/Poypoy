@@ -23,7 +23,7 @@ constexpr float KNOCK_GRAVITY   = 98.0f;     //!< 落ちる加速度
 constexpr float TILT_TIME       = 0.3f;      //!< 飛び始めてから体が横倒しになるまでの時間(秒)
 constexpr float BOUNCE_RATE     = 0.35f;     //!< 地面で弾んだあとに残る上向きの速さの割合
 constexpr float LAND_SLOW       = 0.5f;      //!< 地面に落ちたあとに残る水平の速さの割合
-const PoyPoy::Param LIE_TIME("Knockback", "DownTime", 1.2f);    //!< ダウンして倒れている時間(秒。この間だけ掴んで持ち上げられる)
+const PoyPoy::Param LIE_TIME("Knockback", "DownTime", 0.7f);    //!< ダウンして倒れている時間(秒。この間だけ掴んで持ち上げられる)
 constexpr float GET_UP_TIME     = 0.25f;     //!< 起き上がる時間(秒)
 constexpr float KNOCK_OUT_SCALE = 0.3f;      //!< HPが0になってその場で倒れるときの、吹き飛びの強さの倍率
 constexpr float TILT_ANGLE      = 90.0f;     //!< 倒れきったときの傾き(度)
@@ -162,17 +162,21 @@ void ComponentKnockback::OnKnockHit(const ComponentCollision::HitInfo& hitInfo)
     if(hitInfo.hit_collision_->GetCollisionGroup() != ComponentCollision::CollisionGroup::THROWABLE)
         return;
 
+    ReceiveThrowable(hitInfo.hit_collision_->GetOwner()->GetComponent<ComponentThrowable>(), hitInfo.hit_position_, hitInfo.push_);
+}
+
+void ComponentKnockback::ReceiveThrowable(const ComponentThrowablePtr& throwable, const float3& position, const float3& toward)
+{
     // ノックバック中・無敵時間中(前転回避の無敵時間も含む)は当たらない
-    if(knocking_ || invincible_left_ > 0.0f || dodge_invincible_left_ > 0.0f)
+    if(IsInvincible())
         return;
 
     // 攻撃判定は投げたときだけONで当たって消えるので、無効な投げ物はノックバックしない
-    ComponentThrowablePtr throwable = hitInfo.hit_collision_->GetOwner()->GetComponent<ComponentThrowable>();
     if(!throwable || !throwable->IsArmed())
         return;
 
     // 着弾で爆発する投げ物は直撃ダメージを適用しない(爆発側の範囲ダメージのみが乗るようにする)
-    auto       thrower  = dynamic_cast<PoyPoy::Throwable*>(hitInfo.hit_collision_->GetOwner());
+    auto       thrower  = dynamic_cast<PoyPoy::Throwable*>(throwable->GetOwner());
     const bool explodes = thrower && thrower->ExplodesOnHit();
 
     // 自分が投げた物には当たらない(離した直後に自分の体へ触れても自滅しないように)
@@ -185,7 +189,7 @@ void ComponentKnockback::OnKnockHit(const ComponentCollision::HitInfo& hitInfo)
     vel.y      = 0.0f;
 
     float speed = (float)sqrtf(dot(vel, vel));
-    if(speed <= 0.01f)
+    if(speed <= 0.01f || !throwable->MarkHit(GetOwnerPtr()))
         return;
 
     // 衝突で投げ物の前進の勢いを殺してその場に落とす(オーナーのノックバックと一緒に飛ぶのを防ぐ)
@@ -195,7 +199,7 @@ void ComponentKnockback::OnKnockHit(const ComponentCollision::HitInfo& hitInfo)
     // 吹き飛びは投げ物側のGetKnockbackScale()で直撃も2倍(爆風側も同倍率)
     const float damage = thrower && !explodes ? (thrower->GetDamage() + throwable->GetBonusDamage()) * throwable->GetDamageRate() : 0.0f;
     const float power  = HitPower(speed, throwable->GetThrowSpeed()) * (thrower ? thrower->GetKnockbackScale() : 1.0f);
-    TakeHit(vel / speed, damage, power, thrower_obj, hitInfo.hit_position_, hitInfo.push_, !explodes);
+    TakeHit(vel / speed, damage, power, thrower_obj, position, toward, !explodes);
 }
 
 void ComponentKnockback::TakeHit(const float3& dir, float damage, float power, const ObjectPtr& attacker, const float3& position, const float3& toward, bool effect)

@@ -42,6 +42,14 @@ struct PlayerKeys
     int cancel;                   //!< 選択画面での取り消し
 };
 
+//! @brief NPCの強さ
+enum class NpcLevel : u32 {
+    Easy,
+    Normal,
+    Hard,
+    Max,
+};
+
 //! @brief 試合の参加設定。選択画面で書き換え、試合開始時に読む(シーンをまたぐため静的に保持する)
 struct MatchSetup
 {
@@ -60,6 +68,7 @@ struct MatchSetup
     };
 
     std::array<Entry, PARTICIPANTS> entries{};    //!< 1P～4Pの枠の設定
+    NpcLevel npc_level = NpcLevel::Normal;        //!< NPCの強さ(NPC全員に共通)
 
     //! @brief 現在の設定の取得
     static MatchSetup& Get();

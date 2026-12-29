@@ -81,6 +81,13 @@ void Character::SetBodyColor(const float3& color)
         model->SetRecolor(color, 1.0f);
 }
 
+//! @brief 必殺技の追尾やNPCが狙ってよい相手か
+bool Character::IsTargetable() const
+{
+    auto knock = GetComponent<ComponentKnockback>();
+    return IsAlive() && (!knock || !knock->IsKnockingBack());
+}
+
 //! @brief ダメージ適用(HPが減って0以下になったら倒れる)
 //! @param damage ダメージ量(0以下は無視)
 void Character::ApplyDamage(float damage)

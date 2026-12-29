@@ -39,6 +39,9 @@ public:
     //! @brief 効果が発動しているか(発動中は見えない効果運搬体になっている)
     bool IsApplied() const { return applied_; }
 
+    //! @brief 手で持てる種類か(触れるだけで効くので持てない)
+    bool IsLiftable() const override { return false; }
+
 protected:
     //! @brief 当たり処理(プレイヤーへ当たったら効果を適用してアイテムを消費する)
     void OnHit(const ComponentCollision::HitInfo& hitInfo) override;

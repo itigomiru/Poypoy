@@ -159,6 +159,9 @@ public:
     //! @brief 魔法陣から抜け出し終わって、いつもの見た目に戻す
     virtual void FinishEmerging();
 
+    //! @brief 手で持てる種類か(触れるだけで効くアイテムは持てない)
+    virtual bool IsLiftable() const { return true; }
+
     //! @brief 着弾で爆発し、直撃ダメージを適用しないか(爆弾など。ノックバックは通常通り)
     virtual bool ExplodesOnHit() const { return false; }
 

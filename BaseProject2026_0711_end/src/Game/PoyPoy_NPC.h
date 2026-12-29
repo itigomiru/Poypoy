@@ -3,12 +3,12 @@
 //! @brief	PoyPoy_NPC
 //---------------------------------------------------------------------------
 #pragma once
-#include <System/Scene.h>
-#include <Game/PoyPoy_Character.h>
+#include <Game/PoyPoy_Player.h>
 
 namespace PoyPoy {
 USING_PTR(NPC);
-class NPC : public Character
+//! @brief コンピューターが操作するプレイヤー。能力も必殺技も人が操作するときと同じで、ボタンを押すのだけ ComponentAIInput が行う
+class NPC : public Player
 {
 public:
     BP_OBJECT_DECL(NPC, "PoyPoy::NPC");

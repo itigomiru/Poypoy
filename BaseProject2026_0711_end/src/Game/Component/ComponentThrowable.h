@@ -95,6 +95,20 @@ public:
     //! @return 誰かに所持されているならtrue
     bool IsHeld() const { return held_; }
 
+    //! @brief 今の当たりで、この相手にもう当たったかを調べて覚える(体と受け用の判定で2回当たらないように)
+    //! @param target 当たった相手
+    //! @return 初めて当たったならtrue
+    bool MarkHit(const ObjectPtr& target)
+    {
+        if(hit_target_.lock() == target)
+            return false;
+        hit_target_ = target;
+        return true;
+    }
+
+    //! @brief 拾える状態かを取得(持たれている・投げられて飛んでいる・勢いよく動いている・砕ける直前の物は拾えない)
+    bool CanPickUp() const;
+
     //! @brief 接地しているかを取得(直前の更新時点)
     //! @return 地面に触れていればtrue
     bool IsGrounded() const { return was_grounded_; }
@@ -163,6 +177,7 @@ private:
     bool break_pending_ = false;    //!< 次の更新で砕けるか
 
     std::weak_ptr<Object> thrower_;    //!< 最後に投げた者(爆風の投げ主除外用)
+    std::weak_ptr<Object> hit_target_;    //!< 今の当たりで、もう当たった相手
 
     float  ground_height_  = 0.0f;                  //!< 接地時の地面の高さ推定値
     float3 contact_normal_ = {0.0f, 0.0f, 0.0f};    //!< デバッグ用:直近の当たり法線

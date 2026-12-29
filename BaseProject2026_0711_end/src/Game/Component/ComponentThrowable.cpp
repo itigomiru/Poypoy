@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "ComponentThrowable.h"
+#include "ComponentKnockback.h"
 #include "ComponentPsycho.h"
 #include <Game/PoyPoy_HitFeel.h>
 #include <Game/PoyPoy_Params.h>
@@ -13,6 +14,7 @@
 #include <cmath>
 
 namespace {
+constexpr float PICK_SPEED_MAX = 15.0f;    //!< 拾える物の速さの上限(着地した直後の、まだ滑っている物をそのまま拾えないように)
 const PoyPoy::Param BOUNCE_TURN_TIME("Ring", "BounceTurnTime", 0.15f, 0.01f);    //!< 壁で跳ね返ったとき、向きが変わりきるまでの時間(秒)
 constexpr float TURN_MIN_SPEED = 5.0f;    //!< 壁で跳ね返ったときに向きを変える、一番遅い速さ
 
@@ -85,6 +87,7 @@ void ComponentThrowable::Update()
     if(disarm_pending_) {
         armed_          = keep_armed_;
         disarm_pending_ = false;
+        hit_target_.reset();
 
         // 決められた回数を投げ終えて着弾したら砕ける。着弾で発動する必殺技が先に済むよう、次の更新まで待つ
         auto item      = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr());
@@ -177,6 +180,11 @@ void ComponentThrowable::Update()
     }
 }
 
+bool ComponentThrowable::CanPickUp() const
+{
+    return !held_ && !armed_ && !break_pending_ && (float)length(velocity_) <= PICK_SPEED_MAX;
+}
+
 void ComponentThrowable::OnContact(const ComponentCollision::HitInfo& hitInfo)
 {
     if(held_ || !hitInfo.hit_ || !hitInfo.collision_ || !hitInfo.hit_collision_)
@@ -187,6 +195,11 @@ void ComponentThrowable::OnContact(const ComponentCollision::HitInfo& hitInfo)
         auto thrower = thrower_.lock();
         if(thrower && thrower == hitInfo.hit_collision_->GetOwnerPtr())
             return;
+
+        // 当たりは1つずつ処理され、そのたびに押し戻される。体に先に当たると受け用の判定まで届かないので、ここで当たったことを伝える
+        auto knock = hitInfo.hit_collision_->GetOwner()->GetComponent<ComponentKnockback>();
+        if(knock && hitInfo.hit_collision_->GetCollisionGroup() == ComponentCollision::CollisionGroup::PLAYER)
+            knock->ReceiveThrowable(std::dynamic_pointer_cast<ComponentThrowable>(shared_from_this()), hitInfo.hit_position_, -hitInfo.push_);
     }
 
     dbg_contacts_++;
@@ -368,6 +381,7 @@ void ComponentThrowable::Throw(const float3& dir, float speed_rate)
     // 投げた瞬間から攻撃判定ON(当たって消えるか拾い直されるまで)
     armed_          = true;
     disarm_pending_ = false;
+    hit_target_.reset();
     break_pending_  = false;
     ++throw_count_;
 

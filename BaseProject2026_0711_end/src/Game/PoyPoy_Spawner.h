@@ -60,7 +60,7 @@ private:
     void UpdateCircle(float dt);
 
     //! @brief ステージ中央から radius 以内の、飛行の高さのランダム地点を作る
-    float3 RandomPoint(float radius) const;
+    float3 RandomPoint(float radius, float inner = 0.0f) const;
 
     //! @brief ほかの魔法陣と重ならない、投げ物を出す地点を選ぶ(空きが無ければ一番離れた地点)
     //! @param radius 出す投げ物の魔法陣の半径

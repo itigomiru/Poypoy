@@ -218,11 +218,11 @@ void ComponentPsychoShot::TurnToTarget(const ComponentThrowablePtr& throwable, f
     const float3 pos     = GetOwner()->GetWorldMatrix().translate();
     auto         thrower = throwable->GetThrower().lock();
 
-    // 投げ主以外で一番近い相手を追う
+    // 投げ主以外で一番近い相手を追う(吹き飛んでいる相手は追わない。誰もいなければ、まっすぐ進む)
     float3 to_target{0.0f, 0.0f, 0.0f};
     float  best = std::numeric_limits<float>::max();
     for(auto& character : Scene::Object::GetArray<PoyPoy::Character>()) {
-        if(character == thrower || !character->IsAlive())
+        if(character == thrower || !character->IsTargetable())
             continue;
         float3 to  = character->GetWorldMatrix().translate() - pos;
         to.y       = 0.0f;

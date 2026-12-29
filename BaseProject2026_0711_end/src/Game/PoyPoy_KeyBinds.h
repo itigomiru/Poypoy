@@ -27,6 +27,10 @@ enum class Item : u32 {
 //! @param device 機器の番号
 const PlayerKeys& Get(u32 device);
 
+//! @brief NPCが使う仮想パッドの割り当ての取得(変えられない)
+//! @param pad 仮想パッドの番号
+PlayerKeys GetVirtualPad(int pad);
+
 //! @brief 最初の割り当ての取得
 //! @param device 機器の番号
 const PlayerKeys& GetDefault(u32 device);

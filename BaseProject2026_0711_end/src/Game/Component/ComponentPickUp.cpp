@@ -53,6 +53,7 @@ constexpr float PSYCHO_AIM_HEIGHT = 12.0f;    //!< まっすぐ飛ぶ必殺技�
 constexpr float PSYCHO_AIM_DROP   = 4.0f;     //!< 頭上から道筋の高さへ下ろす速さ(4なら最初の1/4で下りる)
 
 constexpr float THROW_ANIM_TIME = 0.25f;    //!< 投げアニメーションを見せる時間(秒)
+const PoyPoy::Param THROW_STUN("PickUp", "ThrowStun", 0.3f);    //!< 投げた直後の硬直(秒)
 
 constexpr float ARMS_POSE_TIME = 1.46f;   //!< 持ち上げアニメーションの中で、両腕が一番高く挙がる時刻(秒)
 constexpr float ARMS_FADE_TIME = 0.1f;    //!< 腕を挙げる・下ろすときに姿勢をつなぐ時間(秒)
@@ -73,7 +74,10 @@ constexpr float CIRCLE_ANGLE_LOOP = 20.0f * 3.14159265f;    //!< 角度を0へ�
 constexpr float CIRCLE_WHITE     = 0.15f;    //!< 魔法陣の色を、プレイヤーの色から白へ寄せる割合
 
 const PoyPoy::Param GRAB_RANGE("PickUp", "GrabRange", 16.0f);    //!< ダウン中の相手キャラクターを掴める距離(横たわった体の一番近い所まで)
-constexpr float GRAB_FRONT_DOT = 0.5f;     //!< 正面とみなす範囲(内積)
+const PoyPoy::Param PICK_RANGE("PickUp", "PickRange", 12.0f);    //!< 投げ物を拾える距離(体の中心から、物の表面まで)
+constexpr float PICK_HEIGHT    = 10.0f;    //!< 投げ物を拾える高さ(足元から、物の下側まで)
+constexpr float PICK_FRONT_DOT = 0.5f;     //!< 拾える正面の範囲(内積)
+constexpr float PICK_SIDE_COST = 10.0f;    //!< 正面から外れている物を、どれだけ遠い物として比べるか
 const PoyPoy::Param GRAB_LIFT_TIME("PickUp", "GrabLiftTime", 0.3f, 0.01f);    //!< 相手キャラクターを持ち上げる時間(秒)
 const PoyPoy::Param GRAB_SPEED("PickUp", "GrabThrowSpeed", 35.0f, 0.1f);    //!< 相手キャラクターを投げる初速度(倍率1のとき。岩などと同じ)
 
@@ -123,20 +127,6 @@ float GetHoldHeight(Object* owner)
     return HOLD_HEIGHT + (owner ? (std::max)(ThrowableBottom(owner) - HOLD_ROOM, 0.0f) : 0.0f);
 }
 
-//! @brief 投げ物の胴体までの距離(カプセルは原点が端にあるので、両端の丸みを除いた軸の上で一番近い点までを測る)
-float DistanceToThrowable(Object* owner, const float3& pos)
-{
-    const matrix world  = owner->GetWorldMatrix();
-    float3       center = world.translate();
-    if(auto capsule = owner->GetComponent<ComponentCollisionCapsule>()) {
-        const float3 axis  = normalize(float3(world._21, world._22, world._23));
-        const float  start = (std::min)(capsule->GetRadius(), capsule->GetHeight() * 0.5f);
-        const float  along = std::clamp((float)dot(pos - center, axis), start, capsule->GetHeight() - start);
-        center += axis * along;
-    }
-    return (float)length(center - pos);
-}
-
 //! @brief まだ場に存在している投げ物か
 bool IsExisting(const ComponentThrowablePtr& throwable)
 {
@@ -145,21 +135,14 @@ bool IsExisting(const ComponentThrowablePtr& throwable)
     auto owner = throwable->GetOwnerPtr();
     return owner && owner->GetStatus(Object::StatusBit::Alive);
 }
-}    // namespace
 
-void ComponentPickUp::SetThrowableObj(const ComponentThrowablePtr& throwable_obj)
+//! @brief 溜め具合を初速度の倍率に直す
+//! @param charge 溜め具合(0.0f～1.0f)
+float ToSpeedRate(float charge)
 {
-    if(!IsExisting(throwable_obj) || throwable_obj->IsHeld())
-        return;
-
-    // 複数に触れているときは近い方を候補にする
-    if(auto current = candidate_.lock(); IsExisting(current) && current != throwable_obj) {
-        const float3 pos = GetOwner()->GetWorldMatrix().translate();
-        if(DistanceToThrowable(current->GetOwner(), pos) <= DistanceToThrowable(throwable_obj->GetOwner(), pos))
-            return;
-    }
-    candidate_ = throwable_obj;
+    return CHARGE_RATE_MIN + (CHARGE_RATE_MAX - CHARGE_RATE_MIN) * charge;
 }
+}    // namespace
 
 ComponentThrowablePtr ComponentPickUp::GetHeld() const
 {
@@ -173,34 +156,54 @@ ComponentKnockbackPtr ComponentPickUp::GetHeldCharacter() const
     return character && character->IsHeldBy(GetOwner()) ? character : nullptr;
 }
 
-ComponentKnockbackPtr ComponentPickUp::FindDownCharacter() const
+void ComponentPickUp::FindTarget()
 {
+    target_.reset();
+    target_character_.reset();
+
     const float3 pos     = GetOwner()->GetWorldMatrix().translate();
     const float3 forward = GetForward();
+    float        best    = FLT_MAX;
 
-    ComponentKnockbackPtr nearest;
-    float                 range = GRAB_RANGE;
-    if(auto throwable = candidate_.lock(); IsExisting(throwable) && !throwable->IsHeld())
-        range = (std::min)(range, DistanceToThrowable(throwable->GetOwner(), pos));
+    // 正面から外れている物ほど遠い物として比べ、向いているほうの物を選ぶ。届かない物は選ばない
+    auto is_better = [&](float3 to, float radius, float range) {
+        to.y                = 0.0f;
+        const float len     = (float)length(to);
+        const float reach   = (std::max)(len - radius, 0.0f);    // 表面までの距離
+        const float facing  = len > 0.001f ? (float)dot(to, forward) / len : 1.0f;
+        const float score   = reach + PICK_SIDE_COST * (1.0f - facing);
+        if(reach > range || facing < PICK_FRONT_DOT || score >= best)
+            return false;
+        best = score;
+        return true;
+    };
 
-    for(auto& target : Scene::Object::GetArray<PoyPoy::Character>()) {
-        if(target.get() == GetOwner())
+    for(const auto& item : Scene::Object::GetArray<PoyPoy::Throwable>()) {
+        auto throwable = item->GetComponent<ComponentThrowable>();
+        if(!item->IsLiftable() || !IsExisting(throwable) || !throwable->CanPickUp())
             continue;
 
-        auto knock = target->GetComponent<ComponentKnockback>();
-        if(!knock || !knock->IsDown())
+        // 長い物は、体に一番近い所で調べる。まだ高い所にある物は届かない
+        const auto   foot  = item->GetFootprint();
+        const float3 axis  = foot.end - foot.start;
+        const float  size  = (float)dot(axis, axis);
+        const float  along = size > 0.0f ? std::clamp((float)dot(pos - foot.start, axis) / size, 0.0f, 1.0f) : 0.0f;
+        const float3 to    = foot.start + axis * along - pos;
+        if((float)to.y - foot.radius <= PICK_HEIGHT && is_better(to, foot.radius, PICK_RANGE))
+            target_ = throwable;
+    }
+
+    for(const auto& character : Scene::Object::GetArray<PoyPoy::Character>()) {
+        auto knock = character->GetComponent<ComponentKnockback>();
+        if(character.get() == GetOwner() || !knock || !knock->IsDown())
             continue;
 
         // 横たわっているので、頭や足のほうからでも掴めるように、体の一番近い所までの距離で調べる
-        float3 to = knock->GetClosestPoint(pos) - pos;
-        to.y      = 0.0f;
-        float len = (float)length(to);
-        if(len > range || (float)dot(to, forward) < len * GRAB_FRONT_DOT)
-            continue;
-        nearest = knock;
-        range   = len;
+        if(is_better(knock->GetClosestPoint(pos) - pos, 0.0f, GRAB_RANGE)) {
+            target_character_ = knock;
+            target_.reset();
+        }
     }
-    return nearest;
 }
 
 bool ComponentPickUp::IsCarrying() const
@@ -226,7 +229,34 @@ float ComponentPickUp::GetJustNotice() const
 
 float ComponentPickUp::GetChargeSpeedRate() const
 {
-    return CHARGE_RATE_MIN + (CHARGE_RATE_MAX - CHARGE_RATE_MIN) * GetChargeRate();
+    return ToSpeedRate(GetChargeRate());
+}
+
+float ComponentPickUp::GetRange(float speed_rate) const
+{
+    auto        throwable = GetHeld();
+    const float hold      = GetHoldHeight(throwable ? throwable->GetOwner() : nullptr);
+
+    // 水平に投げるので、離す高さから下面が地面に着くまでの時間ぶん進んだ所に落ちる
+    float time  = ComponentKnockback::GetFallTime(hold);
+    float speed = GRAB_SPEED;
+    if(throwable) {
+        const float drop    = (std::max)(hold - ThrowableBottom(throwable->GetOwner()), 0.0f);
+        const float gravity = throwable->GetGravityAccel();
+        time                = gravity > 0.0f ? sqrtf(2.0f * drop / gravity) : 0.0f;
+        speed               = throwable->GetThrowSpeed();
+    }
+    return RELEASE_FRONT + speed * speed_rate * time;
+}
+
+float ComponentPickUp::GetThrowRange(float charge) const
+{
+    return GetRange(ToSpeedRate(charge));
+}
+
+float ComponentPickUp::GetPsychoRange() const
+{
+    return GetRange(1.0f);
 }
 
 bool ComponentPickUp::IsAimLanding() const
@@ -253,16 +283,7 @@ bool ComponentPickUp::GetAimPoint(float3* point, float rate) const
         return true;
     }
 
-    // 水平に投げるので、離す高さから下面が地面に着くまでの時間ぶん進んだ所に落ちる
-    float time  = ComponentKnockback::GetFallTime(hold);
-    float speed = GRAB_SPEED;
-    if(throwable) {
-        const float drop    = (std::max)(hold - ThrowableBottom(throwable->GetOwner()), 0.0f);
-        const float gravity = throwable->GetGravityAccel();
-        time                = gravity > 0.0f ? sqrtf(2.0f * drop / gravity) : 0.0f;
-        speed               = throwable->GetThrowSpeed();
-    }
-    const float range   = RELEASE_FRONT + speed * (state_ == PickUpState::Charging ? GetChargeSpeedRate() : 1.0f) * time * rate;
+    const float range   = RELEASE_FRONT + (GetRange(state_ == PickUpState::Charging ? GetChargeSpeedRate() : 1.0f) - RELEASE_FRONT) * rate;
     const float height  = hold * (1.0f - rate * rate);    // 落ちる距離は時間の2乗に比例する
     const float3 start  = GetOwner()->GetWorldMatrix().translate();
     const float3 end    = start + GetForward() * range;
@@ -290,10 +311,9 @@ void ComponentPickUp::RecoverPsycho()
         psycho->RecoverByAction();
 }
 
-bool ComponentPickUp::TakeCandidate()
+bool ComponentPickUp::TakeThrowable(const ComponentThrowablePtr& throwable)
 {
-    auto throwable = candidate_.lock();
-    if(!IsExisting(throwable) || throwable->IsHeld())
+    if(!IsExisting(throwable) || !throwable->CanPickUp())
         return false;
 
     held_ = throwable;
@@ -322,12 +342,10 @@ bool ComponentPickUp::TakeCandidate()
     return true;
 }
 
-void ComponentPickUp::UpdateTarget(bool can_pick_up)
+void ComponentPickUp::ShowTarget()
 {
-    target_.reset();
-
-    // ダウン中の相手のほうが近ければ、投げ物ではなく相手の足元に魔法陣を出して知らせる
-    if(auto down = can_pick_up ? FindDownCharacter() : nullptr) {
+    // ダウン中の相手は、足元に魔法陣を出して知らせる
+    if(auto down = target_character_.lock()) {
         target_angle_ = fmodf(target_angle_ + CIRCLE_SPIN * GetDeltaTime(), CIRCLE_ANGLE_LOOP);
 
         const float3 pos = down->GetOwner()->GetWorldMatrix().translate();
@@ -340,12 +358,8 @@ void ComponentPickUp::UpdateTarget(bool can_pick_up)
         return;
     }
 
-    auto throwable = candidate_.lock();
-    if(!can_pick_up || !IsExisting(throwable) || throwable->IsHeld())
-        return;
-
-    target_ = throwable;
-    if(auto object = std::dynamic_pointer_cast<PoyPoy::Throwable>(throwable->GetOwnerPtr()))
+    auto throwable = target_.lock();
+    if(auto object = throwable ? std::dynamic_pointer_cast<PoyPoy::Throwable>(throwable->GetOwnerPtr()) : nullptr)
         object->Highlight(highlight_color_);
 }
 
@@ -428,9 +442,9 @@ void ComponentPickUp::UpdateMagic(bool carrying)
     }
 }
 
-void ComponentPickUp::ExecutePickUp()
+void ComponentPickUp::ExecutePickUp(const ComponentThrowablePtr& throwable)
 {
-    if(!TakeCandidate())
+    if(!TakeThrowable(throwable))
         return;
     lift_left_ = 0.0f;
     state_     = PickUpState::Holding;
@@ -495,7 +509,8 @@ void ComponentPickUp::FinishThrow()
     held_.reset();
     held_character_.reset();
     state_      = PickUpState::Throwing;
-    throw_left_ = THROW_ANIM_TIME;
+    stun_left_  = THROW_STUN;
+    throw_left_ = (std::max)(THROW_ANIM_TIME, stun_left_);
     RecoverPsycho();
     PoyPoy::Sound::Play(PoyPoy::Sound::SE::Throw);
 }
@@ -511,9 +526,8 @@ void ComponentPickUp::DropHeld()
     state_ = PickUpState::None;
 }
 
-bool ComponentPickUp::TakeCharacter()
+bool ComponentPickUp::TakeCharacter(const ComponentKnockbackPtr& character)
 {
-    auto character = FindDownCharacter();
     if(!character || !character->StartHeld(GetOwnerPtr()))
         return false;
 
@@ -551,6 +565,7 @@ void ComponentPickUp::Update()
 
     const float dt = GetDeltaTime();
     just_left_     = (std::max)(just_left_ - dt, 0.0f);
+    stun_left_     = (std::max)(stun_left_ - dt, 0.0f);
 
     // 吹き飛ばされたら持っている物を落とす
     auto       knock    = GetOwner()->GetComponent<ComponentKnockback>();
@@ -562,6 +577,16 @@ void ComponentPickUp::Update()
             DropHeld();
     }
 
+    // 今拾える物を1つに決める。拾うのも光らせるのもこれを使うので、光っている物が必ず拾える
+    auto can_pick_up = [&] { return !knocking && !IsStunned() && (state_ == PickUpState::None || state_ == PickUpState::Throwing); };
+    if(can_pick_up()) {
+        FindTarget();
+    }
+    else {
+        target_.reset();
+        target_character_.reset();
+    }
+
     switch(state_) {
     case PickUpState::Throwing:
         throw_left_ -= dt;
@@ -569,8 +594,8 @@ void ComponentPickUp::Update()
             state_ = PickUpState::None;
         [[fallthrough]];
     case PickUpState::None:
-        if(!knocking && Input::IsKeyDown(key_action_)) {
-            if(TakeCharacter() || TakeCandidate())
+        if(can_pick_up() && Input::IsKeyDown(key_action_)) {
+            if(TakeCharacter(target_character_.lock()) || TakeThrowable(target_.lock()))
                 state_ = PickUpState::PickingUp;
         }
         break;
@@ -641,12 +666,10 @@ void ComponentPickUp::Update()
     }
     }
 
-    UpdateTarget(!knocking && (state_ == PickUpState::None || state_ == PickUpState::Throwing));
+    if(can_pick_up())
+        ShowTarget();
 
     UpdateArms();
-
-    // 候補は当たっている間だけ毎フレーム届く。離れた物を遠くから拾えないように毎回捨てる
-    candidate_.reset();
 }
 
 void ComponentPickUp::LateUpdate()

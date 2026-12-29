@@ -36,12 +36,8 @@ public:
         Holding,     // 持ち上げている
         Charging,    // 投げる力を溜めている(動けない。移動キーで向きだけ変えられる)
         PsychoAim,   // 必殺技の向きを決めている(動けない。移動キーで向きだけ変えられる)
-        Throwing,    // 投げた直後(投げアニメーション再生中。操作はできる)
+        Throwing,    // 投げた直後(投げアニメーション再生中。硬直が終われば操作できる)
     };
-
-    //! @brief 拾える投げ物の候補を渡す(当たっている間、毎フレーム呼ぶ。複数あれば近い方を選ぶ)
-    //! @param throwable_obj 候補の投げ物
-    void SetThrowableObj(const ComponentThrowablePtr& throwable_obj);
 
     //! @brief 拾得・投擲キーの設定(インスタンス単位。既定はSPACE)
     //! @param [in] key DxLibキーID(KEY_INPUT_*)
@@ -59,8 +55,9 @@ public:
         key_psycho_ = psycho;
     }
 
-    //! @brief 拾得実行(キー入力のほか、AI等の外部呼び出しにも開放。待ち時間なしで持つ)
-    void ExecutePickUp();
+    //! @brief 投げ物を、待ち時間なしで手に持つ(プログラムから持たせる用。キー入力は通らない)
+    //! @param throwable 持つ投げ物(拾えない状態なら何もしない)
+    void ExecutePickUp(const ComponentThrowablePtr& throwable);
 
     //! @brief 投擲実行(同上)
     //! @param [in] kind       投げ方
@@ -80,9 +77,34 @@ public:
     //! @brief 必殺技の向きを決めている途中か
     bool IsPsychoAiming() const { return state_ == PickUpState::PsychoAim; }
 
+    //! @brief 投げた直後の硬直中か(歩く・拾う・前転・しゃがみができない)
+    bool IsStunned() const { return stun_left_ > 0.0f; }
+
     //! @brief 溜め具合の取得
     //! @return 0.0～1.0
     float GetChargeRate() const;
+
+    //! @brief 持っている物を投げたとき、足元から落ちる所までの距離の取得(壁での跳ね返りは考えない)
+    //! @param charge 溜め具合(0.0f～1.0f)
+    float GetThrowRange(float charge) const;
+
+    //! @brief 持っている物を、地面に落ちる必殺技で放ったときの距離の取得
+    float GetPsychoRange() const;
+
+    //! @brief 今持っている相手キャラクターの取得(抜け出した・消えた相手はnullptr)
+    ComponentKnockbackPtr GetHeldCharacter() const;
+
+    //! @brief 今キーを押すと掴める、ダウン中の相手の取得(いなければnullptr)
+    ComponentKnockbackPtr GetTargetCharacter() const { return target_character_.lock(); }
+
+    //! @brief 今持っている投げ物の取得(壊れて消えた・奪われた物はnullptr)
+    ComponentThrowablePtr GetHeld() const;
+
+    //! @brief 今離すとジャスト溜めになるか(溜めきった瞬間の前後だけtrue)
+    bool IsJustTiming() const;
+
+    //! @brief キャラクターが向いている水平方向の取得
+    float3 GetForward() const;
 
     //! @brief ジャスト溜めで投げたことを知らせる文字の、残りの割合の取得
     //! @return 1.0(投げた瞬間)～0.0(出さない)
@@ -102,28 +124,25 @@ public:
     void SetHighlightColor(const float3& color) { highlight_color_ = color; }
 
 private:
-    //! @brief 今持っている相手キャラクターの取得(抜け出した・消えた相手はnullptr)
-    ComponentKnockbackPtr GetHeldCharacter() const;
-
-    //! @brief 今キーを押すと掴める、ダウン中の相手の取得(投げ物の候補のほうが近ければnullptr)
-    ComponentKnockbackPtr FindDownCharacter() const;
-
-    //! @brief 今持っている投げ物の取得(壊れて消えた・奪われた物はnullptr)
-    ComponentThrowablePtr GetHeld() const;
-
     //! @brief 投げ物を手に持っている状態か(持ち上げ途中・溜め中を含む)
     bool IsCarrying() const;
 
     //! @brief 今の溜め具合での初速度の倍率
     float GetChargeSpeedRate() const;
 
-    //! @brief 候補の投げ物を手に取る
-    //! @return 取れたならtrue
-    bool TakeCandidate();
+    //! @brief 決まった倍率の速さで投げたとき、足元から落ちる所までの距離の取得
+    //! @param speed_rate 初速度に掛ける倍率
+    float GetRange(float speed_rate) const;
 
-    //! @brief 今キーを押すと拾える投げ物を覚えて目立たせる
-    //! @param can_pick_up 拾える状態か
-    void UpdateTarget(bool can_pick_up);
+    //! @brief 今拾える物を探して、一番近い物を target_ か target_character_ に覚える
+    void FindTarget();
+
+    //! @brief 投げ物を手に取る
+    //! @return 取れたならtrue
+    bool TakeThrowable(const ComponentThrowablePtr& throwable);
+
+    //! @brief 今拾える物を目立たせる(投げ物は縁取り、ダウン中の相手は足元の魔法陣)
+    void ShowTarget();
 
     //! @brief 投げ物を持っている間だけ、両腕を挙げた姿勢にする(足は移動のアニメーションのまま)
     void UpdateArms();
@@ -132,9 +151,9 @@ private:
     //! @param carrying 持っているか(falseなら薄くして消す)
     void UpdateMagic(bool carrying);
 
-    //! @brief 目の前でダウンしている相手キャラクターを持ち上げる
-    //! @return 持ち上げたならtrue
-    bool TakeCharacter();
+    //! @brief ダウン中の相手を持ち上げる
+    //! @return 持てたならtrue
+    bool TakeCharacter(const ComponentKnockbackPtr& character);
 
     //! @brief 持っている相手キャラクターを投げる
     //! @param kind       投げ方
@@ -142,23 +161,17 @@ private:
     //! @param damage_rate ダメージに掛ける倍率
     void ThrowCharacter(ThrowKind kind, float speed_rate, float damage_rate);
 
-    //! @brief 今離すとジャスト溜めになるか(溜めきった瞬間の前後だけtrue)
-    bool IsJustTiming() const;
-
     //! @brief 持っている投げ物を必殺技として放つ
     void FirePsycho();
 
     //! @brief 投げ終わった状態にする
     void FinishThrow();
 
-    //! @brief キャラクターが向いている水平方向の取得
-    float3 GetForward() const;
-
     //! @brief 必殺技のエネルギーを、拾う・投げるの行動ぶん回復する
     void RecoverPsycho();
 
     PickUpState               state_ = PickUpState::None;
-    ComponentThrowableWeakPtr candidate_{};    //!< 拾える候補(当たっている間だけ有効。消えた物を掴まないようweak)
+    ComponentKnockbackWeakPtr target_character_;    //!< 今キーを押すと掴める、ダウン中の相手
     ComponentThrowableWeakPtr target_{};       //!< 今キーを押すと拾える投げ物(目立たせる対象)
     ComponentThrowableWeakPtr held_{};         //!< 持っている投げ物(同上)
     ComponentKnockbackWeakPtr held_character_{};              //!< 持っている相手キャラクター(同上)
@@ -181,6 +194,7 @@ private:
     float lift_time_  = 0.0f;     //!< 持ち上げにかかる時間(秒)
     float lift_left_  = 0.0f;     //!< 持ち上げ終わるまでの残り(秒)
     float throw_left_ = 0.0f;     //!< 投げアニメーションの残り(秒)
+    float stun_left_  = 0.0f;     //!< 投げた直後の硬直の残り(秒)
     float charge_time_ = 0.0f;    //!< 溜めている時間(秒)
     float psycho_time_ = 0.0f;    //!< 必殺技の向きを決めている時間(秒)
     float just_left_ = 0.0f;      //!< ジャスト溜めの文字を出す残り(秒)

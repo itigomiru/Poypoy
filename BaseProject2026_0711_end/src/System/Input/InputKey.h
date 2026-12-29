@@ -13,6 +13,7 @@ namespace Input {
 
 constexpr int KEYBOARD_KEY_NUM = 256;    //!< キーボードのキーIDの数
 constexpr int PAD_MAX          = 4;      //!< 同時に使えるパッドの数
+constexpr int VIRTUAL_PAD_MAX  = 4;      //!< プログラムから押せる仮想パッドの数(AIの操作用。番号は本物のパッドの後ろに続く)
 
 //! パッドのボタン。方向は左スティックと方向キーのどちらでも反応する
 enum struct PadButton : int
@@ -44,6 +45,19 @@ constexpr int PadKey(int pad, PadButton button)
 //! パッドがつながっているか
 //! @param	[in]	pad	パッド番号(0～PAD_MAX-1)
 bool IsPadConnected(int pad);
+
+//! 仮想パッドのボタンのキーIDを求める
+//! @param	[in]	pad	    仮想パッドの番号(0～VIRTUAL_PAD_MAX-1)
+//! @param	[in]	button	ボタン
+constexpr int VirtualPadKey(int pad, PadButton button)
+{
+    return PadKey(PAD_MAX + pad, button);
+}
+
+//! 仮想パッドのボタンを押す(次のフレームの入力になる。押し続けるときは毎フレーム呼ぶ)
+//! @param	[in]	pad	    仮想パッドの番号(0～VIRTUAL_PAD_MAX-1)
+//! @param	[in]	button	ボタン
+void PressVirtualPad(int pad, PadButton button);
 
 //@}
 //===========================================================================

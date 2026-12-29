@@ -33,6 +33,10 @@ constexpr std::pair<const char*, KeyBinds::Item> HELPS[] = {
     {     "DODGE",  KeyBinds::Item::Dodge},
 };
 
+//! NPCの強さの表示名(NpcLevel と同じ並び)
+constexpr const char* LEVEL_NAMES[] = {"EASY", "NORMAL", "HARD"};
+static_assert(std::size(LEVEL_NAMES) == static_cast<size_t>(NpcLevel::Max));
+
 //! @brief 一覧の番号を前後へ1つ動かす(端は反対側へつながる)
 u32 Step(u32 value, int move, u32 count)
 {
@@ -70,6 +74,12 @@ void PoyPoy_CharacterSelect::UpdateDevice(u32 device)
             return;
         }
         return;
+    }
+
+    // 叩きつけキーで、NPCの強さを順に変える(決定したあとでも変えられる)
+    if(Input::IsKeyDown(keys.slam)) {
+        setup.npc_level = static_cast<NpcLevel>(Step(static_cast<u32>(setup.npc_level), 1, static_cast<u32>(NpcLevel::Max)));
+        Sound::Play(Sound::SE::Cursor);
     }
 
     auto& entry = setup.entries[slot];
@@ -157,10 +167,13 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
 
     if(!entry.joined) {
         UIDraw::TextCenter(center, y + 150.0f, 44.0f, gray, "NPC");
+        const u32    level_colors[] = {GetColor(110, 220, 130), yellow, GetColor(255, 90, 70)};    // LEVEL_NAMES と同じ並び
+        const size_t level          = static_cast<size_t>(setup.npc_level);
+        UIDraw::TextCenter(center, y + 200.0f, 30.0f, level_colors[level], LEVEL_NAMES[level]);
 
         // 次に使える決定キーの案内(パッドは、つながっていてまだ使われていない物があるときだけ出す)
-        UIDraw::TextCenter(center, y + 226.0f, 22.0f, gray, "PRESS TO PLAY");
-        float line = y + 258.0f;
+        UIDraw::TextCenter(center, y + 256.0f, 22.0f, gray, "PRESS TO PLAY");
+        float line = y + 288.0f;
         bool  pad  = false;
         for(u32 i = 0; i < MatchSetup::DEVICES; ++i) {
             const bool is_pad = i >= MatchSetup::KEYBOARDS;
@@ -170,6 +183,11 @@ void PoyPoy_CharacterSelect::DrawPlayer(u32 index)
             UIDraw::TextCenter(center, line, 26.0f, white, (is_pad ? "PAD " : "") + std::string(KeyBinds::GetKeyName(KeyBinds::GetKey(i, KeyBinds::Item::Action))));
             line += 32.0f;
         }
+
+        // 強さを変えるキーの案内(参加している人のうち、番号が一番若い人のキー)
+        const auto joined = std::find_if(setup.entries.begin(), setup.entries.end(), [](const MatchSetup::Entry& e) { return e.joined; });
+        if(joined != setup.entries.end())
+            UIDraw::TextCenter(center, y + PANEL_H - 44.0f, 20.0f, gray, std::format("{}: LEVEL", KeyBinds::GetKeyName(KeyBinds::GetKey(joined->device, KeyBinds::Item::Slam))));
         return;
     }
 

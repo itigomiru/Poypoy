@@ -5,6 +5,7 @@
 #pragma once
 #include <Game/Component/ComponentCrouch.h>
 #include <Game/Component/ComponentKnockback.h>
+#include <Game/Component/ComponentPickUp.h>
 #include <System/Input/InputKey.h>
 
 void ComponentCrouch::Init()
@@ -37,8 +38,9 @@ void ComponentCrouch::Update()
         }
     }
 
-    // キー長押し中にしゃがむ
-    SetCrouching(IsKey(key_crouch_));
+    // キー長押し中にしゃがむ(投げた直後の硬直中はしゃがめない)
+    auto pick_up = GetOwner()->GetComponent<ComponentPickUp>();
+    SetCrouching(IsKey(key_crouch_) && !(pick_up && pick_up->IsStunned()));
 }
 
 void ComponentCrouch::SetCrouching(bool crouching)

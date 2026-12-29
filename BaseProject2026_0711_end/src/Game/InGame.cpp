@@ -8,7 +8,8 @@
 #include "PoyPoy_PauseMenu.h"
 #include "PoyPoy_Sound.h"
 #include "PoyPoy_UIDraw.h"
-#include "Component/ComponentNpcWander.h"
+#include "Component/ComponentAIInput.h"
+#include "PoyPoy_KeyBinds.h"
 #include "PoyPoy_Params.h"
 
 #include "PoyPoy_Player.h"
@@ -34,6 +35,7 @@
 #include "Component/ComponentPlayerState.h"
 #include "Component/ComponentStateIdleWalk.h"
 #include "Component/ComponentThrowable.h"
+#include <random>
 #include <System/Component/ComponentTransform.h>
 #include <cstdio>
 #include <cstdarg>
@@ -107,9 +109,6 @@ const float3 START_POSITIONS[PoyPoy::MatchSetup::PARTICIPANTS] = {
     {  0.0f, 5.0f, -32.0f},
     {  0.0f, 5.0f,  32.0f},
 };
-
-//! NPCの服の色(能力の種類が無いので灰色)
-const float3 NPC_COLOR = {0.55f, 0.55f, 0.55f};
 
 //! 拾える投げ物を目立たせる色(1P～4P。画面UIのプレイヤーカラーを、物の色に埋もれないよう鮮やかにした色)
 const float3 HIGHLIGHT_COLORS[PoyPoy::MatchSetup::PARTICIPANTS] = {
@@ -252,6 +251,7 @@ bool InGame::Init()
     Scene::Object::Create<Ring>();
 
     // 選択画面でPLAYERにした枠はプレイヤー、残りの枠はNPCにする
+    static std::mt19937 rng{std::random_device{}()};
     const auto& entries = MatchSetup::Get().entries;
     for(u32 i = 0; i < MatchSetup::PARTICIPANTS; ++i) {
         if(entries[i].joined) {
@@ -264,9 +264,15 @@ bool InGame::Init()
         }
         else {
             auto npc = Scene::Object::Create<NPC>();
+            npc->SetName(std::format("NPC{}", i + 1));
             npc->SetTranslate(START_POSITIONS[i]);
+
+            // キャラクターと必殺技は試合ごとに変える
+            const auto specs = GetCharacterSpecs();
+            std::uniform_int_distribution<size_t> character(0, specs.size() - 1);
+            std::uniform_int_distribution<u32>    psycho(0, static_cast<u32>(PsychoType::Max) - 1);
+            npc->ApplySpec(specs[character(rng)], static_cast<PsychoType>(psycho(rng)));
             RegisterParticipant(npc, "NPC");
-            npc->SetBodyColor(NPC_COLOR);
         }
     }
 
@@ -277,26 +283,27 @@ bool InGame::Init()
     if(g_with_dummy)
         Scene::Object::Create<Dummy>();
 
+    // 最初の物は、開始直後の取り合いにならないよう、並んだプレイヤーたちの外側(斜め方向)に置く
     // 拾って投げると導火線で爆発する爆弾(近接範囲ダメージ)
-    Scene::Object::Create<Bomb>()->SetTranslate(float3(11.0f, 5.0f, 0));
+    Scene::Object::Create<Bomb>()->SetTranslate(float3(45.0f, 5.0f, -45.0f));
 
     // 小さい爆弾(爆風が小さく軽い。爆風がボムに当たると誘爆する)
-    Scene::Object::Create<SmallBomb>()->SetTranslate(float3(20.0f, 3.0f, 0));
+    Scene::Object::Create<SmallBomb>()->SetTranslate(float3(-45.0f, 3.0f, 45.0f));
 
     // 岩石の投げ物(スフィアコリジョン・重くて転がらない)
-    Scene::Object::Create<Rock>()->SetTranslate(float3(-11.0f, 5.0f, 0));
+    Scene::Object::Create<Rock>()->SetTranslate(float3(-45.0f, 5.0f, -45.0f));
 
     // 投げると当たった瞬間に壊れて中身のバフ・デバフアイテムが出てくる木箱
-    Scene::Object::Create<Crate>()->SetTranslate(float3(-21.0f, 5.0f, 0));
+    Scene::Object::Create<Crate>()->SetTranslate(float3(45.0f, 5.0f, 45.0f));
 
     // バフ・デバフアイテムは箱からしか入手できないためここでは配置しない
 
     Scene::Object::Create<Camera>();
 
-    Scene::Object::Create<Crystal>()->SetTranslate(float3(0, 50.0f, 0));
+    Scene::Object::Create<Crystal>()->SetTranslate(float3(0, 50.0f, -75.0f));
 
     // 飛び回って投げ物のプールを常に一定数保つスポーン源(壊れたぶん次を生成する)
-    Scene::Object::Create<Spawner>()->SetTranslate(float3(0, 34.0f, 0));
+    Scene::Object::Create<Spawner>()->SetTranslate(float3(0, 34.0f, -95.0f));
 
     // ゲーム画面にUIを表示する
     Scene::Object::Create<PoyPoy_UI>();
@@ -342,17 +349,21 @@ void InGame::ApplyControlsOnce()
     if(controls_applied_)
         return;
     const auto& entries = MatchSetup::Get().entries;
-    for(const auto& weak : players_) {
-        auto player = weak.lock();
+    for(const auto& participant : participants_) {
+        auto player = participant.character_.lock();
         if(player && player->GetComponent<ComponentStateIdleWalk>() == nullptr)
             return;    // まだ正式昇格前(最初のUpdateには昇格済みのはず)
     }
 
     for(u32 i = 0; i < players_.size(); ++i) {
-        if(auto player = players_[i].lock()) {
-            player->ConfigureControls(MatchSetup::GetKeys(entries[i].device));
-            player->GetComponent<ComponentPickUp>()->SetHighlightColor(HIGHLIGHT_COLORS[i]);
-        }
+        // NPCも同じ操作の仕組みで動くので、仮想パッドのキーを割り当てる
+        auto player = std::dynamic_pointer_cast<Player>(participants_[i].character_.lock());
+        if(!player)
+            continue;
+        player->ConfigureControls(entries[i].joined ? MatchSetup::GetKeys(entries[i].device) : KeyBinds::GetVirtualPad(static_cast<int>(i)));
+        player->GetComponent<ComponentPickUp>()->SetHighlightColor(HIGHLIGHT_COLORS[i]);
+        if(auto ai = player->GetComponent<ComponentAIInput>())
+            ai->SetPad(static_cast<int>(i));
     }
     controls_applied_ = true;
 
@@ -394,7 +405,7 @@ void InGame::SetCanAct(bool can_act)
         set(character->GetComponent<ComponentPickUp>());
         set(character->GetComponent<ComponentCrouch>());
         set(character->GetComponent<ComponentDodge>());
-        set(character->GetComponent<ComponentNpcWander>());
+        set(character->GetComponent<ComponentAIInput>());
 
         // 止めている間は、立ちアニメーションにしておく
         if(auto model = character->GetComponent<ComponentModel>(); model && !can_act)
@@ -585,10 +596,8 @@ void InGame::Update()
                     r1->SetTranslate(getPos(p1) + float3{ 0.0f, 30.0f, 0.0f });
                     auto r2 = Scene::Object::Create<Rock>();
                     r2->SetTranslate(getPos(p2) + float3{ 0.0f, 30.0f, 0.0f });
-                    pick1->SetThrowableObj(r1->GetComponent<ComponentThrowable>());
-                    pick2->SetThrowableObj(r2->GetComponent<ComponentThrowable>());
-                    pick1->ExecutePickUp();
-                    pick2->ExecutePickUp();
+                    pick1->ExecutePickUp(r1->GetComponent<ComponentThrowable>());
+                    pick2->ExecutePickUp(r2->GetComponent<ComponentThrowable>());
                     t2_rock1_ = r1;
                     t2_rock2_ = r2;
                     t2Log("pick simultaneous: p1.key=%d p2.key=%d\n", pick1->GetActionKey(), pick2->GetActionKey());

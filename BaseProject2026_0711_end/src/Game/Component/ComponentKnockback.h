@@ -10,6 +10,7 @@
 #include <System/Component/ComponentCollisionCapsule.h>
 #include <System/Component/ComponentModel.h>
 
+USING_PTR(ComponentThrowable);
 USING_PTR(ComponentKnockback);
 
 //! @brief 体躯と同じ形状の受け用コリジョンを自分で持ち、THROWABLEが当たると
@@ -23,6 +24,12 @@ public:
     void Init() override;
 
     void Update() override;
+
+    //! @brief 飛んできた投げ物を体で受ける(ダメージとノックバック。当たらない状態なら何もしない)
+    //! @param throwable 当たった投げ物
+    //! @param position  当たった位置
+    //! @param toward    押し戻される方向
+    void ReceiveThrowable(const ComponentThrowablePtr& throwable, const float3& position, const float3& toward);
 
     //! @brief ノックバック中かを取得(ノックバック中の操作不可の判定に使う)
     bool IsKnockingBack() const { return knocking_; }
@@ -65,9 +72,6 @@ public:
 
     //! @brief HPが0になったので、起き上がらないダウン体にする(そのあとも何度でも掴んで投げられる)
     void KnockOut();
-
-    //! @brief 起き上がらないダウン体になっているか
-    bool IsKnockedOut() const { return knocked_out_; }
 
     //! @brief ダウンしていて掴める状態か(投げられて倒れたときは、続けて掴めないように除く。起き上がらないダウン体は除かない)
     bool IsDown() const { return knocking_ && knock_phase_ == KnockPhase::Lying && (!thrown_ || knocked_out_); }

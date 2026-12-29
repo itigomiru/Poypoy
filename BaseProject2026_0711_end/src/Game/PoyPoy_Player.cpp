@@ -6,10 +6,7 @@
 #include "PoyPoy_Player.h"
 #include "InGame.h"
 #include "Component/ComponentStateIdleWalk.h"
-#include "Component/ComponentStatePickUp.h"
 #include "Component/ComponentPlayerState.h"
-#include "Component/ComponentThrowable.h"
-#include "PoyPoy_ThrowableObject.h"
 #include "Component/ComponentPickUp.h"
 #include "Component/ComponentKnockback.h"
 #include "Component/ComponentCrouch.h"
@@ -104,12 +101,6 @@ bool Player::Init()
     col->UseGravity();
     col->SetCollisionGroup(ComponentCollision::CollisionGroup::PLAYER);
 
-    AddComponent<ComponentCollisionSphere>()
-        ->SetRadius(5.0f)
-        ->SetOverlapCollisionGroup((u32)ComponentCollision::CollisionGroup::THROWABLE)
-        ->SetHitCollisionGroup((u32)ComponentCollision::CollisionGroup::THROWABLE)
-        ->SetCollisionGroup(ComponentCollision::CollisionGroup::PLAYER);
-
     AddComponent<ComponentPickUp>();
 
     // 持っている物を必殺技として放つ(種類とエネルギー量は ApplySpec で決まる)
@@ -125,41 +116,6 @@ bool Player::Init()
     AddComponent<ComponentKnockback>();
 
     return true;
-}
-
-void Player::Update()
-{
-    Super::Update();
-    // モデルコンポーネントを取得
-    if(auto mdl = GetComponent<ComponentModel>()) {
-        // モデルのワールドマトリクスを取得
-        matrix m = mdl->GetWorldMatrix();
-
-        // モデルの前方ベクトルを取り出し、前方かつ足元に球衝突判定を配置する
-        float3 forward = {-m._31, m._32, -m._33};
-        if((float)length(forward) > 0.0f) {
-            forward = normalize(forward);
-        }
-
-        // 前方へ 5.0f、足元へはカプセルの translate を基準に下方向へ配置
-        float3 offsetPos = forward * 7.0f + float3(0.0f, 5.0f, 0.0f);
-
-        if(auto colSphere = GetComponent<ComponentCollisionSphere>()) {
-            colSphere->SetTranslate(offsetPos);
-        }
-    }
-}
-
-void Player::OnHit(const ComponentCollision::HitInfo& hitInfo)
-{
-    Super::OnHit(hitInfo);
-
-    if(!hitInfo.hit_collision_ || hitInfo.hit_collision_->GetCollisionGroup() != ComponentCollision::CollisionGroup::THROWABLE)
-        return;
-
-    // 触れている投げ物を拾える候補として渡す(離れれば候補は自動で消える)
-    if(auto pickUp = GetComponent<ComponentPickUp>())
-        pickUp->SetThrowableObj(hitInfo.hit_collision_->GetOwner()->GetComponent<ComponentThrowable>());
 }
 
 }    // namespace PoyPoy

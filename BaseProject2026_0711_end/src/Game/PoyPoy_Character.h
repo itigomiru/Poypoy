@@ -41,6 +41,9 @@ public:
     //! @brief 生存しているか
     inline bool IsAlive() const { return hp_ > 0.0f; }
 
+    //! @brief 必殺技の追尾やNPCが狙ってよい相手か(倒れた人と、吹き飛び・ダウン中・持たれている間の人は狙わない)
+    bool IsTargetable() const;
+
     //! @brief パワー(攻撃力)取得
     inline float GetPower() const { return power_; }
 

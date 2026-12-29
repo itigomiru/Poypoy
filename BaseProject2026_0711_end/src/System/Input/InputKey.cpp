@@ -15,7 +15,7 @@
 namespace Input {
 
 namespace {
-constexpr int MAX_KEY_NUM = PadKey(PAD_MAX, PadButton::Up);    //!< キーボードとパッドを合わせたキーIDの数
+constexpr int MAX_KEY_NUM = PadKey(PAD_MAX + VIRTUAL_PAD_MAX, PadButton::Up);    //!< キーボードとパッドを合わせたキーIDの数
 
 enum face
 {
@@ -42,6 +42,10 @@ std::array<unsigned char, MAX_KEY_NUM> key_count;
 
 constexpr SHORT PAD_STICK_ON   = 12000;    //!< スティックを倒したとみなす量(最大32767。斜めも両方向が入る大きさ)
 constexpr DWORD PAD_RETRY_TIME = 1000;     //!< つながっていないパッドを調べ直す間隔(ミリ秒。毎フレーム調べると重い)
+
+constexpr int VIRTUAL_KEY_START = VirtualPadKey(0, PadButton::Up);    //!< 仮想パッドの最初のキーID
+
+std::array<char, MAX_KEY_NUM - VIRTUAL_KEY_START> virtual_keys{};    //!< 次のフレームで押す仮想パッドのボタン
 
 std::array<bool, PAD_MAX>  pad_connected{};     //!< パッドがつながっているか
 std::array<DWORD, PAD_MAX> pad_check_time{};    //!< つながっていないと分かった時刻
@@ -179,6 +183,15 @@ bool IsPadConnected(int pad)
 }
 
 //---------------------------------------------------------------------------
+// 仮想パッドのボタンを押す
+//---------------------------------------------------------------------------
+void PressVirtualPad(int pad, PadButton button)
+{
+    if(pad >= 0 && pad < VIRTUAL_PAD_MAX)
+        virtual_keys[VirtualPadKey(pad, button) - VIRTUAL_KEY_START] = 1;
+}
+
+//---------------------------------------------------------------------------
 // 初期化
 //---------------------------------------------------------------------------
 void InputKeyInit()
@@ -209,6 +222,11 @@ int InputKeyUpdate()
     else
         GetHitKeyStateAll(keys[key_now()].data());
     FillPads(keys[key_now()]);
+
+    // ポーズ中は押す側が動かないので、押しているボタンを解除まで残しておく
+    std::copy(virtual_keys.begin(), virtual_keys.end(), keys[key_now()].begin() + VIRTUAL_KEY_START);
+    if(!Scene::IsPause())
+        virtual_keys.fill(0);
 
     // ポーズの時はF1,F2しか効かないようにしておく
     if(Scene::IsPause()) {

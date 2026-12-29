@@ -97,9 +97,9 @@ void ComponentDodge::TryStartDodge()
             return;
     }
 
-    // 物を持ち上げている途中は開始できない
+    // 物を持ち上げている途中と、投げた直後の硬直中は開始できない
     if(auto pick_up = GetOwner()->GetComponent<ComponentPickUp>()) {
-        if(pick_up->GetState() == ComponentPickUp::PickUpState::PickingUp)
+        if(pick_up->GetState() == ComponentPickUp::PickUpState::PickingUp || pick_up->IsStunned())
             return;
     }
 

@@ -166,6 +166,11 @@ const PlayerKeys& Get(u32 device)
     return Current()[device < MatchSetup::DEVICES ? device : 0];
 }
 
+PlayerKeys GetVirtualPad(int pad)
+{
+    return MakePadKeys(Input::PAD_MAX + pad);    // 仮想パッドの番号は、本物のパッドの後ろに続く
+}
+
 const PlayerKeys& GetDefault(u32 device)
 {
     return DEFAULT_KEYS[device < MatchSetup::DEVICES ? device : 0];

@@ -47,7 +47,7 @@ void ComponentStateIdleWalk::Update()
         }
     }
 
-    // 持ち上げている途中は動けない。投げた直後は動けるが、投げのアニメーションを優先する
+    // 持ち上げている途中と、投げた直後の硬直中は動けない。硬直が終われば動けるが、投げのアニメーションを優先する
     bool play_move_anim = true;
     bool aiming         = false;    // 投げる向きを決めている途中か(足を止めて向きだけ変える)
     bool psycho_aim     = false;    // そのうち、必殺技の向きを決めているか
@@ -60,7 +60,7 @@ void ComponentStateIdleWalk::Update()
             if(auto mdl = owner->GetComponent<ComponentModel>())
                 mdl->PlayAnimationNoSame(state == ComponentPickUp::PickUpState::PickingUp ? "PickUp" : "throw", false);
         }
-        if(state == ComponentPickUp::PickUpState::PickingUp)
+        if(state == ComponentPickUp::PickUpState::PickingUp || pick_up->IsStunned())
             return;
         psycho_aim = state == ComponentPickUp::PickUpState::PsychoAim;
         aiming     = psycho_aim || state == ComponentPickUp::PickUpState::Charging;
