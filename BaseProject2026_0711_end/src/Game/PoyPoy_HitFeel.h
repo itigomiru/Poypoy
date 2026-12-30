@@ -23,6 +23,9 @@ void OnDamage(float damage, bool knocked_out);
 //! @param damage 爆風のダメージ
 void OnBlast(float damage);
 
+//! @brief 必殺技の爆発が起きたときの演出(誰にも当たらなくても強く揺らす)
+void OnPsychoBlast();
+
 //! @brief 重い物が地面に落ちたときの演出(軽く揺らす)
 void OnHeavyLand();
 

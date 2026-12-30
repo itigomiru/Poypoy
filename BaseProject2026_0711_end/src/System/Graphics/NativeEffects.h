@@ -9,6 +9,8 @@
 // RefreshDxLibDirect3DSetting) exactly like NativeModelRegistry / DebugDraw3D.
 
 #include "NativeCircle.h"
+#include "NativeLights.h"
+#include "NativeRibbon.h"
 #include "NativeSky.h"
 #include "NativeSphere.h"
 #include "NativeWall.h"
@@ -31,6 +33,12 @@ void Update(float dt);
 
 //! Draw live billboards into the HDR target using the game camera.
 void DrawPass(Texture* hdr_rt);
+
+//! Light up the surroundings this frame only (call every frame while visible).
+void DrawLight(const PointLight& light);
+
+//! Lights cast on the scene by the effects of this frame (call before DrawPass).
+std::vector<PointLight> CollectLights();
 
 //! Drop all live particles/emitters (scene change / safety).
 void Reset();
@@ -55,9 +63,13 @@ void DrawCircle(const CircleLook& look);
 //! Draw a round energy wall this frame only (call every frame while visible).
 void DrawWall(const WallLook& look);
 
+//! Draw a glowing or dark ribbon this frame only (call every frame while visible).
+void DrawRibbon(const RibbonLook& look);
+
 //! Start a translucent dome that swells from the center to `radius` and fades,
 //! with a bright ring where it meets the ground (shows a blast range).
-void PlayDome(const DirectX::XMFLOAT3& center, float radius, float ground_y);
+void PlayDome(const DirectX::XMFLOAT3& center, float radius, float ground_y,
+              const DirectX::XMFLOAT3& color = { 1.0f, 0.62f, 0.25f });
 
 //! Start a thin bubble that snaps out from the center to `radius` and vanishes (shows a hard hit).
 void PlayShock(const DirectX::XMFLOAT3& center, float radius);

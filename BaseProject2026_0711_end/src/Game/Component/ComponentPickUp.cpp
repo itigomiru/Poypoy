@@ -3,6 +3,7 @@
 //! @brief  投げ物を拾う・持つ・投げるコンポーネント
 //---------------------------------------------------------------------------
 #include <Game/PoyPoy_Params.h>
+#include <Game/PoyPoy_PsychoEffect.h>
 #include "ComponentPickUp.h"
 #include "ComponentDodge.h"
 #include "ComponentKnockback.h"
@@ -49,6 +50,9 @@ constexpr float JUST_STAR_SCALE  = 9.0f;    //!< 投げた所から飛び散る�
 
 constexpr float AIM_SHIFT_WAIT = 0.12f;    //!< 狙う相手を変えたあと、次に変えられるまでの時間(秒。スティックの震えで2人ぶん動かないように)
 const PoyPoy::Param PSYCHO_AIM_TIME("PickUp", "PsychoAimTime", 3.0f, 0.1f);    //!< 必殺技の向きを決められる時間(秒。過ぎたら自動で放つ)
+const PoyPoy::Param PSYCHO_CHARGE_TIME("Psycho_BOMBER", "ChargeTime", 1.2f, 0.05f);    //!< 力を溜める必殺技が、溜めきるまでの時間(秒)
+const PoyPoy::Param PSYCHO_RATE_MIN("Psycho_BOMBER", "ChargeRateMin", 0.6f, 0.01f);    //!< すぐ離したときの初速度の倍率
+const PoyPoy::Param PSYCHO_RATE_MAX("Psycho_BOMBER", "ChargeRateMax", 3.0f, 0.01f);    //!< 溜めきったときの初速度の倍率
 constexpr float PSYCHO_AIM_LENGTH = 80.0f;    //!< まっすぐ飛ぶ必殺技を狙うときに、道筋を見せる長さ
 constexpr float PSYCHO_AIM_HEIGHT = 12.0f;    //!< まっすぐ飛ぶ必殺技の道筋を見せる高さ(飛ぶ高さと同じ)
 constexpr float PSYCHO_AIM_DROP   = 4.0f;     //!< 頭上から道筋の高さへ下ろす速さ(4なら最初の1/4で下りる)
@@ -142,6 +146,13 @@ bool IsExisting(const ComponentThrowablePtr& throwable)
 float ToSpeedRate(float charge)
 {
     return CHARGE_RATE_MIN + (CHARGE_RATE_MAX - CHARGE_RATE_MIN) * charge;
+}
+
+//! @brief 必殺技の溜め具合を初速度の倍率に直す
+//! @param charge 溜め具合(0.0f～1.0f)
+float ToPsychoSpeedRate(float charge)
+{
+    return PSYCHO_RATE_MIN + (PSYCHO_RATE_MAX - PSYCHO_RATE_MIN) * charge;
 }
 }    // namespace
 
@@ -255,9 +266,14 @@ float ComponentPickUp::GetThrowRange(float charge) const
     return GetRange(ToSpeedRate(charge));
 }
 
-float ComponentPickUp::GetPsychoRange() const
+float ComponentPickUp::GetPsychoRange(float charge) const
 {
-    return GetRange(1.0f);
+    return GetRange(ToPsychoSpeedRate(charge));
+}
+
+float ComponentPickUp::GetPsychoChargeRate() const
+{
+    return std::clamp(psycho_time_ / PSYCHO_CHARGE_TIME, 0.0f, 1.0f);
 }
 
 bool ComponentPickUp::IsAimLanding() const
@@ -313,7 +329,7 @@ bool ComponentPickUp::GetAimPoint(float3* point, float rate) const
         return true;
     }
 
-    const float range   = RELEASE_FRONT + (GetRange(state_ == PickUpState::Charging ? GetChargeSpeedRate() : 1.0f) - RELEASE_FRONT) * rate;
+    const float range   = RELEASE_FRONT + (GetRange(state_ == PickUpState::Charging ? GetChargeSpeedRate() : ToPsychoSpeedRate(GetPsychoChargeRate())) - RELEASE_FRONT) * rate;
     const float height  = hold * (1.0f - rate * rate);    // 落ちる距離は時間の2乗に比例する
     const float3 start  = GetOwner()->GetWorldMatrix().translate();
     const float3 end    = start + GetForward() * range;
@@ -518,6 +534,20 @@ void ComponentPickUp::ExecuteThrow(ThrowKind kind, float speed_rate, float damag
     FinishThrow();
 }
 
+void ComponentPickUp::StartPsychoAim(int release_key)
+{
+    // エネルギーが足りないときは何も起きない(持ったまま)。必殺技は投げ物だけで、相手キャラクターには使えない
+    auto psycho = GetHeld() ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
+    if(!psycho || !psycho->CanUse())
+        return;
+    psycho_release_key_ = release_key;
+    psycho_time_        = 0.0f;
+    shift_wait_         = 0.0f;
+    aim_target_.reset();
+    UpdateAimTarget();
+    state_ = PickUpState::PsychoAim;
+}
+
 void ComponentPickUp::FirePsycho()
 {
     auto throwable = GetHeld();
@@ -529,10 +559,11 @@ void ComponentPickUp::FirePsycho()
     // 投げたぶんの回復のあとに消費して、必殺技で投げたときはエネルギーが溜まらないようにする
     // (放てるのは満タンのときだけなので、回復しても増えない)
     const auto target = GetAimTarget();    // 投げると狙い終わるので、先に取っておく
-    ExecuteThrow();
+    ExecuteThrow(ThrowKind::Normal, psycho->IsCharged() ? ToPsychoSpeedRate(GetPsychoChargeRate()) : 1.0f);
     psycho->Consume();
     psycho->Launch(throwable, target);
     PoyPoy::Sound::Play(PoyPoy::Sound::SE::Psycho);
+    PoyPoy::PsychoEffect::SpawnLaunch(psycho->GetType(), GetOwner()->GetWorldMatrix().translate());
 }
 
 void ComponentPickUp::FinishThrow()
@@ -646,15 +677,7 @@ void ComponentPickUp::Update()
             ExecuteThrow(ThrowKind::Slam);
         }
         else if(Input::IsKeyDown(key_psycho_)) {
-            // エネルギーが足りないときは何も起きない(持ったまま)。必殺技は投げ物だけで、相手キャラクターには使えない
-            auto psycho = GetHeld() ? GetOwner()->GetComponent<ComponentPsycho>() : nullptr;
-            if(psycho && psycho->CanUse()) {
-                psycho_time_ = 0.0f;
-                shift_wait_  = 0.0f;
-                aim_target_.reset();
-                UpdateAimTarget();
-                state_       = PickUpState::PsychoAim;
-            }
+            StartPsychoAim();
         }
         break;
     case PickUpState::Charging: {
@@ -683,6 +706,19 @@ void ComponentPickUp::Update()
         psycho_time_ += dt;
         shift_wait_   = (std::max)(shift_wait_ - dt, 0.0f);
         UpdateAimTarget();
+
+        // 力を溜める必殺技は、キーを離したときに放つ(溜めきっても、自動では放たない)
+        auto       psycho  = GetOwner()->GetComponent<ComponentPsycho>();
+        const bool charged = psycho && psycho->IsCharged();
+        if(psycho)
+            PoyPoy::PsychoEffect::DrawAura(psycho->GetType(), GetOwner()->GetWorldMatrix().translate(), psycho_time_);
+        if(charged || psycho_release_key_ != 0) {
+            if(charged && psycho_time_ >= PSYCHO_CHARGE_TIME && psycho_time_ - dt < PSYCHO_CHARGE_TIME)
+                PoyPoy::Sound::Play(PoyPoy::Sound::SE::Charge);
+            if(!Input::IsKey(psycho_release_key_ != 0 ? psycho_release_key_ : key_psycho_))
+                FirePsycho();
+            break;
+        }
 
         // もう一度押すか、時間が来たら、向いている方向へ放つ
         if(Input::IsKeyDown(key_psycho_) || Input::IsKeyDown(key_action_) || psycho_time_ >= PSYCHO_AIM_TIME)

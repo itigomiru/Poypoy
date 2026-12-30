@@ -17,6 +17,7 @@
 #include "System/Graphics/Render.h"
 #include "System/Graphics/Texture.h"
 #include "System/Graphics/NativeSkinnedRegistry.h"
+#include "System/Graphics/NativeEffects.h"
 #include "System/Graphics/NativeTextureCache.h"
 #include "System/Graphics/PbrShading.h"
 #include "System/Graphics/ShadowRenderer.h"
@@ -667,6 +668,10 @@ void DrawPass(Texture* hdr_rt)
                     NativeSkinnedRegistry::DrawDepthPass(lightVP);   // queue NOT consumed
                 }
             }
+
+            // Effects light up the models drawn below.
+            std::vector<PointLight> lights = NativeEffects::CollectLights();
+            NativeLights::Bind(dev, ctx, lights);
 
             ctx->OMSetRenderTargets(1, &rtv, dsv);
             D3D11_VIEWPORT vp{ 0.0f, 0.0f, (FLOAT)w, (FLOAT)h, 0.0f, 1.0f };

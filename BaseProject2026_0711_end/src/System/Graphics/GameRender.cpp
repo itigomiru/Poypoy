@@ -205,7 +205,7 @@ static const std::string kPsPbrCode =
     "  float3 V = normalize(eyePos.xyz - wpos);\n"
     "  float3 L = normalize(lightDir.xyz);\n"
     + kShadowTail + PbrShading::IblTail() +
-    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
+    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl + baseCol * FxLight(wpos, N);\n"
     "  float3 e = emissive.rgb;\n"
     "  if(texFlags.y > 0.5) e *= tEmissive.Sample(ss, uv).rgb;\n"
     "  return float4(c + e, tint.a);    // linear HDR (caller blit tonemaps)\n"
@@ -249,13 +249,13 @@ static const std::string kPsPbrTbnCode =
     "  float3 V = normalize(eyePos.xyz - wpos);\n"
     "  float3 L = normalize(lightDir.xyz);\n"
     + kShadowTail + PbrShading::IblTail() +
-    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
+    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl + baseCol * FxLight(wpos, N);\n"
     "  float3 facetN = normalize(cross(ddx(wpos), ddy(wpos)));\n"
     "  if(eyePos.w > 0.5 && eyePos.w < 1.5) {    // Style::Crystal\n"
     "    if(dot(facetN, V) < 0.0) facetN = -facetN;\n"
     "    float3 envSpec = 0.0; float3 envDiff = ambEff;\n"
     "    if(iblOn > 0.5) { envSpec = tEnv.SampleLevel(sEnv, reflect(-V, facetN), 1.0).rgb * iblIntensity; envDiff = tEnv.SampleLevel(sEnv, facetN, max(envMipMax - 2.0, 0.0)).rgb * iblIntensity; }\n"
-    "    return float4(SfCrystal(wpos, model, facetN, V, L, shadow, material.w, envSpec, envDiff), tint.a);\n"
+    "    return float4(SfCrystal(wpos, model, facetN, V, L, shadow, material.w, envSpec, envDiff) + float3(0.20, 0.45, 0.60) * FxLight(wpos, facetN), tint.a);\n"
     "  }\n"
     "  float3 e = emissive.rgb;\n"
     "  if(texFlags.y > 0.5) e *= tEmissive.Sample(ss, uv).rgb;\n"
@@ -295,7 +295,7 @@ static const std::string kPsPbrGlassCode =
     "  float3 V = normalize(eyePos.xyz - wpos);\n"
     "  float3 L = normalize(lightDir.xyz);\n"
     + kShadowTail + PbrShading::IblTail() +
-    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
+    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl + baseCol * FxLight(wpos, N);\n"
     "  float3 e = emissive.rgb;\n"
     "  if(texFlags.y > 0.5) e *= tEmissive.Sample(ss, uv).rgb;\n"
     "  // glass tail: screen-space refraction of the pre-crystal background\n"

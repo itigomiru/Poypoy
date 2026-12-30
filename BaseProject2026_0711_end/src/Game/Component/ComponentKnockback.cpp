@@ -44,6 +44,9 @@ const PoyPoy::Param THROWN_DAMAGE("Knockback", "ThrownDamage", 5.0f);    //!< �
 const PoyPoy::Param BODY_HIT_DAMAGE("Knockback", "BodyHitDamage", 10.0f);    //!< 投げられた体が当たった相手へのダメージ(大きいクリスタルの直撃と同じ)
 const PoyPoy::Param BODY_THROW_SPEED("PickUp", "GrabThrowSpeed", 35.0f, 0.1f);    //!< 体を投げる初速度(当たったときの強さの基準)
 constexpr float BODY_HIT_REMAIN = 0.2f;     //!< 体が相手に当たったあとに残る、水平の速さの割合
+const PoyPoy::Param GUARD_SLIDE("Crouch", "BlastSlide", 10.0f, 0.0f);    //!< しゃがんで爆風を受けたときに、後ろへ滑る距離
+constexpr float GUARD_FRICTION  = 8.0f;     //!< しゃがんで滑るときの摩擦(毎秒の減速率)
+constexpr float GUARD_STOP      = 0.5f;     //!< しゃがんで滑るのをやめる速さ
 constexpr float STARS_SCALE     = 9.0f;     //!< しりもちの星が飛び散る大きさ
 constexpr float STARS_RISE      = 5.0f;     //!< しりもちの星を出す高さ
 
@@ -109,6 +112,12 @@ void ComponentKnockback::Update()
         flash_on_        = true;
         flash_left_      = flash_interval_;
         return;
+    }
+
+    // しゃがんで爆風を受けたら、倒れずに少しだけ後ろへ滑る
+    if((float)length(guard_velocity_) > GUARD_STOP) {
+        GetOwner()->SetTranslate(GetOwner()->GetWorldMatrix().translate() + guard_velocity_ * dt);
+        guard_velocity_ *= (std::max)(1.0f - GUARD_FRICTION * dt, 0.0f);
     }
 
     // 前転回避の無敵時間: 点滅させずに当たり判定なしだけ続ける。
@@ -204,13 +213,9 @@ void ComponentKnockback::ReceiveThrowable(const ComponentThrowablePtr& throwable
 
 void ComponentKnockback::TakeHit(const float3& dir, float damage, float power, const ObjectPtr& attacker, const float3& position, const float3& toward, bool effect)
 {
-    // しゃがみ中はノックバックを無効化し、ダメージを軽減する(しゃがみパラメータは爆風処理でも使う)
-    auto       crouch    = GetOwner()->GetComponent<ComponentCrouch>();
-    const bool crouching = crouch && crouch->IsCrouching();
-
     // オーナーがキャラクターならHPを減らす(Character側で0に丸める/HP0でダウン体になる)
     if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(GetOwnerPtr()))
-        character->ApplyDamage(crouching ? damage * crouch->GetDamageScale() : damage);
+        character->ApplyDamage(damage);
 
     // 投げて当てた回数を投げ主の得点に加える
     if(auto character = std::dynamic_pointer_cast<PoyPoy::Character>(attacker))
@@ -226,8 +231,9 @@ void ComponentKnockback::TakeHit(const float3& dir, float damage, float power, c
     if(effect)
         NativeEffects::PlayShock(DirectX::XMFLOAT3(position.x, position.y, position.z), SHOCK_BASE + SHOCK_PER_DAMAGE * damage);
 
-    // しゃがみ中はノックバックしない(軽減したダメージのみ適用)
-    if(!crouching)
+    // しゃがみが効くのは爆風だけ。爆発する物の直撃は、このあとの爆風に任せる(先に飛ばすと、しゃがみが解けてしまう)
+    auto crouch = GetOwner()->GetComponent<ComponentCrouch>();
+    if(effect || !crouch || !crouch->IsCrouching())
         StartKnock(dir, power);
 }
 
@@ -274,16 +280,18 @@ void ComponentKnockback::KnockBack(const float3& away_dir, float scale)
     if((knocking_ && !just_knocked_out) || invincible_left_ > 0.0f || dodge_invincible_left_ > 0.0f)
         return;
 
-    // しゃがみ中はノックバックしない(ダメージ倍率軽減は呼び出し側の爆風処理で適用)
-    if(auto crouch = GetOwner()->GetComponent<ComponentCrouch>(); crouch && crouch->IsCrouching())
-        return;
-
     // 爆心から離れる方向(水平成分だけ使う)
     float3 dir = away_dir;
     dir.y      = 0.0f;
     float len  = (float)sqrtf(dot(dir, dir));
     if(len <= 0.01f)
         return;
+
+    // しゃがみ中は倒れず、少し滑るだけにする(ダメージの軽減は呼び出し側の爆風処理で適用)
+    if(auto crouch = GetOwner()->GetComponent<ComponentCrouch>(); crouch && crouch->IsCrouching()) {
+        guard_velocity_ = dir * (GUARD_SLIDE * GUARD_FRICTION / len);
+        return;
+    }
 
     StartKnock(dir / len, scale);
 }
@@ -325,8 +333,9 @@ void ComponentKnockback::KnockOut()
 
 void ComponentKnockback::StartKnock(const float3& dir, float scale)
 {
-    knocking_      = true;
-    knock_elapsed_ = 0.0f;
+    knocking_       = true;
+    knock_elapsed_  = 0.0f;
+    guard_velocity_ = {0.0f, 0.0f, 0.0f};
 
     // 高さと水平の速さの両方が伸びるので、倍率は平方根にして飛距離が倍率どおりに伸びるようにする
     const float rate = sqrtf((std::max)(scale, 0.0f));

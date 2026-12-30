@@ -16,6 +16,7 @@ struct CircleLook {
     DirectX::XMFLOAT3 normal  = { 0.0f, 1.0f, 0.0f };    // direction the circle faces (unit)
     DirectX::XMFLOAT3 side    = { 1.0f, 0.0f, 0.0f };    // a unit direction lying in the circle
     float             angle   = 0.0f;    // radians; the inner star turns the other way
+    float             light   = 1.0f;    // how much it lights up its surroundings
 };
 
 namespace NativeCircle {

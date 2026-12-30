@@ -106,7 +106,7 @@ bool Player::Init()
     // 持っている物を必殺技として放つ(種類とエネルギー量は ApplySpec で決まる)
     AddComponent<ComponentPsycho>();
 
-    // Cキー長押しでしゃがみ(しゃがみ中はノックバック無効・ダメージ軽減)
+    // Cキー長押しでしゃがみ(しゃがみ中は爆風のダメージとノックバックを軽減)
     AddComponent<ComponentCrouch>();
 
     // 左Shift押下で前転回避(前転中は移動入力を無視して前転の移動に任せる)

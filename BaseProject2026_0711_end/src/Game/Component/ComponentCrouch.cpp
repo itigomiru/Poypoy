@@ -38,9 +38,9 @@ void ComponentCrouch::Update()
         }
     }
 
-    // キー長押し中にしゃがむ(投げた直後の硬直中はしゃがめない)
+    // キー長押し中にしゃがむ(物や相手を持っている間と、投げた直後の硬直中はしゃがめない)
     auto pick_up = GetOwner()->GetComponent<ComponentPickUp>();
-    SetCrouching(IsKey(key_crouch_) && !(pick_up && pick_up->IsStunned()));
+    SetCrouching(IsKey(key_crouch_) && !(pick_up && (pick_up->IsCarrying() || pick_up->IsStunned())));
 }
 
 void ComponentCrouch::SetCrouching(bool crouching)

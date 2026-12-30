@@ -4,8 +4,12 @@
 //---------------------------------------------------------------------------
 #pragma once
 #include "ComponentThrowable.h"
+#include <System/Graphics/NativeRibbon.h>
 #include <System/Scene.h>
 #include <System/Component/Component.h>
+#include <deque>
+#include <memory>
+#include <vector>
 
 USING_PTR(ComponentPsycho);
 USING_PTR(ComponentPsychoShot);
@@ -81,6 +85,9 @@ public:
     //! @brief 放つと、下へ落ちずにまっすぐ飛んでいく種類か(falseなら通常の投げと同じ放物線)
     bool IsStraight() const { return type_ != PsychoType::Bomber; }
 
+    //! @brief 押している間だけ力を溜めて、離すと飛ばす種類か(溜めるほど遠くへ飛ぶ)
+    bool IsCharged() const { return type_ == PsychoType::Bomber; }
+
     //! @brief 狙った相手を追う種類か(狙っている間は、相手にカーソルを出す)
     bool IsHoming() const { return type_ == PsychoType::Chaser || type_ == PsychoType::Meteor; }
 
@@ -153,6 +160,9 @@ public:
     //! @brief メテオとして飛んでいるか
     bool IsMeteor() const { return active_ && type_ == PsychoType::Meteor; }
 
+    //! @brief ボンバーとして飛んでいるか
+    bool IsBomber() const { return active_ && type_ == PsychoType::Bomber; }
+
     //! @brief 必殺技の動きを開始する
     //! @param type   種類
     //! @param target 追いかける相手(なければ、投げた向きから選ぶ)
@@ -161,6 +171,9 @@ public:
     //! @brief 壁に跳ね返って、進む向きを変える
     //! @param normal 壁の法線(壁から離れる向きの単位ベクトル)
     void Reflect(const float3& normal);
+
+    //! @brief 飛んでいる途中で投げ物が壊れたときの処理。次の更新は来ないので、着弾の爆発や演出をここで済ませる
+    void OnOwnerBroken();
 
 private:
     //! @brief 必殺技の動きを終える
@@ -180,6 +193,26 @@ private:
     //! @brief 種類ごとの色の光と軌跡を出す
     //! @param dt 経過時間(秒)
     void UpdateLook(float dt);
+
+    //! @brief 通った道に残す帯を出す(どの種類も、色と太さを変えて使う)
+    //! @param center 物の真ん中
+    //! @param radius 光の大きさ(半径)
+    //! @param dt     経過時間(秒)
+    void DrawTrail(const float3& center, float radius, float dt);
+
+    //! @brief 通った道から帯の形を作る
+    //! @param center 帯の先(物の真ん中)
+    RibbonLook MakeTrail(const float3& center) const;
+
+    //! @brief サンダーの稲妻を出す
+    //! @param center 物の真ん中
+    //! @param radius 光の大きさ(半径)
+    void DrawLightning(const float3& center, float radius) const;
+
+    //! @brief チェイサーにまとわりつく闇を出す
+    //! @param center 物の真ん中
+    //! @param radius 光の大きさ(半径)
+    void DrawDarkness(const float3& center, float radius) const;
 
     //! @brief 投げ物の当たり判定を付けるか消す
     //! @param enabled 付けるならtrue
@@ -207,6 +240,10 @@ private:
     float3     drop_point_ = {0.0f, 0.0f, 0.0f};     //!< メテオが落ちる場所
     std::weak_ptr<PoyPoy::Character> target_;       //!< 追いかける相手(チェイサーとメテオ)
     int        trail_      = -1;                     //!< 軌跡の再生番号(-1は未再生)
+    std::deque<float3> path_;                       //!< 通った場所(新しい順。帯を描く用)
+    float      look_radius_ = 0.0f;                  //!< 光の大きさ(半径。帯の太さに使う)
+    std::shared_ptr<std::vector<void*>> meteor_victims_;    //!< メテオの爆風に当たった相手の一覧(オーブと共有する)
+    float      path_time_  = 0.0f;                   //!< 最後に場所を記録してからの時間(秒)
 
     //--------------------------------------------------------------------
     //! @name Cereal処理

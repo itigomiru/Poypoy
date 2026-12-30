@@ -47,7 +47,7 @@ Target g_bloom[kBloomLevels];    // half size and down
 Target g_ldr;                    // encoded image, input of FXAA
 
 const float g_exposure   = PbrShading::FlagFloat(L"--exposure=", 0.85f);
-const float g_bloomScale = PbrShading::FlagFloat(L"--bloom=", 0.06f);
+const float g_bloomScale = PbrShading::FlagFloat(L"--bloom=", 0.8f);
 const bool  g_fxaa       = !PbrShading::FlagPresent(L"--no-fxaa");
 
 bool g_ready    = false;
@@ -70,7 +70,9 @@ const char* kPsCommon =
     // so single very bright pixels do not flicker.
     "float3 Tap(float2 uv, inout float w, bool k){ float3 c = min(t0.Sample(ss, uv).rgb, 64.0); float q = k ? 1.0/(1.0+Luma(c)) : 1.0; w += q; return c*q; }\n"
     "float4 DownN(float2 uv, bool k){ float w = 0.0; float3 c = Tap(uv+texel*float2(-1,-1),w,k)+Tap(uv+texel*float2(1,-1),w,k)+Tap(uv+texel*float2(-1,1),w,k)+Tap(uv+texel*float2(1,1),w,k); return float4(c/w,1.0); }\n"
-    "float4 DownFirst(float4 p:SV_Position, float2 uv:TEXCOORD0):SV_Target { return DownN(uv, true); }\n"
+    // Only light brighter than BLOOM_FROM spreads, so lit ground and props stay sharp.
+    "static const float BLOOM_FROM = 0.7; static const float BLOOM_FULL = 1.6;\n"
+    "float4 DownFirst(float4 p:SV_Position, float2 uv:TEXCOORD0):SV_Target { float4 c = DownN(uv, true); float peak = max(c.r, max(c.g, c.b)); c.rgb *= smoothstep(BLOOM_FROM, BLOOM_FULL, peak); return c; }\n"
     "float4 Down(float4 p:SV_Position, float2 uv:TEXCOORD0):SV_Target { return DownN(uv, false); }\n"
     "float4 Up(float4 p:SV_Position, float2 uv:TEXCOORD0):SV_Target {\n"
     "  float3 c = 0.0; for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x) c += t0.Sample(ss, uv+texel*float2(x,y)).rgb*(2-abs(x))*(2-abs(y));\n"
@@ -79,7 +81,7 @@ const char* kPsCommon =
     "float3 Encode(float3 c){ return lerp(1.055*pow(max(c,1e-5),1.0/2.4)-0.055, c*12.92, step(c, 0.0031308)); }\n"
     "float4 Compose(float4 p:SV_Position, float2 uv:TEXCOORD0):SV_Target {\n"
     "  float3 c = max(t0.Sample(ss, uv).rgb, 0.0);\n"
-    "  if(bloom > 0.0) c = lerp(c, t1.Sample(ss, uv).rgb, bloom);\n"
+    "  if(bloom > 0.0) c += t1.Sample(ss, uv).rgb * bloom;\n"
     "  return float4(Encode(Aces(c*exposure)), 1.0); }\n"
     "float4 Fxaa(float4 p:SV_Position, float2 uv:TEXCOORD0):SV_Target {\n"
     "  float3 m = t0.SampleLevel(ss, uv, 0).rgb;\n"

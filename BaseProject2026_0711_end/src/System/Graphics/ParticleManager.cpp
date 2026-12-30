@@ -82,8 +82,8 @@ ParticleConfig NativePresetFor(const std::string& path)
         // (unit: item radius, like the other psy* trails). Runs until stopped.
         c.speedMin = 0.6f;  c.speedMax = 2.6f;
         c.drag     = 3.0f;
-        c.lifetimeMin = 0.15f; c.lifetimeMax = 0.45f;
-        c.size = 0.60f;
+        c.lifetimeMin = 0.30f; c.lifetimeMax = 0.75f;
+        c.size = 0.26f;
         c.endSize = 0.10f;
         c.color    = DirectX::XMFLOAT3(1.80f, 1.50f, 0.35f);
         c.colorEnd = DirectX::XMFLOAT3(1.20f, 0.70f, 0.05f);
@@ -118,22 +118,41 @@ ParticleConfig NativePresetFor(const std::string& path)
         c.emitDuration = 0.0f;
     }
     else if(l.find("psychaser") != std::string::npos) {
-        // smooth magenta ribbon that shows the curve of a homing shot
-        c.speedMin = 0.0f;  c.speedMax = 0.25f;
+        // black-violet smoke that hides what is behind a homing shot
+        c.speedMin = 0.1f;  c.speedMax = 0.7f;
         c.lifetimeMin = 0.70f; c.lifetimeMax = 0.90f;
-        c.size = 0.95f;
-        c.endSize = 0.15f;
-        c.color    = DirectX::XMFLOAT3(1.60f, 0.25f, 1.40f);
-        c.colorEnd = DirectX::XMFLOAT3(0.45f, 0.05f, 1.10f);
+        c.size = 1.10f;
+        c.endSize = 1.30f;
+        c.color    = DirectX::XMFLOAT3(0.16f, 0.03f, 0.30f);
+        c.colorEnd = DirectX::XMFLOAT3(0.03f, 0.00f, 0.07f);
         c.fadeColor  = true;
         c.scaleShape = true;
         c.evenSphere = true;
-        c.cover      = 0.75f;
-        c.spread       = 0.10f;
+        c.cover      = 0.95f;
+        c.spread       = 0.35f;
         c.gravity      = DirectX::XMFLOAT3(0.0f, 0.0f, 0.0f);
-        c.rate         = 260.0f;
+        c.rate         = 130.0f;
         c.initialBurst = 0;
         c.emitDuration = 0.0f;
+    }
+    else if(l.find("darkburst") != std::string::npos) {
+        // black-violet puff thrown out where a dark homing shot lands
+        c.speedMin = 1.0f;  c.speedMax = 6.0f;
+        c.drag     = 5.0f;
+        c.lifetimeMin = 0.35f; c.lifetimeMax = 0.80f;
+        c.size = 0.45f;
+        c.endSize = 1.40f;
+        c.color    = DirectX::XMFLOAT3(0.22f, 0.04f, 0.42f);
+        c.colorEnd = DirectX::XMFLOAT3(0.03f, 0.00f, 0.07f);
+        c.fadeColor  = true;
+        c.scaleShape = true;
+        c.evenSphere = true;
+        c.cover      = 0.90f;
+        c.spread       = 0.10f;
+        c.gravity      = DirectX::XMFLOAT3(0.0f, 0.0f, 0.0f);
+        c.rate         = 0.0f;
+        c.initialBurst = 60;
+        c.emitDuration = 0.05f;
     }
     else if(l.find("psymeteor") != std::string::npos) {
         // blue flame streaming off a shot that climbs and then crashes down
@@ -212,7 +231,7 @@ ParticleConfig NativePresetFor(const std::string& path)
         // big soft puffs left behind by a blast (unit: blast radius)
         c.speedMin = 0.8f;  c.speedMax = 4.0f;
         c.drag     = 5.0f;
-        c.lifetimeMin = 0.80f; c.lifetimeMax = 1.60f;
+        c.lifetimeMin = 0.45f; c.lifetimeMax = 0.95f;
         c.size    = 0.80f;
         c.endSize = 1.70f;
         c.color    = DirectX::XMFLOAT3(0.44f, 0.41f, 0.40f);
@@ -221,13 +240,17 @@ ParticleConfig NativePresetFor(const std::string& path)
         c.scaleShape = true;
         c.evenSphere = true;
         c.colorVary  = 0.30f;
-        c.cover      = 0.60f;
+        c.cover      = 0.42f;
         c.groundFade = 0.30f;
         c.spread       = 0.05f;
         c.rise         = 1.8f;
         c.rate         = 0.0f;
         c.initialBurst = 60;
         c.emitDuration = 0.05f;
+        if(l.find("blue") != std::string::npos) {
+            c.color    = DirectX::XMFLOAT3(0.16f, 0.26f, 0.46f);
+            c.colorEnd = DirectX::XMFLOAT3(0.26f, 0.34f, 0.50f);
+        }
     }
     else if(l.find("hitstars") != std::string::npos) {
         // little stars popping out of someone who lands on their backside
@@ -285,6 +308,10 @@ ParticleConfig NativePresetFor(const std::string& path)
         c.rate         = 0.0f;
         c.initialBurst = 320;
         c.emitDuration = 0.05f;
+        if(l.find("blue") != std::string::npos) {
+            c.color    = DirectX::XMFLOAT3(0.40f, 1.05f, 1.80f);
+            c.colorEnd = DirectX::XMFLOAT3(0.04f, 0.14f, 0.75f);
+        }
     }
     else if(l.find("hanabi") != std::string::npos || l.find("explos") != std::string::npos ||
        l.find("bomb") != std::string::npos || l.find("crash") != std::string::npos) {

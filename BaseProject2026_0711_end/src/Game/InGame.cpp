@@ -3,6 +3,7 @@
 //! @brief	InGame
 //---------------------------------------------------------------------------
 #include "InGame.h"
+#include "PoyPoy_DebugKeys.h"
 #include "PoyPoy_GameOver.h"
 #include "PoyPoy_HitFeel.h"
 #include "PoyPoy_PauseMenu.h"
@@ -310,6 +311,11 @@ bool InGame::Init()
     Scene::Object::Create<Sky>()->SetEarthDirection(EARTH_DIRECTION);
     Scene::Object::Create<PauseMenu>();
 
+    // 開発用のキーは、最初のPLAYERが使う(全員NPCなら作らない)
+    const auto debug_player = std::find_if(players_.begin(), players_.end(), [](const auto& player) { return !player.expired(); });
+    if(IsDebugKeys() && debug_player != players_.end())
+        Scene::Object::Create<DebugKeys>()->SetPlayer(debug_player->lock());
+
     // 試合進行: Finished 時に勝敗結果を保存して GameOver へ遷移する
     game_manager_.OnGameStateChanged = [this](GameManager::GameState state, u32 winner_id) {
         if(state == GameManager::GameState::Finished)
@@ -425,7 +431,6 @@ void InGame::UpdateCountdown()
         return;
     }
 
-    SetCanAct(false);
     if(before == COUNTDOWN || ceilf(before) != ceilf(countdown_))
         Sound::Play(Sound::SE::Count);
 }
@@ -500,6 +505,8 @@ void InGame::Update()
     // 試合開始前は、数えるだけで勝敗も残り時間も進めない
     if(countdown_ > 0.0f) {
         ApplyControlsOnce();
+        // 画面が開く演出の間も動けないよう、数え始める前から止めておく
+        SetCanAct(false);
         // 数字が隠れないよう、画面が開ききってから数え始める
         if(!Transition::IsPlaying())
             UpdateCountdown();

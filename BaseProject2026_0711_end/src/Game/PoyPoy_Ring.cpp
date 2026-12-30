@@ -45,7 +45,7 @@ constexpr float OUT_SPEED    = 150.0f;    //!< 処理落ちで一度に進んだ
 constexpr float FALL_LIMIT_Y = -50.0f;    //!< これより下に落ちたら場外とみなす高さ
 
 const PoyPoy::Param WALL_HEIGHT("Ring", "WallHeight", 26.0f, 1.0f);    //!< 見た目の壁の高さ
-const PoyPoy::Param WALL_OPACITY("Ring", "WallOpacity", 0.8f, 0.0f, 1.0f);    //!< 壁の濃さ
+const PoyPoy::Param WALL_OPACITY("Ring", "WallOpacity", 0.5f, 0.0f, 1.0f);    //!< 壁の濃さ
 constexpr int   SPARKS       = 1800;     //!< 立ち上る粒の数
 constexpr float SPARK_SIZE   = 0.9f;     //!< 粒の大きさ
 constexpr float SPARK_SPEED  = 9.0f;     //!< 粒が昇る速さ(1秒あたりの距離)

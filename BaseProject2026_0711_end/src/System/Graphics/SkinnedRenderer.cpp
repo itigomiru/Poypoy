@@ -122,7 +122,7 @@ const std::string kPsPbrCode =
     "    shadow = ShadowVis(tShadow, scmp, uvs, lp.z/lp.w, shadowBias, shadowTexel);\n"
     "  }\n"
     + PbrShading::IblTail() +
-    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl;\n"
+    "  float3 c = PbrShadeDirectS(N, V, L, baseCol, rough, metal, ambEff, material.w, shadow) + ibl + baseCol * FxLight(wpos, N);\n"
     "  if(texFlags.y > 0.5) c += tEmissive.Sample(ss, uv).rgb;\n"
     "  return float4(c, tint.a);    // linear HDR (caller blit tonemaps); night28 tint.a=opacity*texA\n"
     "}\n";

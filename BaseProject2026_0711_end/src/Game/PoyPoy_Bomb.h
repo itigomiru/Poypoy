@@ -11,6 +11,14 @@ USING_PTR(Bomb);
 USING_PTR(SmallBomb);
 USING_PTR(TimeBomb);
 USING_PTR(Blast);
+
+//! @brief 爆風の色
+enum class BlastColor : u32
+{
+    Fire,    //!< 炎の色
+    Blue,    //!< 青(必殺技のメテオ)
+};
+
 class Bomb : public ThrowableObject
 {
 public:
@@ -52,6 +60,10 @@ public:
     //! @param radius 半径
     void SetBlastRadius(float radius) { blast_radius_ = radius; }
 
+    //! @brief 爆風の色の設定
+    //! @param color 爆風の色
+    void SetBlastColor(BlastColor color) { blast_color_ = color; }
+
     //! @brief Params.ini の値の読み込み(爆風の半径も読む)
     //! @param section セクション名
     void LoadBombParams(const char* section);
@@ -72,6 +84,7 @@ protected:
 
     float body_scale_   = 1.0f;     //!< 本体のガラス玉の大きさの倍率(膨らむ演出用)
     float blast_radius_ = 45.0f;    //!< 爆風が当たる半径
+    BlastColor blast_color_ = BlastColor::Fire;    //!< 爆風の色
     bool  has_body_     = true;     //!< ガラス玉の本体を持つか(falseなら炎だけのオーブ)
 
 private:
@@ -144,9 +157,10 @@ public:
     //! @param thrower         投げ主(爆風の影響を受けない)
     //! @param knockback_scale ノックバック倍率(爆弾は2倍)
     //! @param chain_victims   この爆発連鎖で当たり済みの対象(shared。誘爆の爆風は元爆風から受け継ぐ)
+    //! @param color           爆風の色
     //! @return 発生させた爆風
     static std::shared_ptr<Blast> Spawn(const float3& pos, float radius, float damage, const std::weak_ptr<Object>& thrower, float knockback_scale = 1.0f,
-                                        const std::shared_ptr<std::vector<void*>>& chain_victims = nullptr);
+                                        const std::shared_ptr<std::vector<void*>>& chain_victims = nullptr, BlastColor color = BlastColor::Fire);
 
     //! @brief 爆風が相手に当たったときに、一緒に壊す投げ物の設定(必殺技用)
     //! @param source 爆風を起こした投げ物

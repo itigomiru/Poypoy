@@ -83,11 +83,27 @@ constexpr float DOME_LIFE      = 0.55f;
 // Hit bubbles: gone almost as soon as they are seen.
 constexpr float SHOCK_LIFE     = 0.22f;
 
+// Light cast on the surroundings. Ranges are multiples of the size of the effect.
+constexpr float CIRCLE_LIGHT_RANGE = 2.2f;
+constexpr float CIRCLE_LIGHT_POWER = 5.0f;
+constexpr float CIRCLE_LIGHT_LIFT  = 0.35f;    // height over the circle, share of its radius
+constexpr float SPHERE_LIGHT_RANGE = 5.0f;
+constexpr float SPHERE_LIGHT_POWER = 4.0f;
+constexpr float DOME_LIGHT_RANGE   = 2.6f;
+constexpr float DOME_LIGHT_POWER   = 9.0f;
+constexpr float DOME_LIGHT_LIFT    = 0.4f;
+constexpr float SHOCK_LIGHT_RANGE  = 3.0f;
+constexpr float SHOCK_LIGHT_POWER  = 2.5f;
+constexpr float RIBBON_LIGHT_RANGE = 12.0f;    // multiple of the head width
+constexpr float RIBBON_LIGHT_POWER = 2.5f;
+constexpr int   RIBBON_LIGHTS      = 4;        // lights spread along one ribbon
+
 struct Dome {
     XMFLOAT3 center;
     float    radius;
     float    ground_y;
     float    time;
+    XMFLOAT3 color;
 };
 std::vector<Dome>       g_domes;
 struct Shock {
@@ -100,6 +116,8 @@ std::vector<SkyLook>    g_skies;      // submitted for this frame
 std::vector<SphereLook> g_spheres;    // submitted for this frame
 std::vector<CircleLook> g_circles;    // submitted for this frame
 std::vector<WallLook>   g_walls;      // submitted for this frame
+std::vector<RibbonLook> g_ribbons;    // submitted for this frame
+std::vector<PointLight> g_lights;     // submitted for this frame
 
 const void*      g_last_scene = nullptr;    // scene-change particle reset
 
@@ -241,6 +259,8 @@ void DrawPass(Texture* hdr_rt)
     std::vector<CircleLook> circles;
     std::vector<WallLook>   walls;
     std::vector<SkyLook>    skies;
+    std::vector<RibbonLook> ribbons;
+    ribbons.swap(g_ribbons);
     skies.swap(g_skies);
     walls.swap(g_walls);
     circles.swap(g_circles);
@@ -255,7 +275,7 @@ void DrawPass(Texture* hdr_rt)
             Reset();       // skip the very first frame's clear (no particles yet anyway)
     }
 
-    if(pm.ActiveCount() == 0 && spheres.empty() && circles.empty() && walls.empty() && g_domes.empty() && g_shocks.empty() && skies.empty())
+    if(pm.ActiveCount() == 0 && spheres.empty() && circles.empty() && walls.empty() && g_domes.empty() && g_shocks.empty() && skies.empty() && ribbons.empty())
         return;    // nothing to draw
 
     ID3D11Device*        dev = GetD3DDevice();
@@ -309,6 +329,7 @@ void DrawPass(Texture* hdr_rt)
     // Particles first: glass balls and domes must stay readable through the fire.
     if(pm.ActiveCount() > 0)
         pm.Render(dev, ctx, vp, camRight, camUp);
+    for(const RibbonLook& look : ribbons) NativeRibbon::Draw(dev, ctx, vp, eye, look);    // submission order: later ones on top
     for(const SphereLook& look : spheres) NativeSphere::Draw(dev, ctx, vp, eye, look);
     for(const Shock& shock : g_shocks) {
         const float rate = shock.time / SHOCK_LIFE;
@@ -331,7 +352,7 @@ void DrawPass(Texture* hdr_rt)
         SphereLook look;
         look.center    = dome.center;
         look.radius    = dome.radius * (1.0f - rest * rest * rest);    // fast start, slow end
-        look.color     = XMFLOAT3(1.0f, 0.62f, 0.25f);
+        look.color     = dome.color;
         look.opacity   = 1.0f - (std::max)(fade, 0.0f);
         look.body      = 0.10f;
         look.rim       = 0.55f;
@@ -342,6 +363,45 @@ void DrawPass(Texture* hdr_rt)
     }
 
     DxLib::RefreshDxLibDirect3DSetting();    // E0: restore DxLib state
+}
+
+std::vector<PointLight> CollectLights()
+{
+    std::vector<PointLight> lights;
+    if(!g_flag)
+        return lights;
+
+    for(const PointLight& light : g_lights) NativeLights::Add(lights, light);
+    g_lights.clear();
+
+    for(const Dome& dome : g_domes) {
+        const float rest = 1.0f - dome.time / DOME_LIFE;
+        const XMFLOAT3 position(dome.center.x, dome.center.y + dome.radius * DOME_LIGHT_LIFT, dome.center.z);
+        NativeLights::Add(lights, { position, dome.radius * DOME_LIGHT_RANGE, dome.color, DOME_LIGHT_POWER * rest });
+    }
+    for(const Shock& shock : g_shocks)
+        NativeLights::Add(lights, { shock.center, shock.radius * SHOCK_LIGHT_RANGE, XMFLOAT3(1.0f, 0.95f, 0.80f), SHOCK_LIGHT_POWER * (1.0f - shock.time / SHOCK_LIFE) });
+    for(const CircleLook& look : g_circles) {
+        const float    lift = look.radius * CIRCLE_LIGHT_LIFT;
+        const XMFLOAT3 position(look.center.x + look.normal.x * lift, look.center.y + look.normal.y * lift, look.center.z + look.normal.z * lift);
+        NativeLights::Add(lights, { position, look.radius * CIRCLE_LIGHT_RANGE, look.color, CIRCLE_LIGHT_POWER * look.opacity * look.light });
+    }
+    for(const SphereLook& look : g_spheres) {
+        if(look.highlight <= 0.0f)    // a glint means glass, not a glow
+            NativeLights::Add(lights, { look.center, look.radius * SPHERE_LIGHT_RANGE, look.color, SPHERE_LIGHT_POWER * look.opacity });
+    }
+    for(const RibbonLook& look : g_ribbons) {
+        if(look.count < 2 || look.light <= 0.0f)
+            continue;
+        for(int i = 0; i < RIBBON_LIGHTS; ++i) {
+            const float rate  = static_cast<float>(i) / (RIBBON_LIGHTS - 1);
+            const float width = look.headWidth + (look.tailWidth - look.headWidth) * rate;
+            const float alpha = look.headAlpha + (look.tailAlpha - look.headAlpha) * rate;
+            const int   point = static_cast<int>(rate * (look.count - 1));
+            NativeLights::Add(lights, { look.points[point], width * RIBBON_LIGHT_RANGE, look.color, RIBBON_LIGHT_POWER * alpha * look.light });
+        }
+    }
+    return lights;
 }
 
 void Reset()
@@ -362,12 +422,16 @@ void Shutdown()
     NativeCircle::Shutdown();
     NativeWall::Shutdown();
     NativeSky::Shutdown();
+    NativeRibbon::Shutdown();
+    NativeLights::Shutdown();
     g_shocks.clear();
     g_skies.clear();
     g_domes.clear();
     g_spheres.clear();
     g_circles.clear();
     g_walls.clear();
+    g_ribbons.clear();
+    g_lights.clear();
     g_inited = false;
 }
 
@@ -420,16 +484,28 @@ void DrawCircle(const CircleLook& look)
         g_circles.push_back(look);
 }
 
+void DrawLight(const PointLight& light)
+{
+    if(g_flag)
+        g_lights.push_back(light);
+}
+
 void DrawWall(const WallLook& look)
 {
     if(g_flag)
         g_walls.push_back(look);
 }
 
-void PlayDome(const DirectX::XMFLOAT3& center, float radius, float ground_y)
+void DrawRibbon(const RibbonLook& look)
+{
+    if(g_flag)
+        g_ribbons.push_back(look);
+}
+
+void PlayDome(const DirectX::XMFLOAT3& center, float radius, float ground_y, const DirectX::XMFLOAT3& color)
 {
     if(g_flag && radius > 0.0f)
-        g_domes.push_back({ center, radius, ground_y, 0.0f });
+        g_domes.push_back({ center, radius, ground_y, 0.0f, color });
 }
 
 void PlayShock(const DirectX::XMFLOAT3& center, float radius)

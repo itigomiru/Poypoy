@@ -12,7 +12,7 @@
 USING_PTR(ComponentCrouch);
 
 //! @brief キー長押し中にしゃがみ状態を持つコンポーネント。
-//!        しゃがみ中はノックバックを無効化し、ダメージを damage_scale_ 倍にする。
+//!        しゃがみが効くのは爆風だけで、ダメージが damage_scale_ 倍になり、倒れずに少し滑るだけになる。
 //!        ComponentKnockback と、これから作る爆風の処理にしゃがみ状態を提供する。
 //!        Player などのオーナーに AddComponent して使う。
 class ComponentCrouch : public Component
@@ -26,7 +26,7 @@ public:
 
     void GUI() override;
 
-    //! @brief しゃがみ中かを取得(爆風ノックバック無効化・ダメージ軽減の判定に使う)
+    //! @brief しゃがみ中かを取得(爆風のノックバックとダメージを軽くする判定に使う)
     bool IsCrouching() const { return crouching_; }
 
     //! @brief しゃがみをやめて、モデルの大きさを元に戻す
@@ -46,7 +46,7 @@ public:
     //! @return 倍率
     float GetMoveScale() const { return move_scale_; }
 
-    //! @brief しゃがみ中のダメージ倍率の設定(ノックバックと爆風処理が使う)
+    //! @brief しゃがみ中に受ける爆風のダメージ倍率の設定
     //! @param scale 倍率(0.0-1.0)
     void SetDamageScale(float scale) { damage_scale_ = scale; }
     //! @brief しゃがみ中のダメージ倍率の取得

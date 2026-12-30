@@ -174,7 +174,7 @@ private:
 
     //! @brief 直撃を受ける(ダメージ、投げた人の得点、ヒットエフェクト、吹き飛び)
     //! @param dir      飛ばす方向(水平の単位ベクトル)
-    //! @param damage   ダメージ(しゃがみ中は軽減する)
+    //! @param damage   ダメージ
     //! @param power    吹き飛びの強さの倍率
     //! @param attacker 投げた人
     //! @param position 当たった位置
@@ -214,6 +214,7 @@ private:
     float  invincible_left_       = 0.0f;                  //!< ノックバック終了後の無敵時間の残り(秒)
     float  dodge_invincible_left_ = 0.0f;                  //!< 前転回避による点滅なしの無敵時間の残り(秒)
     float3 knock_velocity_        = {0.0f, 0.0f, 0.0f};    //!< ノックバックの速度(水平)
+    float3 guard_velocity_ = {0.0f, 0.0f, 0.0f};    //!< しゃがんで爆風を受けて、滑っている速度
     KnockPhase knock_phase_       = KnockPhase::Flying;    //!< 吹き飛びの段階
     float  phase_time_            = 0.0f;                  //!< 今の段階に入ってからの経過時間(秒)
     float3 knock_dir_             = {0.0f, 0.0f, 1.0f};    //!< 飛んでいる方向(水平の単位ベクトル)

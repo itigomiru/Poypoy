@@ -23,10 +23,14 @@ constexpr float CORE_RATE             = 0.6f;     //!< 半径に対する、炎�
 constexpr float GLASS_CORE_RATE       = 0.38f;    //!< 半径に対する、ガラス玉の中で光る芯の大きさ
 constexpr float HIGHLIGHT_MARGIN      = 1.5f;     //!< 目立たせる球を本体より大きくする量
 constexpr float HIGHLIGHT_RIM         = 4.0f;     //!< 目立たせる球の縁の濃さ
+constexpr float FLAME_LIGHT_RANGE     = 5.0f;     //!< 炎が周りを照らす距離(半径の倍数)
+constexpr float FLAME_LIGHT_POWER     = 3.0f;     //!< 炎が周りを照らす強さ
 constexpr float GROUND_HEIGHT         = 0.0f;     //!< 地面の高さ(爆風のドームと地面の境目を光らせる用)
 constexpr float TIME_BOMB_SCALE       = 5.0f;     //!< 時限爆弾の大きさ(半径)
 constexpr float TIME_BOMB_PULSE_SIZE  = 0.15f;    //!< 時限爆弾が膨らむ割合
 constexpr float TIME_BOMB_PULSE_SPEED = 20.0f;    //!< 時限爆弾が膨らむ速さ
+constexpr DirectX::XMFLOAT3 FLAME_COLOR = {1.0f, 0.55f, 0.20f};    //!< 炎が周りを照らす色
+constexpr DirectX::XMFLOAT3 BLUE_DOME = {0.25f, 0.62f, 1.0f};    //!< 青い爆風のドームの色
 constexpr float FUSE_WAIT             = 0.01f;    //!< メテオで落としている間、これより短くしない残り時間(秒)
 
 //! @brief ガラス玉の中で光る芯の大きさの倍率を取得
@@ -130,7 +134,10 @@ void Bomb::Draw()
         NativeEffects::DrawSphere(ring);
     }
 
-    if(!has_body_ || (emerging_ && !emerge_visible_))
+    if(emerging_ && !emerge_visible_)
+        return;
+    NativeEffects::DrawLight({DirectX::XMFLOAT3(pos.x, pos.y, pos.z), GetRadius() * FLAME_LIGHT_RANGE, FLAME_COLOR, FLAME_LIGHT_POWER});
+    if(!has_body_)
         return;
 
     SphereLook   glass;
@@ -289,7 +296,9 @@ void Bomb::Explode(const std::shared_ptr<std::vector<void*>>& chain_victims)
     // 爆風(一瞬だけ大きい球コリジョン。ダメージとノックバックはBlast側が処理/投げ主は除外/爆弾はノックバック2倍)
     // 誘爆の爆風は元爆風の当たり済みリストを共有するので、同じキャラにダメージが二重にかからない
     auto throwable = GetComponent<ComponentThrowable>();
-    Blast::Spawn(pos, blast_radius_, GetDamage() * (throwable ? throwable->GetDamageRate() : 1.0f), throwable ? throwable->GetThrower() : std::weak_ptr<Object>{}, GetKnockbackScale(), chain_victims);
+    Blast::Spawn(pos, blast_radius_, GetDamage() * (throwable ? throwable->GetDamageRate() : 1.0f), throwable ? throwable->GetThrower() : std::weak_ptr<Object>{}, GetKnockbackScale(), chain_victims, blast_color_);
+    if(auto shot = GetComponent<ComponentPsychoShot>(); shot && shot->IsBomber())
+        HitFeel::OnPsychoBlast();
 
     // 爆発した爆弾は消える
     Scene::Object::Release(SharedThis());
@@ -297,7 +306,7 @@ void Bomb::Explode(const std::shared_ptr<std::vector<void*>>& chain_victims)
 
 //! @brief 爆風を発生させる(指定位置に指定半径の球コリジョンを作り、数フレームで消える)
 std::shared_ptr<Blast> Blast::Spawn(const float3& pos, float radius, float damage, const std::weak_ptr<Object>& thrower, float knockback_scale,
-                                    const std::shared_ptr<std::vector<void*>>& chain_victims)
+                                    const std::shared_ptr<std::vector<void*>>& chain_victims, BlastColor color)
 {
     auto blast              = Scene::Object::Create<Blast>();
     blast->radius_          = radius;
@@ -315,12 +324,18 @@ std::shared_ptr<Blast> Blast::Spawn(const float3& pos, float radius, float damag
     HitFeel::OnBlast(damage);
 
     // 当たる範囲いっぱいまで広がる炎と煙、範囲を示す半透明のドーム
-    static const int        smoke = NativeEffects::LoadPreset("blastsmoke");
-    static const int        fire  = NativeEffects::LoadPreset("fireblast");
+    static const int        smoke      = NativeEffects::LoadPreset("blastsmoke");
+    static const int        fire       = NativeEffects::LoadPreset("fireblast");
+    static const int        smoke_blue = NativeEffects::LoadPreset("blastsmoke_blue");
+    static const int        fire_blue  = NativeEffects::LoadPreset("fireblast_blue");
+    const bool              blue       = color == BlastColor::Blue;
     const DirectX::XMFLOAT3 center(pos.x, pos.y, pos.z);
-    NativeEffects::Play(smoke, center, radius);
-    NativeEffects::Play(fire, center, radius);
-    NativeEffects::PlayDome(center, radius, GROUND_HEIGHT);
+    NativeEffects::Play(blue ? smoke_blue : smoke, center, radius);
+    NativeEffects::Play(blue ? fire_blue : fire, center, radius);
+    if(blue)
+        NativeEffects::PlayDome(center, radius, GROUND_HEIGHT, BLUE_DOME);
+    else
+        NativeEffects::PlayDome(center, radius, GROUND_HEIGHT);
     return blast;
 }
 

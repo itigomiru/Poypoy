@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------
 
 #include "PoyPoy_Throwable.h"
+#include "Component/ComponentPsycho.h"
 #include "PoyPoy_Shards.h"
 #include "PoyPoy_Sound.h"
 #include "PoyPoy_Params.h"
@@ -43,9 +44,16 @@ void Throwable::Break()
         return;
     broken_ = true;
 
+    FinishPsychoShot();
     Shards::Spawn(*this);
     Sound::Play(Sound::SE::Break);
     Scene::Object::Release(SharedThis());
+}
+
+void Throwable::FinishPsychoShot()
+{
+    if(auto shot = GetComponent<ComponentPsychoShot>())
+        shot->OnOwnerBroken();
 }
 
 //! @brief 場所を取る範囲の取得

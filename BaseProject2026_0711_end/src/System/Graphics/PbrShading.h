@@ -19,6 +19,9 @@ inline constexpr float kDefaultLight = 3.0f;
 inline constexpr float kDefaultRough = 0.6f;
 inline constexpr float kDefaultMetal = 0.0f;
 
+// Lights cast by effects (NativeLights). FX_LIGHT_MAX in FragLib() must match.
+inline constexpr int kLightMax = 48;
+
 // Single directional light shared by every native pass. kLightTravel is the
 // direction the light TRAVELS (world is Y-up, so it points down). Shaders need
 // the opposite vector (surface -> light): always go through LightToDir().
@@ -79,6 +82,10 @@ inline const char* FragLib()
 {
   return
     "static const float PI = 3.14159265;\n"
+    // Effect lights (NativeLights, b5). fxInfo = (light count, ground tone, 0, 0).
+    "#define FX_LIGHT_MAX 48\n"
+    "cbuffer FXLIGHTS : register(b5) { float4 fxInfo; float4 fxPosRange[FX_LIGHT_MAX]; float4 fxColor[FX_LIGHT_MAX]; };\n"
+    "float3 FxLight(float3 wpos,float3 N){ float3 sum=0.0; int n=min((int)fxInfo.x,FX_LIGHT_MAX); [loop] for(int i=0;i<n;++i){ float3 d=fxPosRange[i].xyz-wpos; float l=length(d); float a=saturate(1.0-l/fxPosRange[i].w); sum+=fxColor[i].rgb*a*a*saturate(dot(N,d/max(l,1e-4))*0.75+0.25); } return sum/(1.0+max(sum.r,max(sum.g,sum.b))*0.06); }\n"
     "float D_GGX(float NdotH,float r){ float a=r*r; float a2=a*a; float d=NdotH*NdotH*(a2-1.0)+1.0; d=PI*d*d; return a2/max(d,1e-5); }\n"
     "float V_Smith(float NdotV,float NdotL,float r){ float a=r*r; float ggxl=NdotV*sqrt(NdotL*NdotL*(a*a-1.0)+1.0); float ggxv=NdotL*sqrt(NdotV*NdotV*(a*a-1.0)+1.0); return 0.5/max(ggxl+ggxv+1e-5,1e-5); }\n"
     "float3 FSchlick(float3 F0,float u){ return F0+(1.0-F0)*pow(1.0-u,5.0); }\n"

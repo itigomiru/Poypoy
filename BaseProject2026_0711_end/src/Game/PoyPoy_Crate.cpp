@@ -120,6 +120,7 @@ void Crate::Break()
     if(broken_)
         return;
     broken_  = true;
+    FinishPsychoShot();
     float3 pos = GetWorldMatrix().translate();
 
     // 中身アイテム出現(箱の真上に出して重力で落ちつかせるので拾える)

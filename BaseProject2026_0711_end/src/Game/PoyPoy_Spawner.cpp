@@ -34,8 +34,8 @@ const Param POOL_SIZE("Spawner", "PoolSize", 15.0f, 0.0f, 100.0f);    //!< 常�
 const Param MOVE_SPEED("Spawner", "MoveSpeed", 16.0f);                //!< 移動の速さ(1秒あたりの距離)
 const Param RUSH_RATE("Spawner", "RushRate", 0.5f, 0.0f, 1.0f);       //!< 急いで補充し始める、場の投げ物の割合(最大数に対して)
 const Param SPAWN_COOLDOWN("Spawner", "Cooldown", 5.0f);    //!< 自分の魔法陣から出し終わって、次を出せるようになるまでの時間(秒)
-const Param RUSH_COOLDOWN("Spawner", "RushCooldown", 1.0f);    //!< 場の投げ物が半分以下のときの、次を出せるようになるまでの時間(秒)
-const Param RUSH_SPEED_RATE("Spawner", "RushSpeedRate", 3.0f);    //!< 場の投げ物が半分以下のときの、移動の速さの倍率
+const Param RUSH_COOLDOWN("Spawner", "RushCooldown", 0.5f);    //!< 場の投げ物が半分以下のときの、次を出せるようになるまでの時間(秒)
+const Param RUSH_SPEED_RATE("Spawner", "RushSpeedRate", 10.0f);    //!< 場の投げ物が半分以下のときの、移動の速さの倍率
 const Param START_DELAY("Spawner", "StartDelay", 1.0f);    //!< ゲーム開始時に出す投げ物の、出始めのばらつき(秒)
 
 const Param START_CLEAR("Spawner", "StartClear", 45.0f, 0.0f, 100.0f);    //!< ゲーム開始時に物を出さない、ステージ中央の半径(プレイヤーは中央から32～36の所に並ぶ)
@@ -43,13 +43,14 @@ const Param START_CLEAR("Spawner", "StartClear", 45.0f, 0.0f, 100.0f);    //!< �
 constexpr float CIRCLE_RADIUS     = 11.0f;    //!< 魔法陣の半径(大きい投げ物を出すときは広がる)
 constexpr float CIRCLE_SPREAD     = 4.0f;     //!< 投げ物の端から魔法陣の縁までの余裕
 constexpr int   PLACE_TRIES       = 64;       //!< 重ならない場所を探す回数
-constexpr float CIRCLE_IDLE_ALPHA = 0.45f;    //!< 待機中の魔法陣の濃さ
+constexpr float CIRCLE_IDLE_ALPHA = 0.30f;    //!< 待機中の魔法陣の濃さ
+constexpr float CIRCLE_BUSY_ALPHA = 0.60f;    //!< 投げ物が抜け出している間の魔法陣の濃さ(必殺技より目立たせない)
 constexpr float CIRCLE_IDLE_SPIN  = 0.8f;     //!< 待機中の魔法陣の回る速さ(ラジアン/秒)
 constexpr float CIRCLE_BUSY_SPIN  = 5.0f;     //!< 投げ物が抜け出している間の魔法陣の回る速さ(ラジアン/秒)
 constexpr float CIRCLE_CHANGE     = 0.3f;     //!< 魔法陣が現れる・消える・切り替わる時間(秒)
 constexpr float CIRCLE_ANGLE_LOOP = 20.0f * 3.14159265f;    //!< 角度を0へ戻す値(逆回転する星は0.7倍で回るので、模様が飛ばない10回転ごと)
 
-const DirectX::XMFLOAT3 CIRCLE_COLOR = {0.72f, 0.38f, 1.0f};    //!< 魔法陣の色(プレイヤーの赤・青と区別できる紫)
+const DirectX::XMFLOAT3 CIRCLE_COLOR = {0.52f, 0.40f, 0.78f};    //!< 魔法陣の色(プレイヤーの赤・青と区別できる紫)
 
 //! @brief 投げ物の当たり判定の大きさ
 struct ItemShape
@@ -219,7 +220,7 @@ void Spawner::UpdateEmerging(float dt)
             const float open  = std::clamp((e.time + CIRCLE_CHANGE) / CIRCLE_CHANGE, 0.0f, 1.0f);
             const float close = std::clamp((EMERGE_TIME + CIRCLE_CHANGE - e.time) / CIRCLE_CHANGE, 0.0f, 1.0f);
             const float show  = open * close;
-            DrawCircle(e.pos, (item ? GetCircleRadius(item.get()) : CIRCLE_RADIUS) * show, show, e.time * CIRCLE_BUSY_SPIN);
+            DrawCircle(e.pos, (item ? GetCircleRadius(item.get()) : CIRCLE_RADIUS) * show, show * CIRCLE_BUSY_ALPHA, e.time * CIRCLE_BUSY_SPIN);
         }
     }
 
@@ -245,7 +246,7 @@ void Spawner::UpdateCircle(float dt)
     circle_angle_    = fmodf(circle_angle_ + (CIRCLE_IDLE_SPIN + (CIRCLE_BUSY_SPIN - CIRCLE_IDLE_SPIN) * circle_power_) * dt, CIRCLE_ANGLE_LOOP);
 
     const float3 pos = GetWorldMatrix().translate();
-    DrawCircle(pos, circle_radius_, CIRCLE_IDLE_ALPHA + (1.0f - CIRCLE_IDLE_ALPHA) * circle_power_, circle_angle_);
+    DrawCircle(pos, circle_radius_, CIRCLE_IDLE_ALPHA + (CIRCLE_BUSY_ALPHA - CIRCLE_IDLE_ALPHA) * circle_power_, circle_angle_);
 
     if(!busy) {
         NativeEffects::Stop(dust_);

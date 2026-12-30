@@ -150,6 +150,9 @@ public:
     //! @brief 破壊処理(破片を散らして消える。派生クラスでオーバーライドして中身を出すなどできる)
     virtual void Break();
 
+    //! @brief 必殺技として飛んでいる途中で壊れたなら、着弾したことにする(Break を上書きしたクラスからも呼ぶ)
+    void FinishPsychoShot();
+
     //! @brief 壊れたか
     bool IsBroken() const { return broken_; }
 

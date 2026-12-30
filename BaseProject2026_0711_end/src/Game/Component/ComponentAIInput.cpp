@@ -151,13 +151,13 @@ void ComponentAIInput::Tap(PadButton button)
         Press(button);
 }
 
-void ComponentAIInput::StartCharge()
+void ComponentAIInput::StartCharge(PadButton button)
 {
     // 押したことが溜めの状態に表れるのは2フレーム後なので、それまで離さない(離すと溜めずに投げてしまう)。
     // それでも始まらないときは、押しっぱなしになっているので、いったん離す
-    const u32 bit = 1u << static_cast<u32>(PadButton::A);
+    const u32 bit = 1u << static_cast<u32>(button);
     if((last_ & before_last_ & bit) == 0)
-        Press(PadButton::A);
+        Press(button);
 }
 
 void ComponentAIInput::PressDirection(const float3& dir)
@@ -550,7 +550,7 @@ void ComponentAIInput::UpdateHolding(ComponentPickUp& pick_up)
         far_range  = PSYCHO_FAR;
     }
     else if(use_psycho_) {
-        far_range = pick_up.GetPsychoRange();
+        far_range = pick_up.GetPsychoRange(1.0f) * FAR_RATE;
     }
     else if(use_just_) {
         near_range = pick_up.GetThrowRange(1.0f) * NEAR_RATE;
@@ -566,7 +566,10 @@ void ComponentAIInput::UpdateHolding(ComponentPickUp& pick_up)
     else if((float)dot(pick_up.GetForward(), Direction(to)) < AIM_FACING)
         Walk(to);    // 溜め始めると向きがゆっくりしか変わらないので、先に相手のほうを向いておく
     else if(use_psycho_) {
-        Tap(PadButton::RB);
+        if(psycho->IsCharged())
+            StartCharge(PadButton::RB);
+        else
+            Tap(PadButton::RB);
         psycho_wait_ = hurry ? 0.0f : PSYCHO_WAIT_MIN + (PSYCHO_WAIT_MAX - PSYCHO_WAIT_MIN) * Random();
     }
     else
@@ -616,6 +619,16 @@ void ComponentAIInput::UpdatePsychoAim(ComponentPickUp& pick_up)
 {
     // 狙われた人が気づいて動けるよう、狙いを付けたまま少し待ってから放つ
     psycho_wait_ -= GetDeltaTime();
+
+    // 力を溜める必殺技は、相手に届く強さになって、向き終わるまで押し続ける
+    if(auto psycho = GetOwner()->GetComponent<ComponentPsycho>(); psycho && psycho->IsCharged()) {
+        const bool  ready = KeepTarget(pick_up) && TurnToTarget(pick_up);
+        const float reach = (std::min)(Length(Flat(aim_ - GetPosition())), pick_up.GetPsychoRange(1.0f));
+        if(!ready || psycho_wait_ > 0.0f || pick_up.GetPsychoRange(pick_up.GetPsychoChargeRate()) < reach)
+            Press(PadButton::RB);
+        return;
+    }
+
     if(!KeepTarget(pick_up))
         return;
 

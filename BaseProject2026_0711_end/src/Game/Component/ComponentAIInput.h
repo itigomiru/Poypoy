@@ -38,7 +38,7 @@ private:
     void Tap(Input::PadButton button);
 
     //! @brief 溜め始める(始まるまで毎フレーム呼ぶ)
-    void StartCharge();
+    void StartCharge(Input::PadButton button = Input::PadButton::A);
 
     //! @brief 向きに一番近い8方向へ、方向ボタンを倒す
     //! @param dir 水平の向き(ワールド座標)

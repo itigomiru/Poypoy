@@ -89,6 +89,13 @@ public:
     //! @brief 必殺技の向きを決めている途中か
     bool IsPsychoAiming() const { return state_ == PickUpState::PsychoAim; }
 
+    //! @brief 持っている投げ物で、必殺技の狙いを付け始める(投げ物を持っていて、エネルギーが足りるときだけ)
+    //! @param release_key 0以外なら、どの種類でも、このキーを離したときに放つ(開発用のキー)
+    void StartPsychoAim(int release_key = 0);
+
+    //! @brief 投げ物を手に持っている状態か(持ち上げ途中・溜め中を含む)
+    bool IsCarrying() const;
+
     //! @brief 投げた直後の硬直中か(歩く・拾う・前転・しゃがみができない)
     bool IsStunned() const { return stun_left_ > 0.0f; }
 
@@ -100,8 +107,13 @@ public:
     //! @param charge 溜め具合(0.0f～1.0f)
     float GetThrowRange(float charge) const;
 
-    //! @brief 持っている物を、地面に落ちる必殺技で放ったときの距離の取得
-    float GetPsychoRange() const;
+    //! @brief 持っている物を、力を溜める必殺技で放ったときの距離の取得
+    //! @param charge 溜め具合(0.0f～1.0f)
+    float GetPsychoRange(float charge) const;
+
+    //! @brief 必殺技の溜め具合の取得
+    //! @return 0.0～1.0
+    float GetPsychoChargeRate() const;
 
     //! @brief 今持っている相手キャラクターの取得(抜け出した・消えた相手はnullptr)
     ComponentKnockbackPtr GetHeldCharacter() const;
@@ -136,9 +148,6 @@ public:
     void SetHighlightColor(const float3& color) { highlight_color_ = color; }
 
 private:
-    //! @brief 投げ物を手に持っている状態か(持ち上げ途中・溜め中を含む)
-    bool IsCarrying() const;
-
     //! @brief 今の溜め具合での初速度の倍率
     float GetChargeSpeedRate() const;
 
@@ -213,11 +222,12 @@ private:
     float charge_time_ = 0.0f;    //!< 溜めている時間(秒)
     std::weak_ptr<PoyPoy::Character> aim_target_;    //!< 相手を追う必殺技で狙っている相手
     float shift_wait_  = 0.0f;    //!< 狙う相手を次に変えられるまでの残り(秒)
-    float psycho_time_ = 0.0f;    //!< 必殺技の向きを決めている時間(秒)
+    float psycho_time_ = 0.0f;    //!< 必殺技の向きを決めている時間(秒。力を溜める必殺技では、溜めている時間)
     float just_left_ = 0.0f;      //!< ジャスト溜めの文字を出す残り(秒)
     float hold_limit_ = -1.0f;    //!< 溜めていられる時間の上限(秒。-1は無制限)
     float hold_time_  = -1.0f;    //!< 溜めていられる残り(秒。-1は無制限。0で自動で投げる)
 
+    int psycho_release_key_ = 0;          //!< 離すと必殺技を放つキー(0なら、いつもの必殺技キー)
     int key_action_ = KEY_INPUT_SPACE;    //!< 拾得・投擲キー(インスタンス単位。ランタイム設定のみでセーブ対象外)
     int key_slam_   = KEY_INPUT_Q;        //!< 叩きつけキー(同上)
     int key_psycho_ = KEY_INPUT_E;        //!< 必殺技キー(同上)

@@ -16,6 +16,7 @@ const Param SHAKE_TIME("HitFeel", "ShakeTime", 0.35f, 0.01f, 2.0f);        //!< 
 const Param KICK_RATE("HitFeel", "ShakeKickRate", 3.0f, 1.0f, 10.0f);      //!< 揺れ始めだけ、揺れの幅を大きくする倍率
 const Param KICK_TIME("HitFeel", "ShakeKickTime", 0.1f, 0.0f, 2.0f);       //!< 揺れの幅を大きくしている時間(秒)
 const Param SHAKE_DAMAGE("HitFeel", "ShakeDamage", 8.0f);                  //!< これ以上のダメージで画面を揺らす
+const Param SHAKE_PSYCHO("HitFeel", "ShakePsychoBlast", 1.0f, 0.0f, 1.0f);    //!< 必殺技の爆発で揺らす強さ(1で一番強い揺れ)
 const Param STOP_DAMAGE("HitFeel", "StopDamage", 20.0f);                   //!< これ以上のダメージで時間を止める
 const Param STOP_TIME("HitFeel", "StopTime", 0.06f, 0.0f, 0.5f);           //!< 大ダメージで止める時間(秒。0で止めない)
 const Param STOP_TIME_KO("HitFeel", "StopTimeKO", 0.12f, 0.0f, 0.5f);      //!< 倒したときに止める時間(秒。0で止めない)
@@ -110,6 +111,11 @@ void OnBlast(float damage)
 {
     Sound::Play(Sound::SE::Blast);
     Shake(damage / FULL_DAMAGE * BLAST_RATE);
+}
+
+void OnPsychoBlast()
+{
+    Shake(SHAKE_PSYCHO);
 }
 
 void OnHeavyLand()

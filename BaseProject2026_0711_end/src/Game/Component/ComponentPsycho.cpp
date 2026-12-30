@@ -8,6 +8,9 @@
 #include "ComponentKnockback.h"
 #include <Game/PoyPoy_Bomb.h>
 #include <Game/PoyPoy_Character.h>
+#include <Game/PoyPoy_HitFeel.h>
+#include <Game/PoyPoy_MeteorOrb.h>
+#include <Game/PoyPoy_PsychoEffect.h>
 #include <Game/PoyPoy_Ring.h>
 #include <Game/PoyPoy_Throwable.h>
 #include <System/Component/ComponentEffect.h>
@@ -35,7 +38,7 @@ struct PsychoSpec
 
 //! 性能表(並びは PsychoType と同じ)
 constexpr PsychoSpec PSYCHO_SPECS[] = {
-    {"THUNDER", u8"まっすぐ速く飛ぶ", 40.0f, 140.0f,   0.0f, 1.5f,  5.0f, 10.0f},
+    {"THUNDER", u8"まっすぐ速く飛ぶ", 40.0f, 200.0f,   0.0f, 1.5f,  5.0f, 10.0f},
     { "BOMBER", u8"着弾で大爆発", 60.0f,  50.0f,   0.0f, 4.0f,  0.0f,  0.0f},
     { "CHASER", u8"近い相手を追う", 55.0f,  65.0f, 200.0f, 3.0f,  5.0f,  4.0f},
     { "METEOR", u8"真上から落ちる", 50.0f, 160.0f,   0.0f, 4.0f,  0.0f,  0.0f},
@@ -55,11 +58,11 @@ constexpr float MARK_SPIN        = 3.0f;     //!< 落ちる場所の印が回る
 const PoyPoy::Param START_RATE("Psycho", "StartRate", 0.0f, 0.0f, 1.0f);    //!< 試合開始時のエネルギー(ゲージの最大値に対する割合)
 const PoyPoy::Param METEOR_RISE("Psycho_METEOR", "RiseTime", 0.35f, 0.0f);    //!< メテオが昇る時間(秒)
 const PoyPoy::Param METEOR_TRACK("Psycho_METEOR", "TrackTime", 0.75f, 0.0f);    //!< メテオが相手を真上で追う時間(秒)
-const PoyPoy::Param METEOR_FALL("Psycho_METEOR", "FallSpeed", 160.0f, 1.0f);    //!< メテオが落ちる速さ
+const PoyPoy::Param METEOR_FALL("Psycho_METEOR", "FallSpeed", 220.0f, 1.0f);    //!< メテオが落ちる速さ
 const PoyPoy::Param METEOR_DAMAGE("Psycho_METEOR", "BlastDamage", 25.0f);    //!< メテオの爆風ダメージ
 const PoyPoy::Param METEOR_KNOCKBACK("Psycho_METEOR", "BlastKnockback", 1.5f);    //!< メテオのノックバック倍率
-const PoyPoy::Param BLAST_RADIUS("Psycho_BOMBER", "BlastRadius", 35.0f, 0.1f);    //!< ボンバーの爆風半径
-const PoyPoy::Param BLAST_DAMAGE("Psycho_BOMBER", "BlastDamage", 20.0f);    //!< ボンバーの爆風ダメージ
+const PoyPoy::Param BLAST_RADIUS("Psycho_BOMBER", "BlastRadius", 45.0f, 0.1f);    //!< ボンバーの爆風半径(大きい爆弾と同じ)
+const PoyPoy::Param BLAST_DAMAGE("Psycho_BOMBER", "BlastDamage", 30.0f);    //!< ボンバーの爆風ダメージ(大きい爆弾と同じ)
 const PoyPoy::Param BLAST_KNOCKBACK("Psycho_BOMBER", "BlastKnockback", 2.0f);    //!< ボンバーのノックバック倍率
 constexpr float TRAIL_INTERVAL   = 0.08f;    //!< 軌跡エフェクトの間隔(秒)
 constexpr float TRAIL_SCALE      = 1.0f;     //!< 軌跡エフェクトの大きさ
@@ -72,7 +75,7 @@ static_assert(std::size(TRAIL_PRESETS) == static_cast<size_t>(PsychoType::Max));
 const float3 TYPE_COLORS[] = {
     {1.0f, 0.85f, 0.15f},    // サンダー
     {1.0f, 0.35f, 0.05f},    // ボンバー
-    {1.0f, 0.20f, 0.90f},    // チェイサー
+    {0.50f, 0.12f, 1.0f},    // チェイサー
     {0.20f, 0.65f, 1.0f},    // メテオ
 };
 static_assert(std::size(TYPE_COLORS) == static_cast<size_t>(PsychoType::Max));
@@ -82,6 +85,46 @@ constexpr float LOOK_RADIUS_MAX = 9.0f;     //!< 光と軌跡の大きさの上�
 constexpr float GLOW_RATE       = 1.15f;    //!< 物の大きさに対する光の大きさ
 constexpr float GLOW_BODY       = 0.06f;    //!< 光の真ん中の濃さ
 constexpr float GLOW_RIM        = 0.45f;    //!< 光のふちの濃さ
+constexpr float THUNDER_GLOW    = 0.35f;    //!< サンダーの光の濃さ(ほかの種類に対する割合。軌跡を目立たせるため弱くする)
+
+//! 通った道に残す帯の見た目
+struct TrailLook
+{
+    float             width;         //!< 帯の太さ(光の半径に対する割合)
+    int               points;        //!< 帯の長さ(記録する場所の数)
+    DirectX::XMFLOAT3 color;         //!< ふちの色
+    DirectX::XMFLOAT3 core;          //!< 真ん中の色
+    float             core_width;    //!< 真ん中の色の太さ(0.0～1.0)
+    float             gain;          //!< 明るさ
+    float             cover;         //!< 後ろを隠す強さ(0で光だけ)
+};
+
+//! 種類ごとの帯(並びは PsychoType と同じ)
+constexpr TrailLook TRAIL_LOOKS[] = {
+    {0.75f, 26, {1.0f, 0.75f, 0.10f}, {1.0f, 1.0f, 0.80f}, 0.30f, 2.4f, 0.40f},    // サンダー
+    {1.00f, 34, {1.0f, 0.35f, 0.05f}, {1.0f, 0.80f, 0.35f}, 0.30f, 1.6f, 0.45f},    // ボンバー
+    {1.05f, 40, {0.55f, 0.10f, 1.0f}, {0.02f, 0.0f, 0.05f}, 0.55f, 1.3f, 1.00f},    // チェイサー
+    {1.20f, 30, {0.10f, 0.45f, 1.0f}, {0.75f, 0.95f, 1.0f}, 0.30f, 2.0f, 0.35f},    // メテオ
+};
+static_assert(std::size(TRAIL_LOOKS) == static_cast<size_t>(PsychoType::Max));
+
+constexpr float PATH_INTERVAL = 1.0f / 60.0f;    //!< 通った場所を記録する間隔(秒)
+
+constexpr float BOLT_INTERVAL   = 0.045f;    //!< 稲妻の形を変える間隔(秒)
+constexpr int   BOLT_AROUND     = 2;         //!< 物の周りに走る稲妻の数
+constexpr int   BOLT_BEHIND     = 4;         //!< 後ろへ伸びる稲妻の数
+constexpr float BOLT_AROUND_ALPHA = 0.5f;    //!< 物の周りに走る稲妻の濃さ
+constexpr float BOLT_REACH      = 1.6f;      //!< 周りの稲妻の長さ(光の半径に対する割合)
+constexpr float BOLT_TAIL       = 11.0f;     //!< 後ろの稲妻の長さ(光の半径に対する割合)
+constexpr float BOLT_JITTER     = 0.45f;     //!< 稲妻が折れ曲がる幅(光の半径に対する割合)
+constexpr float BOLT_WIDTH      = 0.26f;     //!< 稲妻の太さ(光の半径に対する割合)
+
+constexpr int   DARK_ARMS       = 4;         //!< まとわりつく闇の本数
+constexpr int   DARK_POINTS     = 14;        //!< 闇1本の点の数
+constexpr float DARK_REACH      = 2.0f;      //!< 闇が回る輪の大きさ(光の半径に対する割合)
+constexpr float DARK_SWEEP      = 2.4f;      //!< 闇1本の長さ(ラジアン)
+constexpr float DARK_SPEED      = 7.0f;      //!< 闇が回る速さ(ラジアン/秒)
+constexpr float DARK_WIDTH      = 0.85f;     //!< 闇の太さ(光の半径に対する割合)
 
 constexpr const char* TRAIL_EFFECT = "data/Game/Models/Effect/hit.efkefc";       //!< 軌跡エフェクト
 
@@ -276,6 +319,8 @@ void ComponentPsychoShot::Start(PsychoType type, const std::shared_ptr<PoyPoy::C
     type_       = type;
     time_       = 0.0f;
     trail_left_ = 0.0f;
+    path_.clear();
+    path_time_ = 0.0f;
 
     float3 dir = throwable->GetVelocity();
     dir.y      = 0.0f;
@@ -293,6 +338,13 @@ void ComponentPsychoShot::Start(PsychoType type, const std::shared_ptr<PoyPoy::C
         if((float)length(to) > 0.01f)
             dir_ = normalize(to);
     }
+    if(type == PsychoType::Bomber) {
+        // 爆弾は自分の爆風で爆発するので、ほかの物を投げたときより弱ければ引き上げる(時限爆弾は元のほうが強い)
+        if(auto bomb = std::dynamic_pointer_cast<PoyPoy::Bomb>(GetOwnerPtr())) {
+            bomb->SetBlastRadius((std::max)(bomb->GetBlastRadius(), BLAST_RADIUS.Get()));
+            bomb->SetDamage((std::max)(bomb->GetDamage(), BLAST_DAMAGE.Get()));
+        }
+    }
     if(type == PsychoType::Meteor) {
         // 地面に着くまで壊れないよう、飛んでいる間は何にも当たらなくする
         SetHitEnabled(false);
@@ -303,8 +355,10 @@ void ComponentPsychoShot::Start(PsychoType type, const std::shared_ptr<PoyPoy::C
         // 爆風の広さは物ごとに違う。爆弾は自分の爆風も同じ広さにして、地面の印とそろえる
         if(auto item = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr()))
             meteor_radius_ = item->GetMeteorRadius();
-        if(auto bomb = std::dynamic_pointer_cast<PoyPoy::Bomb>(GetOwnerPtr()))
+        if(auto bomb = std::dynamic_pointer_cast<PoyPoy::Bomb>(GetOwnerPtr())) {
             bomb->SetBlastRadius(meteor_radius_);
+            bomb->SetBlastColor(PoyPoy::BlastColor::Blue);
+        }
     }
 }
 
@@ -315,8 +369,25 @@ void ComponentPsychoShot::Reflect(const float3& normal)
         dir_ -= normal * (into * 2.0f);
 }
 
+void ComponentPsychoShot::OnOwnerBroken()
+{
+    auto throwable = GetOwner()->GetComponent<ComponentThrowable>();
+    if(!active_ || !throwable || throwable->IsHeld())
+        return;
+
+    if(type_ == PsychoType::Bomber || type_ == PsychoType::Meteor)
+        Explode(throwable);
+    if(throwable->HasHitCharacter())
+        PoyPoy::PsychoEffect::SpawnHit(type_, GetOwner()->GetWorldMatrix().translate());
+    Stop(throwable);
+}
+
 void ComponentPsychoShot::Stop(const ComponentThrowablePtr& throwable)
 {
+    // 軌跡が急に途切れないよう、その場で薄くしていく
+    if(!path_.empty())
+        PoyPoy::PsychoEffect::SpawnTrail(MakeTrail(path_.front()));
+    path_.clear();
     EndFlight();
     throwable->SetBonusDamage(0.0f);
 }
@@ -354,9 +425,10 @@ void ComponentPsychoShot::TurnToTarget(const ComponentThrowablePtr& throwable, f
 void ComponentPsychoShot::Explode(const ComponentThrowablePtr& throwable)
 {
     const float3 pos = GetOwner()->GetWorldMatrix().translate();
-    auto         blast = type_ == PsychoType::Meteor ? PoyPoy::Blast::Spawn(pos, meteor_radius_, METEOR_DAMAGE, throwable->GetThrower(), METEOR_KNOCKBACK)
+    auto         blast = type_ == PsychoType::Meteor ? PoyPoy::Blast::Spawn(pos, meteor_radius_, METEOR_DAMAGE, throwable->GetThrower(), METEOR_KNOCKBACK, meteor_victims_, PoyPoy::BlastColor::Blue)
                                                      : PoyPoy::Blast::Spawn(pos, BLAST_RADIUS, BLAST_DAMAGE, throwable->GetThrower(), BLAST_KNOCKBACK);
     blast->SetSource(throwable);    // 爆風だけが相手に当たったときも壊れるように
+    PoyPoy::HitFeel::OnPsychoBlast();
 }
 
 bool ComponentPsychoShot::UpdateMeteor(const ComponentThrowablePtr& throwable, float dt)
@@ -365,9 +437,6 @@ bool ComponentPsychoShot::UpdateMeteor(const ComponentThrowablePtr& throwable, f
     const float  lift    = throwable->GetGravityAccel() * dt;    // 重力ぶんを打ち消す速さ
     const bool   falling = time_ >= METEOR_RISE + METEOR_TRACK;
 
-    if(falling && time_ - dt < METEOR_RISE + METEOR_TRACK)
-        PoyPoy::Sound::Play(PoyPoy::Sound::SE::Meteor);
-
     // 真上にいる間だけ相手を追い、落ち始めたら場所を変えない(印を見て避けられるように)
     if(auto target = falling ? nullptr : UpdateTarget(throwable))
         drop_point_ = target->GetWorldMatrix().translate();
@@ -375,6 +444,12 @@ bool ComponentPsychoShot::UpdateMeteor(const ComponentThrowablePtr& throwable, f
     const float edge = PoyPoy::Ring::GetRadius() * METEOR_INSIDE;
     if((float)length(drop_point_) > edge)
         drop_point_ = normalize(drop_point_) * edge;
+
+    if(falling && time_ - dt < METEOR_RISE + METEOR_TRACK) {
+        PoyPoy::Sound::Play(PoyPoy::Sound::SE::Meteor);
+        meteor_victims_ = std::make_shared<std::vector<void*>>();
+        PoyPoy::MeteorOrb::SpawnShower(drop_point_, meteor_radius_, METEOR_FALL, throwable->GetThrower(), meteor_victims_);
+    }
 
     if(time_ >= METEOR_RISE) {
         const float3& color = ComponentPsycho::GetTypeColor(type_);
@@ -406,7 +481,9 @@ bool ComponentPsychoShot::UpdateMeteor(const ComponentThrowablePtr& throwable, f
     if(auto item = std::dynamic_pointer_cast<PoyPoy::Throwable>(GetOwnerPtr()))
         radius = item->GetFootprint().radius;
     const bool landed = (float)pos.y - radius - METEOR_FALL * dt <= 0.0f;
-    throwable->SetVelocity(float3(0.0f, -METEOR_FALL, 0.0f));
+    // 追いかけるのが遅れたぶんを落ちながら詰めて、必ず印の真ん中に落とす
+    const float fall_time = (std::max)(((float)pos.y - radius) / METEOR_FALL, dt);
+    throwable->SetVelocity(to * (1.0f / fall_time) + float3(0.0f, -METEOR_FALL, 0.0f));
     return landed;
 }
 
@@ -437,6 +514,7 @@ void ComponentPsychoShot::Update()
     if(throwable->HasHitCharacter()) {
         if(type_ == PsychoType::Bomber || type_ == PsychoType::Meteor)
             Explode(throwable);
+        PoyPoy::PsychoEffect::SpawnHit(type_, GetOwner()->GetWorldMatrix().translate());
         Stop(throwable);
         throwable->Shatter();
         return;
@@ -509,6 +587,10 @@ void ComponentPsychoShot::UpdateLook(float dt)
     glow.color  = DirectX::XMFLOAT3(color.x, color.y, color.z);
     glow.body   = GLOW_BODY;
     glow.rim    = GLOW_RIM;
+    if(type_ == PsychoType::Thunder) {
+        glow.body *= THUNDER_GLOW;
+        glow.rim  *= THUNDER_GLOW;
+    }
     NativeEffects::DrawSphere(glow);
 
     // シーンが切り替わると再生中のエフェクトは全部消えるので、消えていたら出し直す
@@ -521,6 +603,89 @@ void ComponentPsychoShot::UpdateLook(float dt)
         trail_ = NativeEffects::Play(presets[static_cast<size_t>(type_)], center, radius);
     }
     NativeEffects::SetPosition(trail_, center);
+
+    DrawTrail(pos, radius, dt);
+    if(type_ == PsychoType::Thunder)
+        DrawLightning(pos, radius);
+    else if(type_ == PsychoType::Chaser)
+        DrawDarkness(pos, radius);
+}
+
+void ComponentPsychoShot::DrawTrail(const float3& center, float radius, float dt)
+{
+    const TrailLook& look = TRAIL_LOOKS[static_cast<size_t>(type_)];
+    look_radius_          = radius;
+
+    path_time_ += dt;
+    if(path_.empty() || path_time_ >= PATH_INTERVAL) {
+        path_time_ = 0.0f;
+        path_.push_front(center);
+        if(path_.size() > static_cast<size_t>(look.points))
+            path_.pop_back();
+    }
+    NativeEffects::DrawRibbon(MakeTrail(center));
+}
+
+RibbonLook ComponentPsychoShot::MakeTrail(const float3& center) const
+{
+    const TrailLook& look = TRAIL_LOOKS[static_cast<size_t>(type_)];
+    RibbonLook       ribbon;
+    ribbon.points[ribbon.count++] = DirectX::XMFLOAT3(center.x, center.y, center.z);
+    for(const float3& point : path_) {
+        if((float)length(point - center) > 0.01f)
+            ribbon.points[ribbon.count++] = DirectX::XMFLOAT3(point.x, point.y, point.z);
+    }
+    ribbon.headWidth = look_radius_ * look.width;
+    ribbon.color     = look.color;
+    ribbon.core      = look.core;
+    ribbon.coreWidth = look.core_width;
+    ribbon.gain      = look.gain;
+    ribbon.cover     = look.cover;
+    ribbon.light     = 1.0f;
+    return ribbon;
+}
+
+void ComponentPsychoShot::DrawLightning(const float3& center, float radius) const
+{
+    // 短い間隔で形を変えて、ばちばち光らせる。物が見えるよう周りは弱くし、通った道のほうを強くする
+    const u32   step   = static_cast<u32>(time_ / BOLT_INTERVAL);
+    const float length = (std::min)(BOLT_TAIL * radius, SpecOf(type_).speed * time_);    // 投げた所より後ろへは伸ばさない
+    for(int i = 0; i < BOLT_AROUND + BOLT_BEHIND; ++i) {
+        const u32    seed = (step * 31u + static_cast<u32>(i)) * 64u;
+        const float3 way  = PoyPoy::PsychoEffect::RandomDirection(seed);
+        if(i < BOLT_AROUND)
+            PoyPoy::PsychoEffect::DrawBolt(center, center + way * (BOLT_REACH * radius), BOLT_JITTER * radius, radius * BOLT_WIDTH * 0.5f, BOLT_AROUND_ALPHA, seed);
+        else
+            PoyPoy::PsychoEffect::DrawBolt(center, center - dir_ * length + way * (radius * 0.6f), BOLT_JITTER * radius, radius * BOLT_WIDTH, 1.0f, seed);
+    }
+}
+
+void ComponentPsychoShot::DrawDarkness(const float3& center, float radius) const
+{
+    for(int i = 0; i < DARK_ARMS; ++i) {
+        // 1本ごとに傾きの違う輪の上を回す
+        const float  turn = DirectX::XM_2PI * static_cast<float>(i) / DARK_ARMS;
+        const float3 axis_x(cosf(turn), 0.35f, sinf(turn));
+        const float3 axis_z(-sinf(turn), 0.6f, cosf(turn));
+
+        RibbonLook arm;
+        for(int k = 0; k < DARK_POINTS; ++k) {
+            const float  t     = static_cast<float>(k) / (DARK_POINTS - 1);
+            const float  angle = time_ * DARK_SPEED + turn - t * DARK_SWEEP;
+            const float  reach = radius * DARK_REACH * (0.6f + 0.4f * t);    // 根元から外へ広がる
+            const float3 p     = center + (axis_x * cosf(angle) + axis_z * sinf(angle)) * reach;
+            arm.points[arm.count++] = DirectX::XMFLOAT3(p.x, p.y, p.z);
+        }
+        arm.headWidth = radius * DARK_WIDTH;
+        arm.tailWidth = arm.headWidth * 0.25f;
+        arm.color     = DirectX::XMFLOAT3(0.60f, 0.12f, 1.0f);
+        arm.core      = DirectX::XMFLOAT3(0.02f, 0.0f, 0.05f);
+        arm.coreWidth = 0.50f;
+        arm.gain      = 1.6f;
+        arm.cover     = 1.0f;
+        arm.headFade  = 0.35f;
+        NativeEffects::DrawRibbon(arm);
+    }
 }
 
 void ComponentPsychoShot::SetHitEnabled(bool enabled)
